@@ -81,3 +81,47 @@ class ProductResponse(BaseModel):
     price_idr: int
     stock_quantity: int
     status: str
+
+
+class CartItemCreate(BaseModel):
+    product_id: int = Field(gt=0)
+    quantity: int = Field(default=1, ge=1, le=100)
+
+
+class CartItemUpdate(BaseModel):
+    quantity: int = Field(ge=1, le=100)
+
+
+class CartLineResponse(BaseModel):
+    product_id: int
+    product_name: str
+    unit_price_idr: int
+    quantity: int
+    line_total_idr: int
+
+
+class CartResponse(BaseModel):
+    items: list[CartLineResponse]
+    total_quantity: int
+    total_amount_idr: int
+
+
+class CheckoutRequest(BaseModel):
+    shipping_address: str = Field(min_length=10, max_length=1000)
+
+
+class OrderItemResponse(BaseModel):
+    product_id: int
+    store_id: int
+    product_name: str
+    unit_price_idr: int
+    quantity: int
+
+
+class OrderResponse(BaseModel):
+    order_number: str
+    status: str
+    payment_status: str
+    total_amount_idr: int
+    shipping_address: str
+    items: list[OrderItemResponse]
