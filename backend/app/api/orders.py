@@ -1,7 +1,7 @@
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -158,7 +158,17 @@ def checkout(
 
     seller_orders = {}
     for cart_item, product in prepared:
-        product.stock_quantity -= cart_item.quantity
+        reserved = db.execute(
+            update(Product).where(
+                Product.id == product.id,
+                Product.status == "active",
+                Product.stock_quantity >= cart_item.quantity,
+            ).values(stock_quantity=Product.stock_quantity - cart_item.quantity)
+            .execution_options(synchronize_session=False)
+        )
+        if reserved.rowcount != 1:
+            db.rollback()
+            raise HTTPException(status_code=409, detail="Stock changed during checkout; please review your cart")
         seller_order = seller_orders.get(product.store_id)
         if seller_order is None:
             seller_order = SellerOrder(
