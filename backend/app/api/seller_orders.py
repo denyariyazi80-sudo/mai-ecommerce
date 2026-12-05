@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -84,26 +84,36 @@ def update_seller_order_status(
         )
 
     if payload.status == "cancelled":
-        lines = db.scalars(
-            select(OrderItem).where(OrderItem.seller_order_id == seller_order.id)
-        ).all()
+        lines = db.scalars(select(OrderItem).where(OrderItem.seller_order_id == seller_order.id)).all()
         for line in lines:
-            product = db.get(Product, line.product_id)
-            if product is not None:
-                product.stock_quantity += line.quantity
-        seller_order.status = "cancelled"
-        parent = db.get(Order, seller_order.order_id)
-        other_orders = db.scalars(
-            select(SellerOrder).where(
-                SellerOrder.order_id == seller_order.order_id,
-                SellerOrder.id != seller_order.id,
+            restored = db.execute(
+                update(Product).where(Product.id == line.product_id)
+                .values(stock_quantity=Product.stock_quantity + line.quantity)
+                .execution_options(synchronize_session=False)
             )
-        ).all()
-        if parent is not None and all(item.status == "cancelled" for item in other_orders):
-            parent.status = "cancelled"
+            if restored.rowcount != 1:
+                db.rollback()
+                raise HTTPException(status_code=409, detail="Unable to restore product stock")
+        seller_order.status = "cancelled"
     else:
         seller_order.status = payload.status
 
+    db.flush()
+    parent = db.get(Order, seller_order.order_id)
+    sibling_orders = db.scalars(select(SellerOrder).where(SellerOrder.order_id == seller_order.order_id)).all()
+    statuses = [item.status for item in sibling_orders]
+    active_statuses = [value for value in statuses if value != "cancelled"]
+    if parent is not None:
+        if not active_statuses:
+            parent.status = "cancelled"
+        elif all(value in {"completed", "cancelled"} for value in statuses):
+            parent.status = "completed"
+        elif all(value in {"shipped", "completed", "cancelled"} for value in statuses):
+            parent.status = "shipped"
+        elif "processing" in statuses:
+            parent.status = "processing"
+        else:
+            parent.status = "pending"
     db.commit()
     db.refresh(seller_order)
     return serialize_seller_order(db, seller_order)
