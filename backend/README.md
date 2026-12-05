@@ -42,3 +42,13 @@ pytest -q
 - Add rate limiting, email verification, password reset, refresh-token/session revocation, and abuse monitoring before public account registration.
 - Configure trusted CORS origins for the actual frontend domain.
 - Do not deploy this API publicly until security review and production configuration are complete.
+
+
+## Seller onboarding endpoints
+
+- `POST /api/v1/seller/applications` — authenticated buyers submit a seller application.
+- `GET /api/v1/seller/applications/me` — view the current user's application.
+- `POST /api/v1/seller/stores` — create a store only after the account has an approved seller role.
+- `GET /api/v1/stores/{slug}` — retrieve an active public store.
+
+Seller applications begin in `pending` status. Approval and role assignment are intentionally reserved for a future admin workflow; no public endpoint allows a user to grant themselves seller privileges.
