@@ -58,3 +58,26 @@ class StoreResponse(BaseModel):
     slug: str
     description: str
     status: str
+
+
+class ProductCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=180)
+    slug: str = Field(min_length=3, max_length=200, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    description: str = Field(default="", max_length=3000)
+    category_name: str = Field(default="Umum", min_length=2, max_length=100)
+    price_idr: int = Field(gt=0, le=1_000_000_000)
+    stock_quantity: int = Field(ge=0, le=10_000_000)
+
+
+class ProductResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    store_id: int
+    name: str
+    slug: str
+    description: str
+    category_name: str
+    price_idr: int
+    stock_quantity: int
+    status: str
