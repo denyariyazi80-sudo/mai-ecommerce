@@ -108,7 +108,7 @@ function App() {
       <section id="seller" className="bg-lime-100/70">
         <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
           <div><p className="text-xs font-bold uppercase tracking-widest text-mai-green">Untuk pelaku usaha</p><h2 className="mt-2 text-2xl font-black text-mai-forest">Punya produk? Tumbuh bersama MAI.</h2><p className="mt-2 max-w-xl text-sm leading-6 text-slate-600">Bangun toko digital dan jangkau lebih banyak calon pelanggan melalui marketplace MAI.</p></div>
-          <a href="mailto:hello@maisolutionhub.com" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-mai-forest px-6 py-3.5 text-sm font-bold text-white hover:bg-mai-green">Daftar sebagai seller <ArrowRight size={17} /></a>
+          <span className="inline-flex shrink-0 items-center rounded-full border border-mai-forest/20 bg-white/70 px-6 py-3.5 text-sm font-bold text-mai-forest">Pendaftaran seller segera dibuka</span>
         </div>
       </section>
 
