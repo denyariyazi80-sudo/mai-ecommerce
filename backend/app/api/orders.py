@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.dependencies import get_current_user
-from app.models import CartItem, Order, OrderItem, Product, Store, User
+from app.models import CartItem, Order, OrderItem, Product, SellerOrder, Store, User
 from app.schemas import (
     CartItemCreate,
     CartItemUpdate,
@@ -156,11 +156,25 @@ def checkout(
     db.add(order)
     db.flush()
 
-    order_lines = []
+    seller_orders = {}
     for cart_item, product in prepared:
         product.stock_quantity -= cart_item.quantity
+        seller_order = seller_orders.get(product.store_id)
+        if seller_order is None:
+            seller_order = SellerOrder(
+                order_id=order.id,
+                store_id=product.store_id,
+                status="pending",
+                total_amount_idr=0,
+            )
+            db.add(seller_order)
+            db.flush()
+            seller_orders[product.store_id] = seller_order
+        line_total = product.price_idr * cart_item.quantity
+        seller_order.total_amount_idr += line_total
         line = OrderItem(
             order_id=order.id,
+            seller_order_id=seller_order.id,
             product_id=product.id,
             store_id=product.store_id,
             product_name=product.name,
@@ -168,11 +182,11 @@ def checkout(
             quantity=cart_item.quantity,
         )
         db.add(line)
-        order_lines.append(line)
         db.delete(cart_item)
 
     db.commit()
     db.refresh(order)
+    order_lines = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
     return OrderResponse(
         order_number=order.order_number,
         status=order.status,
