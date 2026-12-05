@@ -125,3 +125,17 @@ class OrderResponse(BaseModel):
     total_amount_idr: int
     shipping_address: str
     items: list[OrderItemResponse]
+
+
+class SellerOrderStatusUpdate(BaseModel):
+    status: str = Field(pattern=r"^(processing|shipped|completed|cancelled)$")
+
+
+class SellerOrderResponse(BaseModel):
+    seller_order_id: int
+    order_number: str
+    store_id: int
+    status: str
+    total_amount_idr: int
+    shipping_address: str
+    items: list[OrderItemResponse]
