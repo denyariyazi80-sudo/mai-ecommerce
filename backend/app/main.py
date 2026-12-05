@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
+from app.api.auth import router as auth_router
 
 app = FastAPI(
     title="MAI E-Commerce API",
@@ -11,6 +12,8 @@ app = FastAPI(
     docs_url="/api/v1/docs",
     redoc_url="/api/v1/redoc",
 )
+
+app.include_router(auth_router, prefix="/api/v1")
 
 app.add_middleware(
     CORSMiddleware,
