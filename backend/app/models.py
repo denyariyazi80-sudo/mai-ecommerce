@@ -99,6 +99,7 @@ class OrderItem(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     order_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    seller_order_id: Mapped[int | None] = mapped_column(Integer, index=True, nullable=True)
     product_id: Mapped[int] = mapped_column(Integer, nullable=False)
     store_id: Mapped[int] = mapped_column(Integer, nullable=False)
     product_name: Mapped[str] = mapped_column(String(180), nullable=False)
