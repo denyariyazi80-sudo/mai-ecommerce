@@ -52,3 +52,13 @@ pytest -q
 - `GET /api/v1/stores/{slug}` — retrieve an active public store.
 
 Seller applications begin in `pending` status. Approval and role assignment are intentionally reserved for a future admin workflow; no public endpoint allows a user to grant themselves seller privileges.
+
+
+## Product catalog endpoints
+
+- `GET /api/v1/products` — list active products with optional `q`, `category`, `offset`, and `limit` filters.
+- `GET /api/v1/products/{slug}` — retrieve an active public product.
+- `POST /api/v1/seller/products` — create a draft product for an approved seller's active store.
+- `GET /api/v1/seller/products` — list products belonging to the authenticated seller's own store.
+
+New products are created as `draft` and are not publicly visible until a future moderation/publishing workflow activates them. Product prices are stored as integer IDR amounts.
