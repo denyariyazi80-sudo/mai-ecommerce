@@ -1,0 +1,35 @@
+from fastapi.testclient import TestClient
+
+
+def test_public_catalog_returns_empty_list_when_no_active_products(client: TestClient):
+    response = client.get("/api/v1/products")
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_public_product_detail_returns_not_found_for_unknown_slug(client: TestClient):
+    response = client.get("/api/v1/products/not-a-real-product")
+    assert response.status_code == 404
+
+
+def test_buyer_cannot_create_seller_product(client: TestClient):
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "catalog-buyer@example.com",
+            "full_name": "Catalog Buyer",
+            "password": "strong-password-123",
+        },
+    )
+    token = registered.json()["access_token"]
+    response = client.post(
+        "/api/v1/seller/products",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "name": "Produk Contoh",
+            "slug": "produk-contoh",
+            "price_idr": 99000,
+            "stock_quantity": 10,
+        },
+    )
+    assert response.status_code == 403
