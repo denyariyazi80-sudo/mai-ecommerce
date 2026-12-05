@@ -22,3 +22,17 @@ def create_access_token(subject: str) -> str:
     )
     payload = {"sub": subject, "exp": expires_at}
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+
+
+
+def decode_access_token(token: str) -> str:
+    payload = jwt.decode(
+        token,
+        settings.jwt_secret_key,
+        algorithms=[settings.jwt_algorithm],
+        options={"require": ["sub", "exp"]},
+    )
+    subject = payload.get("sub")
+    if not isinstance(subject, str) or not subject.isdigit():
+        raise jwt.InvalidTokenError("Invalid token subject")
+    return subject
