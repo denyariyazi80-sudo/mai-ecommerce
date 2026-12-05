@@ -1,0 +1,32 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.core.config import settings
+
+app = FastAPI(
+    title="MAI E-Commerce API",
+    description="API for the MAI multi-seller marketplace.",
+    version="0.1.0",
+    openapi_url="/api/v1/openapi.json",
+    docs_url="/api/v1/docs",
+    redoc_url="/api/v1/redoc",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+)
+
+
+@app.get("/health", tags=["health"])
+def health_check() -> dict[str, str]:
+    """Lightweight process health check; does not imply database readiness."""
+    return {"status": "ok", "service": "mai-ecommerce-api"}
+
+
+@app.get("/api/v1", tags=["system"])
+def api_root() -> dict[str, str]:
+    return {"name": "MAI E-Commerce API", "version": "v1"}
