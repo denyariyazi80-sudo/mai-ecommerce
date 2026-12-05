@@ -71,3 +71,15 @@ New products are created as `draft` and are not publicly visible until a future 
 - `POST /api/v1/admin/seller-applications/{id}/reject` — reject a pending application.
 
 All moderation endpoints require an authenticated account whose role is already `admin`. There is intentionally no public admin-registration or role-escalation endpoint. A controlled administrator bootstrap process and audit logging must be implemented before production use.
+
+
+## Cart and order APIs
+
+- `GET /api/v1/cart` — view the authenticated buyer's cart.
+- `POST /api/v1/cart/items` — add a product using `product_id` and `quantity`.
+- `PATCH /api/v1/cart/items/{product_id}` — change item quantity.
+- `DELETE /api/v1/cart/items/{product_id}` — remove an item.
+- `POST /api/v1/checkout` — create a pending, unpaid order from the cart and reserve/decrement available stock.
+- `GET /api/v1/orders` — view the authenticated buyer's order history.
+
+Checkout currently records a shipping address and an unpaid order only. It does not charge a customer, calculate shipping fees, create a courier booking, or confirm COD. Payment and delivery integrations are separate future work.
