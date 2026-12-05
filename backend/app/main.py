@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.api.auth import router as auth_router
 from app.api.sellers import router as sellers_router
+from app.api.catalog import router as catalog_router
 
 app = FastAPI(
     title="MAI E-Commerce API",
@@ -16,6 +17,7 @@ app = FastAPI(
 
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(sellers_router, prefix="/api/v1")
+app.include_router(catalog_router, prefix="/api/v1")
 
 app.add_middleware(
     CORSMiddleware,
