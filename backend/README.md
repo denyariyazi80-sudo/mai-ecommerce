@@ -62,3 +62,12 @@ Seller applications begin in `pending` status. Approval and role assignment are 
 - `GET /api/v1/seller/products` — list products belonging to the authenticated seller's own store.
 
 New products are created as `draft` and are not publicly visible until a future moderation/publishing workflow activates them. Product prices are stored as integer IDR amounts.
+
+
+## Admin seller moderation
+
+- `GET /api/v1/admin/seller-applications?application_status=pending` — list applications by status.
+- `POST /api/v1/admin/seller-applications/{id}/approve` — approve a pending application and grant the seller role.
+- `POST /api/v1/admin/seller-applications/{id}/reject` — reject a pending application.
+
+All moderation endpoints require an authenticated account whose role is already `admin`. There is intentionally no public admin-registration or role-escalation endpoint. A controlled administrator bootstrap process and audit logging must be implemented before production use.
