@@ -49,6 +49,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Verify database migrations
+        working-directory: backend
+        env:
+          PYTHONPATH: .
+          DATABASE_URL: sqlite:///./ci_migrations.db
+        run: alembic upgrade head
+
       - name: Run backend tests
         working-directory: backend
         env:
