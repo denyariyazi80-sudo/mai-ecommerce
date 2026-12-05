@@ -83,3 +83,11 @@ All moderation endpoints require an authenticated account whose role is already 
 - `GET /api/v1/orders` — view the authenticated buyer's order history.
 
 Checkout currently records a shipping address and an unpaid order only. It does not charge a customer, calculate shipping fees, create a courier booking, or confirm COD. Payment and delivery integrations are separate future work.
+
+
+## Seller order management
+
+- `GET /api/v1/seller/orders` — list sub-orders belonging only to the authenticated seller's store.
+- `PATCH /api/v1/seller/orders/{seller_order_id}/status` — move a seller sub-order through its allowed workflow.
+
+A buyer checkout is split into one seller sub-order per store. Supported transitions are `pending -> processing -> shipped -> completed`; cancellation is allowed from `pending` or `processing` and restores the affected products' stock. A seller cannot access or update another store's sub-orders. Shipment booking, tracking numbers, courier rates, and buyer-initiated cancellation are not implemented yet.
