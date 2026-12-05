@@ -6,6 +6,7 @@ from app.api.auth import router as auth_router
 from app.api.sellers import router as sellers_router
 from app.api.catalog import router as catalog_router
 from app.api.admin import router as admin_router
+from app.api.orders import router as orders_router
 
 app = FastAPI(
     title="MAI E-Commerce API",
@@ -20,6 +21,7 @@ app.include_router(auth_router, prefix="/api/v1")
 app.include_router(sellers_router, prefix="/api/v1")
 app.include_router(catalog_router, prefix="/api/v1")
 app.include_router(admin_router, prefix="/api/v1")
+app.include_router(orders_router, prefix="/api/v1")
 
 app.add_middleware(
     CORSMiddleware,
