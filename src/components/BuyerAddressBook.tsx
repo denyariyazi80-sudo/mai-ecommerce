@@ -22,7 +22,7 @@ export default function BuyerAddressBook({ request, notify }: Props) {
   const [busy, setBusy] = useState(false)
   const refresh = useCallback(async () => {
     const data = await request('/addresses')
-    setAddresses(data)
+    setAddresses(asArray<Address>(data))
   }, [request])
   useEffect(() => { void refresh().catch(e => notify(e instanceof Error ? e.message : 'Gagal memuat alamat')) }, [refresh, notify])
 
