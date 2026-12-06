@@ -1,4 +1,5 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 import type { ReactNode } from 'react'
 
 type Requester = (path: string, options?: RequestInit) => Promise<any>
