@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 
 type Requester = (path: string, options?: RequestInit) => Promise<any>
 type Props = { role: string; request: Requester; notify: (message: string) => void }
+type StoreInfo = { id: number; name: string; slug: string; description: string; status: string }
 type Product = { id: number; name: string; slug: string; category_name: string; price_idr: number; stock_quantity: number; status: string }
 type SellerOrder = { seller_order_id: number; order_number: string; status: string; total_amount_idr: number; items: { product_name: string; quantity: number }[] }
 type Application = { id: number; business_name: string; contact_phone: string; description: string; status: string }
@@ -11,20 +12,32 @@ const money = (value: number) => new Intl.NumberFormat('id-ID', { style: 'curren
 
 export default function RoleDashboard({ role, request, notify }: Props) {
   const [products, setProducts] = useState<Product[]>([])
+  const [store, setStore] = useState<StoreInfo | null>(null)
+  const [storeForm, setStoreForm] = useState({ name: '', slug: '', description: '' })
   const [sellerOrders, setSellerOrders] = useState<SellerOrder[]>([])
   const [applications, setApplications] = useState<Application[]>([])
   const [form, setForm] = useState({ name: '', slug: '', description: '', category_name: 'Fashion', price_idr: '', stock_quantity: '' })
   const [busy, setBusy] = useState(false)
   const refresh = useCallback(async () => {
     if (role === 'seller') {
-      const [p, o] = await Promise.all([request('/seller/products'), request('/seller/orders')])
-      setProducts(p); setSellerOrders(o)
+      const storeData = await request('/seller/stores/me').catch(() => null)
+      setStore(storeData)
+      if (storeData) {
+        const [p, o] = await Promise.all([request('/seller/products'), request('/seller/orders')])
+        setProducts(p); setSellerOrders(o)
+      } else { setProducts([]); setSellerOrders([]) }
     } else if (role === 'admin') {
       setApplications(await request('/admin/seller-applications?application_status=pending'))
     }
   }, [request, role])
   useEffect(() => { void refresh().catch(e => notify(e instanceof Error ? e.message : 'Gagal memuat dashboard')) }, [refresh, notify])
 
+  async function createStore(event: FormEvent) {
+    event.preventDefault(); setBusy(true)
+    try { await request('/seller/stores', { method: 'POST', body: JSON.stringify(storeForm) }); notify('Toko berhasil dibuat.'); await refresh() }
+    catch (e) { notify(e instanceof Error ? e.message : 'Gagal membuat toko') }
+    finally { setBusy(false) }
+  }
   async function createProduct(event: FormEvent) {
     event.preventDefault(); setBusy(true)
     try {
@@ -53,6 +66,8 @@ export default function RoleDashboard({ role, request, notify }: Props) {
   if (role === 'admin') return panel('Admin marketplace · Moderasi seller',
     <div className="rounded-2xl border bg-white p-5">{applications.length ? applications.map(a => <article key={a.id} className="flex flex-col gap-3 border-b py-4 last:border-0 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-bold">{a.business_name}</p><p className="text-sm text-slate-500">{a.contact_phone}</p><p className="text-sm text-slate-500">{a.description}</p></div><div className="flex gap-2"><button onClick={() => void moderate(a, 'approve')} className="rounded-full bg-mai-forest px-4 py-2 text-xs font-bold text-white">Setujui</button><button onClick={() => void moderate(a, 'reject')} className="rounded-full border px-4 py-2 text-xs font-bold">Tolak</button></div></article>) : <p className="text-sm text-slate-500">Tidak ada pengajuan seller yang menunggu.</p>}</div>
   )
+
+  if (!store) return panel('Seller Center · Buat toko pertama', <div className="max-w-xl rounded-2xl border bg-white p-5"><p className="mb-4 text-sm text-slate-600">Akun seller telah disetujui. Lengkapi identitas toko sebelum menambahkan produk.</p><form onSubmit={e => void createStore(e)} className="space-y-3"><input required minLength={2} value={storeForm.name} onChange={e => setStoreForm({...storeForm,name:e.target.value})} placeholder="Nama toko" className="w-full rounded-xl border px-3 py-2.5 text-sm"/><input required pattern="[a-z0-9]+(-[a-z0-9]+)*" value={storeForm.slug} onChange={e => setStoreForm({...storeForm,slug:e.target.value})} placeholder="slug-toko" className="w-full rounded-xl border px-3 py-2.5 text-sm"/><textarea value={storeForm.description} onChange={e => setStoreForm({...storeForm,description:e.target.value})} placeholder="Deskripsi toko" className="w-full rounded-xl border px-3 py-2.5 text-sm"/><button disabled={busy} className="rounded-full bg-mai-forest px-5 py-3 text-sm font-bold text-white">Buat toko</button></form></div>)
 
   return panel('Seller Center · Kelola toko',
     <div className="grid gap-6 lg:grid-cols-2">
