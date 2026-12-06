@@ -8,6 +8,7 @@ type StoreInfo = { id: number; name: string; slug: string; description: string; 
 type Product = { id: number; name: string; slug: string; category_name: string; price_idr: number; stock_quantity: number; status: string }
 type SellerOrder = { seller_order_id: number; order_number: string; status: string; total_amount_idr: number; courier_name?: string | null; tracking_number?: string | null; items: { product_name: string; quantity: number }[] }
 type Application = { id: number; business_name: string; contact_phone: string; description: string; status: string }
+type LegalProfile = { id: number; nib_number: string; business_entity_type: string; kbli_code: string; business_address: string; legal_status: string }
 const money = (value: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value)
 
 export default function RoleDashboard({ role, request, notify }: Props) {
@@ -17,6 +18,7 @@ export default function RoleDashboard({ role, request, notify }: Props) {
   const [sellerOrders, setSellerOrders] = useState<SellerOrder[]>([])
   const [shipmentDrafts, setShipmentDrafts] = useState<Record<number, { courier_name: string; tracking_number: string }>>({})
   const [applications, setApplications] = useState<Application[]>([])
+  const [legalProfiles, setLegalProfiles] = useState<LegalProfile[]>([])
   const [form, setForm] = useState({ name: '', slug: '', description: '', category_name: 'Fashion', price_idr: '', stock_quantity: '' })
   const [busy, setBusy] = useState(false)
   const refresh = useCallback(async () => {
@@ -28,7 +30,8 @@ export default function RoleDashboard({ role, request, notify }: Props) {
         setProducts(p); setSellerOrders(o)
       } else { setProducts([]); setSellerOrders([]) }
     } else if (role === 'admin') {
-      setApplications(await request('/admin/seller-applications?application_status=pending'))
+      const [applicationData, legalData] = await Promise.all([request('/admin/seller-applications?application_status=pending'), request('/admin/seller-legal-profiles?legal_status=pending_review')])
+      setApplications(applicationData); setLegalProfiles(legalData)
     }
   }, [request, role])
   useEffect(() => { void refresh().catch(e => notify(e instanceof Error ? e.message : 'Gagal memuat dashboard')) }, [refresh, notify])
@@ -64,6 +67,14 @@ export default function RoleDashboard({ role, request, notify }: Props) {
       await refresh(); notify('Data kurir dan nomor resi disimpan.')
     } catch (e) { notify(e instanceof Error ? e.message : 'Gagal menyimpan data pengiriman') }
   }
+  async function verifyLegalProfile(profile: LegalProfile) {
+    try { await request(`/admin/seller-legal-profiles/${profile.id}/verify`, { method: 'POST', body: JSON.stringify({ note: 'NIB dan data legalitas telah diperiksa oleh admin.' }) }); await refresh(); notify('Status NIB ditandai terverifikasi. Pastikan pemeriksaan OSS dilakukan sebelum menyetujui seller.') }
+    catch (e) { notify(e instanceof Error ? e.message : 'Verifikasi NIB gagal') }
+  }
+  async function rejectLegalProfile(profile: LegalProfile) {
+    try { await request(`/admin/seller-legal-profiles/${profile.id}/reject`, { method: 'POST', body: JSON.stringify({ note: 'Mohon periksa kembali NIB atau data legalitas usaha.' }) }); await refresh(); notify('Data legalitas ditolak dan perlu diperbaiki seller.') }
+    catch (e) { notify(e instanceof Error ? e.message : 'Penolakan NIB gagal') }
+  }
   async function moderate(application: Application, action: 'approve' | 'reject') {
     try { await request(`/admin/seller-applications/${application.id}/${action}`, { method: 'POST' }); await refresh(); notify(`Pengajuan seller ${action === 'approve' ? 'disetujui' : 'ditolak'}.`) }
     catch (e) { notify(e instanceof Error ? e.message : 'Moderasi gagal') }
@@ -71,8 +82,11 @@ export default function RoleDashboard({ role, request, notify }: Props) {
   if (role !== 'seller' && role !== 'admin') return null
   const panel = (title: string, body: ReactNode) => <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8"><h2 className="mb-4 text-2xl font-black text-mai-forest">{title}</h2>{body}</section>
 
-  if (role === 'admin') return panel('Admin marketplace · Moderasi seller',
-    <div className="rounded-2xl border bg-white p-5">{applications.length ? applications.map(a => <article key={a.id} className="flex flex-col gap-3 border-b py-4 last:border-0 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-bold">{a.business_name}</p><p className="text-sm text-slate-500">{a.contact_phone}</p><p className="text-sm text-slate-500">{a.description}</p></div><div className="flex gap-2"><button onClick={() => void moderate(a, 'approve')} className="rounded-full bg-mai-forest px-4 py-2 text-xs font-bold text-white">Setujui</button><button onClick={() => void moderate(a, 'reject')} className="rounded-full border px-4 py-2 text-xs font-bold">Tolak</button></div></article>) : <p className="text-sm text-slate-500">Tidak ada pengajuan seller yang menunggu.</p>}</div>
+  if (role === 'admin') return panel('Admin marketplace · Legalitas & moderasi seller',
+    <div className="space-y-6">
+      <section className="rounded-2xl border bg-white p-5"><h3 className="mb-3 font-bold text-mai-forest">Pemeriksaan NIB</h3><p className="mb-4 text-xs text-slate-500">Periksa nomor dan data usaha melalui OSS atau sumber resmi sebelum menandai terverifikasi. Tombol ini mencatat hasil pemeriksaan manual admin, bukan verifikasi otomatis pemerintah.</p>{legalProfiles.length ? legalProfiles.map(p => <article key={p.id} className="flex flex-col gap-3 border-b py-4 last:border-0 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-bold">NIB {p.nib_number}</p><p className="text-sm text-slate-500">{p.business_entity_type.toUpperCase()} · KBLI {p.kbli_code}</p><p className="text-sm text-slate-500">{p.business_address}</p></div><div className="flex gap-2"><button onClick={() => void verifyLegalProfile(p)} className="rounded-full bg-mai-forest px-4 py-2 text-xs font-bold text-white">Tandai terverifikasi</button><button onClick={() => void rejectLegalProfile(p)} className="rounded-full border px-4 py-2 text-xs font-bold">Perlu perbaikan</button></div></article>) : <p className="text-sm text-slate-500">Tidak ada NIB yang menunggu pemeriksaan.</p>}</section>
+      <section className="rounded-2xl border bg-white p-5"><h3 className="mb-3 font-bold text-mai-forest">Pengajuan akun seller</h3>{applications.length ? applications.map(a => <article key={a.id} className="flex flex-col gap-3 border-b py-4 last:border-0 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-bold">{a.business_name}</p><p className="text-sm text-slate-500">{a.contact_phone}</p><p className="text-sm text-slate-500">{a.description}</p></div><div className="flex gap-2"><button onClick={() => void moderate(a, 'approve')} className="rounded-full bg-mai-forest px-4 py-2 text-xs font-bold text-white">Setujui</button><button onClick={() => void moderate(a, 'reject')} className="rounded-full border px-4 py-2 text-xs font-bold">Tolak</button></div></article>) : <p className="text-sm text-slate-500">Tidak ada pengajuan seller yang menunggu.</p>}</section>
+    </div>
   )
 
   if (!store) return panel('Seller Center · Buat toko pertama', <div className="max-w-xl rounded-2xl border bg-white p-5"><p className="mb-4 text-sm text-slate-600">Akun seller telah disetujui. Lengkapi identitas toko sebelum menambahkan produk.</p><form onSubmit={e => void createStore(e)} className="space-y-3"><input required minLength={2} value={storeForm.name} onChange={e => setStoreForm({...storeForm,name:e.target.value})} placeholder="Nama toko" className="w-full rounded-xl border px-3 py-2.5 text-sm"/><input required pattern="[a-z0-9]+(-[a-z0-9]+)*" value={storeForm.slug} onChange={e => setStoreForm({...storeForm,slug:e.target.value})} placeholder="slug-toko" className="w-full rounded-xl border px-3 py-2.5 text-sm"/><textarea value={storeForm.description} onChange={e => setStoreForm({...storeForm,description:e.target.value})} placeholder="Deskripsi toko" className="w-full rounded-xl border px-3 py-2.5 text-sm"/><button disabled={busy} className="rounded-full bg-mai-forest px-5 py-3 text-sm font-bold text-white">Buat toko</button></form></div>)
