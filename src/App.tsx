@@ -19,6 +19,11 @@ type Order = { order_number: string; status: string; payment_status: string; pay
 type AuthResponse = { access_token: string; user: User }
 type BuyerRewards = { balance_points: number; earning_rule: string; entries: { id: number; points: number; description: string; created_at: string }[] }
 type BuyerAddress = { id: number; recipient_name: string; phone: string; label: string; province: string; city: string; district: string; postal_code: string; address_line: string; notes: string; is_default: boolean }
+const asArray = <T,>(value: unknown): T[] => {
+  if (Array.isArray(value)) return value as T[]
+  if (value && typeof value === 'object' && 'items' in value && Array.isArray((value as { items?: unknown }).items)) return (value as { items: T[] }).items
+  return []
+}
 const money = (value: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value)
 
 function App() {
@@ -67,7 +72,7 @@ function App() {
       if (query.trim()) params.set('q', query.trim())
       if (category !== 'Semua') params.set('category', category)
       const data = await request(`/products?${params.toString()}`, { headers: {} })
-      setProducts(data)
+      setProducts(asArray<Product>(data))
       setCatalogUnavailable(false)
     } catch {
       setProducts([])
@@ -80,12 +85,13 @@ function App() {
     if (!token) { setUser(null); setCart({ items: [], total_quantity: 0, total_amount_idr: 0 }); setWishlistIds([]); setReferralProfile(null); setBuyerRewards(null); setSavedAddresses([]); setSelectedAddressId(''); return }
     try {
       const [cartData, orderData, profile, wishlistData, referralData, addressData, rewardData] = await Promise.all([request('/cart'), request('/orders'), request('/auth/me'), request('/wishlist'), request('/referrals/me'), request('/addresses'), request('/rewards/me')])
-      setCart(cartData)
-      setOrders(orderData)
-      setSavedAddresses(addressData as BuyerAddress[])
-      const defaultAddress = (addressData as BuyerAddress[]).find(item => item.is_default)
+      setCart(cartData && typeof cartData === 'object' && Array.isArray((cartData as Cart).items) ? cartData as Cart : { items: [], total_quantity: 0, total_amount_idr: 0 })
+      setOrders(asArray<Order>(orderData))
+      const addresses = asArray<BuyerAddress>(addressData)
+      setSavedAddresses(addresses)
+      const defaultAddress = addresses.find(item => item.is_default)
       setSelectedAddressId(defaultAddress ? String(defaultAddress.id) : '')
-      setWishlistIds((wishlistData as { product_id: number }[]).map(item => item.product_id))
+      setWishlistIds(asArray<{ product_id: number }>(wishlistData).map(item => item.product_id))
       setReferralProfile(referralData as { code: string; referral_count: number })
       setBuyerRewards(rewardData as BuyerRewards)
       setUser(profile as User)
@@ -226,7 +232,7 @@ function App() {
   async function loadOrderHistory(orderNumber: string) {
     setHistoryLoading(orderNumber)
     try {
-      const history = await request(`/orders/${encodeURIComponent(orderNumber)}/history`) as OrderHistory[]
+      const history = asArray<OrderHistory>(await request(`/orders/${encodeURIComponent(orderNumber)}/history`))
       setOrderHistory(current => ({ ...current, [orderNumber]: history }))
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Riwayat pesanan gagal dimuat')
