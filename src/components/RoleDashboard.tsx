@@ -15,7 +15,7 @@ type WalletEntry = { id: number; entry_type: string; balance_bucket: string; amo
 type PayoutRequest = { id: number; amount_idr: number; status: string; bank_name: string; masked_account_number: string; seller_note?: string | null; admin_note?: string | null; created_at: string }
 type AdminSummary = { users_total: number; buyers_total: number; sellers_total: number; seller_applications_pending: number; stores_active: number; products_total: number; products_active: number; orders_total: number; orders_pending: number; orders_cancelled: number; gross_order_value_idr: number }
 type AdminOrder = { order_number: string; user_id: number; status: string; payment_status: string; payment_method: string; total_amount_idr: number; created_at: string; seller_orders: { store_id: number; status: string; total_amount_idr: number }[] }
-type CodRemittance = { id: number; seller_order_id: number; order_number: string; amount_idr: number; courier_name: string; courier_reference: string; status: string; review_note: string }
+type CodRemittance = { id: number; seller_order_id: number; order_number: string; store_id: number; amount_idr: number; courier_name: string; courier_reference: string; status: string; review_note: string }
 type PaymentSubmission = { id: number; order_number: string; buyer_user_id: number; amount_idr: number; payer_name: string; transfer_reference: string; status: string; review_note: string; created_at: string; reviewed_at?: string | null }
 const money = (value: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value)
 
