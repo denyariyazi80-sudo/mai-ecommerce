@@ -5,10 +5,10 @@ export default {
     extend: {
       colors: {
         mai: {
-          forest: '#102b24',
-          green: '#1f6b4f',
-          lime: '#c7e36b',
-          cream: '#f7f7f1',
+          forest: '#183B59',
+          green: '#FF713D',
+          lime: '#C8F169',
+          cream: '#FFF8ED',
         },
       },
     },
