@@ -94,3 +94,28 @@ def list_my_products(
             select(Product).where(Product.store_id == store.id).order_by(Product.created_at.desc())
         ).all()
     )
+
+
+
+@router.patch("/seller/products/{product_id}/status", response_model=ProductResponse)
+def update_seller_product_status(
+    product_id: int,
+    payload: dict,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role != "seller":
+        raise HTTPException(status_code=403, detail="Approved seller access is required")
+    status_value = payload.get("status")
+    if status_value not in {"active", "archived"}:
+        raise HTTPException(status_code=422, detail="Product status must be active or archived")
+    store = db.scalar(select(Store).where(Store.owner_user_id == current_user.id))
+    product = db.get(Product, product_id)
+    if store is None or product is None or product.store_id != store.id:
+        raise HTTPException(status_code=404, detail="Product not found")
+    if status_value == "active" and product.stock_quantity < 1:
+        raise HTTPException(status_code=409, detail="Add stock before publishing this product")
+    product.status = status_value
+    db.commit()
+    db.refresh(product)
+    return product
