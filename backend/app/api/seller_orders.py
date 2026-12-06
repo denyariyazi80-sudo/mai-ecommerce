@@ -108,6 +108,11 @@ def update_seller_order_status(
             detail=f"Cannot change seller order from {seller_order.status} to {payload.status}",
         )
 
+    parent_order = db.get(Order, seller_order.order_id)
+    if payload.status == "processing" and parent_order is not None:
+        if parent_order.payment_method != "cod" and parent_order.payment_status != "paid":
+            raise HTTPException(status_code=409, detail="Payment must be verified before the seller can process this order")
+
     previous_seller_status = seller_order.status
     if payload.status == "cancelled":
         # Conditional status transition ensures stock is restored only once.
