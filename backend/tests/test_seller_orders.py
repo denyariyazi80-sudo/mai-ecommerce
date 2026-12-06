@@ -212,3 +212,39 @@ def test_seller_cannot_cancel_paid_order_outside_refund_workflow(client: TestCli
         assert db.get(Product, product_id).stock_quantity == 4
     finally:
         db_generator.close()
+
+def test_buyer_with_store_cannot_access_cod_remittance_endpoints(client: TestClient):
+    from app.db import get_db
+    from app.models import Store
+
+    buyer = client.post("/api/v1/auth/register", json={
+        "email": "buyer-cod-remittance-access@example.com",
+        "full_name": "Buyer With Store",
+        "password": "strong-password-123",
+    }).json()
+    generator = app.dependency_overrides[get_db]()
+    db = next(generator)
+    try:
+        db.add(Store(
+            owner_user_id=buyer["user"]["id"],
+            name="Buyer Store",
+            slug="buyer-store-cod-access",
+            status="active",
+        ))
+        db.commit()
+    finally:
+        generator.close()
+
+    headers = {"Authorization": f"Bearer {buyer['access_token']}"}
+    read_response = client.get(
+        "/api/v1/seller/orders/1/cod-remittance",
+        headers=headers,
+    )
+    assert read_response.status_code == 403
+
+    submit_response = client.post(
+        "/api/v1/seller/orders/1/cod-remittance",
+        headers=headers,
+        json={"courier_reference": "COD-REFERENCE-123"},
+    )
+    assert submit_response.status_code == 403
