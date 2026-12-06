@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 
 type Requester = (path: string, options?: RequestInit) => Promise<any>
 type Ticket = { id: number; ticket_number: string; category: string; subject: string; status: string; priority: string; created_at: string; messages: { id: number; sender_user_id: number; message: string; created_at: string }[] }
@@ -28,7 +29,7 @@ export default function SupportCenter({ request, notify, role }: Props) {
   }
   useEffect(() => { void load() }, [filter, role])
 
-  const create = async (event: React.FormEvent) => {
+  const create = async (event: FormEvent) => {
     event.preventDefault()
     try {
       const ticket = await request('/support/tickets', { method: 'POST', body: JSON.stringify({ category, subject, message }) })
