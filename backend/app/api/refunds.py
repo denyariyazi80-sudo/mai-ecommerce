@@ -4,7 +4,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from app.db import get_db
 from app.dependencies import get_current_user
-from app.models import Order, OrderStatusHistory, SellerOrder, User
+from app.models import Order, OrderItem, OrderStatusHistory, Product, SellerOrder, User
 from app.refund_models import RefundRequest, MarketplaceLedgerAdjustment
 from app.refund_schemas import RefundRequestCreate, RefundReview, RefundConfirmation
 from app.marketplace_ledger_models import MarketplaceLedgerEntry
@@ -142,7 +142,12 @@ def confirm_refunded(request_id: int, payload: RefundConfirmation, admin: User =
             idempotency_key=f"refund-ledger-{item.id}-{entry.id}"))
         entry.settlement_status = "reversed"
     order.payment_status = "refunded"
-    if all(s.status == "pending" for s in db.scalars(select(SellerOrder).where(SellerOrder.order_id == order.id)).all()):
+    seller_orders = db.scalars(select(SellerOrder).where(SellerOrder.order_id == order.id)).all()
+    if seller_orders and all(s.status == "pending" for s in seller_orders):
+        for seller_order in seller_orders:
+            seller_order.status = "cancelled"
+        for line in db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all():
+            db.execute(update(Product).where(Product.id == line.product_id).values(\n                stock_quantity=Product.stock_quantity + line.quantity\n            ))
         order.status = "cancelled"
     db.add(OrderStatusHistory(order_id=order.id, from_status=previous_order_status, to_status="refunded",
         changed_by_user_id=admin.id, note="Refund dikonfirmasi manual; referensi: " + payload.refund_reference))
