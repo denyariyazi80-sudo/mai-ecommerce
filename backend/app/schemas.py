@@ -131,7 +131,7 @@ class OrderResponse(BaseModel):
     total_amount_idr: int
     shipping_address: str
     items: list[OrderItemResponse]
-    shipments: list[OrderShipmentResponse] = []
+    shipments: list[OrderShipmentResponse] = Field(default_factory=list)
 
 
 class SellerOrderStatusUpdate(BaseModel):
