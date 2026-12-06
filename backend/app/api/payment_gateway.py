@@ -151,7 +151,10 @@ def _expire_unpaid_order(db: Session, order: Order) -> bool:
 
 @router.post("/payments/midtrans/notification", include_in_schema=True)
 async def midtrans_notification(request: Request, db: Session = Depends(get_db)):
-    payload = await request.json()
+    try:
+        payload = await request.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid JSON payment notification body") from exc
     if not isinstance(payload, dict) or not _verify_notification(payload):
         raise HTTPException(status_code=401, detail="Invalid payment notification signature")
     order = db.scalar(select(Order).where(Order.order_number == str(payload.get("order_id", ""))))
