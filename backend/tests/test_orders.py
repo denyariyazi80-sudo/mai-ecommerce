@@ -81,3 +81,89 @@ def test_checkout_defaults_to_bank_transfer(client: TestClient):
 
     payload = CheckoutRequest(shipping_address="Jl. Contoh No. 10, Bandung")
     assert payload.payment_method == "bank_transfer"
+
+
+
+def test_buyer_can_cancel_unpaid_pending_order_and_stock_is_restored(client: TestClient):
+    from app.db import get_db
+    from app.models import Product, Store
+
+    registered = client.post("/api/v1/auth/register", json={
+        "email": "cancel-order@example.com", "full_name": "Cancel Buyer",
+        "password": "strong-password-123",
+    })
+    token = registered.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    db_generator = app.dependency_overrides[get_db]()
+    db = next(db_generator)
+    try:
+        store = Store(owner_user_id=registered.json()["user"]["id"], name="Toko Uji", slug="toko-uji-cancel", status="active")
+        db.add(store)
+        db.flush()
+        product = Product(store_id=store.id, name="Produk Uji", slug="produk-uji-cancel", price_idr=25000, stock_quantity=8, status="active")
+        db.add(product)
+        db.commit()
+        product_id = product.id
+    finally:
+        db_generator.close()
+
+    added = client.post("/api/v1/cart/items", headers=headers, json={"product_id": product_id, "quantity": 2})
+    assert added.status_code == 201
+    checkout = client.post("/api/v1/checkout", headers=headers, json={"shipping_address": "Jl. Uji Nomor 10, Bandung"})
+    assert checkout.status_code == 201
+    order_number = checkout.json()["order_number"]
+
+    cancelled = client.post(f"/api/v1/orders/{order_number}/cancel", headers=headers)
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "cancelled"
+
+    db_generator = app.dependency_overrides[get_db]()
+    db = next(db_generator)
+    try:
+        assert db.get(Product, product_id).stock_quantity == 8
+    finally:
+        db_generator.close()
+
+    history = client.get(f"/api/v1/orders/{order_number}/history", headers=headers)
+    assert history.status_code == 200
+    assert [item["to_status"] for item in history.json()] == ["pending", "cancelled"]
+
+
+def test_buyer_cannot_cancel_order_after_processing_started(client: TestClient):
+    from app.db import get_db
+    from app.models import Product, SellerOrder, Store
+
+    registered = client.post("/api/v1/auth/register", json={
+        "email": "cancel-processing@example.com", "full_name": "Cancel Processing",
+        "password": "strong-password-123",
+    })
+    token = registered.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    db_generator = app.dependency_overrides[get_db]()
+    db = next(db_generator)
+    try:
+        store = Store(owner_user_id=registered.json()["user"]["id"], name="Toko Uji", slug="toko-uji-processing", status="active")
+        db.add(store)
+        db.flush()
+        product = Product(store_id=store.id, name="Produk Uji", slug="produk-uji-processing", price_idr=25000, stock_quantity=8, status="active")
+        db.add(product)
+        db.commit()
+        product_id = product.id
+    finally:
+        db_generator.close()
+
+    client.post("/api/v1/cart/items", headers=headers, json={"product_id": product_id, "quantity": 1})
+    order = client.post("/api/v1/checkout", headers=headers, json={"shipping_address": "Jl. Uji Nomor 10, Bandung"}).json()
+    db_generator = app.dependency_overrides[get_db]()
+    db = next(db_generator)
+    try:
+        seller_order = db.query(SellerOrder).first()
+        seller_order.status = "processing"
+        db.commit()
+    finally:
+        db_generator.close()
+
+    response = client.post(f"/api/v1/orders/{order['order_number']}/cancel", headers=headers)
+    assert response.status_code == 409
