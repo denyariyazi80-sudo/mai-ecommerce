@@ -1,4 +1,5 @@
-import { useState } from 'react'\nimport type { FormEvent } from 'react'
+import { useState } from 'react'
+import type { FormEvent } from 'react'
 
 type Requester = (path: string, options?: RequestInit) => Promise<any>
 type Props = { request: Requester; notify: (message: string) => void }
