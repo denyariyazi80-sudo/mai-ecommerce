@@ -9,6 +9,7 @@ from app.dependencies import get_current_user
 from app.models import CartItem, Order, OrderItem, OrderStatusHistory, Product, SellerOrder, Store, User
 from app.address_models import BuyerAddress
 from app.accounting import release_completed_order_proceeds
+from app.reward_models import BuyerPointLedgerEntry
 from app.schemas import CartItemCreate, CartItemUpdate, CartLineResponse, CartResponse, CheckoutRequest, OrderItemResponse, OrderResponse, OrderShipmentResponse
 
 router = APIRouter(tags=["cart and orders"])
@@ -283,6 +284,19 @@ def confirm_order_delivery(
         if seller_order.status == "shipped":
             seller_order.status = "completed"
     release_completed_order_proceeds(db, order.id)
+    # Reward points are issued only after delivery confirmation and verified payment.
+    # The unique source constraint prevents duplicate awards for the same order.
+    if order.payment_status == "paid":
+        earned_points = order.total_amount_idr // 1000
+        if earned_points > 0:
+            db.add(BuyerPointLedgerEntry(
+                user_id=order.user_id,
+                points=earned_points,
+                entry_type="earned",
+                source_type="completed_order",
+                source_id=str(order.id),
+                description=f"Poin dari pesanan {order.order_number}",
+            ))
     db.add(OrderStatusHistory(
         order_id=order.id,
         from_status="shipped",
