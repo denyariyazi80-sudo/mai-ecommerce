@@ -107,6 +107,7 @@ def confirm_refunded(request_id: int, payload: RefundConfirmation, admin: User =
     if claimed.rowcount != 1:
         db.rollback()
         raise HTTPException(status_code=409, detail="Only approved refunds can be confirmed once")
+    previous_order_status = order.status
     entries = db.scalars(select(MarketplaceLedgerEntry).where(MarketplaceLedgerEntry.order_id == order.id)).all()
     for entry in entries:
         if db.scalar(select(MarketplaceLedgerAdjustment).where(
@@ -143,7 +144,7 @@ def confirm_refunded(request_id: int, payload: RefundConfirmation, admin: User =
     order.payment_status = "refunded"
     if all(s.status == "pending" for s in db.scalars(select(SellerOrder).where(SellerOrder.order_id == order.id)).all()):
         order.status = "cancelled"
-    db.add(OrderStatusHistory(order_id=order.id, from_status=order.status, to_status="refunded",
+    db.add(OrderStatusHistory(order_id=order.id, from_status=previous_order_status, to_status="refunded",
         changed_by_user_id=admin.id, note="Refund dikonfirmasi manual; referensi: " + payload.refund_reference))
     db.commit()
     db.refresh(item)
