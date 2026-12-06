@@ -4,13 +4,15 @@ import { TicketPercent, CheckCircle2, Gift } from 'lucide-react'
 type Requester = (path: string, options?: RequestInit) => Promise<any>
 type Mission = { id: number; title: string; description: string; reward_points: number; claimed_today: boolean }
 type Voucher = { id: number; code: string; title: string; description: string; points_cost: number; discount_type: string; discount_value: number; min_spend_idr: number; stock_quantity: number }
-type Redemption = { id: number; redemption_code: string; title: string; voucher_code: string; points_spent: number; status: string }\ntype Props = { request: Requester; notify: (message: string) => void; onBalance: (points: number) => void }
+type Redemption = { id: number; redemption_code: string; title: string; voucher_code: string; points_spent: number; status: string }
+type Props = { request: Requester; notify: (message: string) => void; onBalance: (points: number) => void }
 
 const money = (n: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
 
 export default function BuyerRewardsCenter({ request, notify, onBalance }: Props) {
   const [missions, setMissions] = useState<Mission[]>([])
-  const [vouchers, setVouchers] = useState<Voucher[]>([])\n  const [redemptions, setRedemptions] = useState<Redemption[]>([])
+  const [vouchers, setVouchers] = useState<Voucher[]>([])
+  const [redemptions, setRedemptions] = useState<Redemption[]>([])
   const [busy, setBusy] = useState<number | null>(null)
   const refresh = async () => {
     try {
