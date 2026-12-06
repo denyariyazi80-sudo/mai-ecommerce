@@ -196,3 +196,5 @@ class OrderStatusHistory(Base):
 from app.payment_models import BankTransferSubmission  # noqa: E402,F401
 
 from app.cod_remittance_models import CodRemittance  # noqa: E402,F401
+
+from app.marketplace_ledger_models import MarketplaceLedgerEntry  # noqa: E402,F401
