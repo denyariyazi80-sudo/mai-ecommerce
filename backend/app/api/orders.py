@@ -247,3 +247,61 @@ def cancel_my_order(order_number: str, current_user: User = Depends(get_current_
     db.refresh(order)
     order_lines = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
     return OrderResponse(order_number=order.order_number, status=order.status, payment_status=order.payment_status, payment_method=order.payment_method, total_amount_idr=order.total_amount_idr, shipping_address=order.shipping_address, items=[OrderItemResponse(product_id=line.product_id, store_id=line.store_id, product_name=line.product_name, unit_price_idr=line.unit_price_idr, quantity=line.quantity) for line in order_lines], shipments=build_order_shipments(db, order.id))
+
+
+@router.post("/orders/{order_number}/confirm-delivery", response_model=OrderResponse)
+def confirm_order_delivery(
+    order_number: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    order = db.scalar(select(Order).where(
+        Order.order_number == order_number,
+        Order.user_id == current_user.id,
+    ))
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    seller_orders = db.scalars(
+        select(SellerOrder).where(SellerOrder.order_id == order.id)
+    ).all()
+    if not seller_orders or any(item.status not in {"shipped", "completed"} for item in seller_orders):
+        raise HTTPException(status_code=409, detail="All active seller shipments must be marked shipped before delivery confirmation")
+    if order.status not in {"shipped", "completed"}:
+        raise HTTPException(status_code=409, detail="Order is not ready for delivery confirmation")
+
+    claimed = db.execute(
+        update(Order)
+        .where(Order.id == order.id, Order.user_id == current_user.id, Order.status == "shipped")
+        .values(status="completed")
+        .execution_options(synchronize_session=False)
+    )
+    if claimed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Order has already been confirmed or changed")
+    for seller_order in seller_orders:
+        if seller_order.status == "shipped":
+            seller_order.status = "completed"
+    db.add(OrderStatusHistory(
+        order_id=order.id,
+        from_status="shipped",
+        to_status="completed",
+        changed_by_user_id=current_user.id,
+        note="Pembeli mengonfirmasi pesanan telah diterima",
+    ))
+    db.commit()
+    db.refresh(order)
+    lines = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
+    return OrderResponse(
+        order_number=order.order_number,
+        status=order.status,
+        payment_status=order.payment_status,
+        payment_method=order.payment_method,
+        total_amount_idr=order.total_amount_idr,
+        shipping_address=order.shipping_address,
+        items=[OrderItemResponse(
+            product_id=line.product_id, store_id=line.store_id,
+            product_name=line.product_name, unit_price_idr=line.unit_price_idr,
+            quantity=line.quantity,
+        ) for line in lines],
+        shipments=build_order_shipments(db, order.id),
+    )
