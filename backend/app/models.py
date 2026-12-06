@@ -158,3 +158,7 @@ class ReferralAttribution(Base):
     referred_user_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
     referral_code: Mapped[str] = mapped_column(String(24), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+# Register seller legal profile metadata for Alembic and test database creation.
+from app.seller_legal_models import SellerLegalProfile  # noqa: E402,F401
