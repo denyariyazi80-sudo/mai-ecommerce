@@ -15,6 +15,7 @@ type WalletEntry = { id: number; entry_type: string; balance_bucket: string; amo
 type PayoutRequest = { id: number; amount_idr: number; status: string; bank_name: string; masked_account_number: string; seller_note?: string | null; admin_note?: string | null; created_at: string }
 type AdminSummary = { users_total: number; buyers_total: number; sellers_total: number; seller_applications_pending: number; stores_active: number; products_total: number; products_active: number; orders_total: number; orders_pending: number; orders_cancelled: number; gross_order_value_idr: number }
 type AdminOrder = { order_number: string; user_id: number; status: string; payment_status: string; payment_method: string; total_amount_idr: number; created_at: string; seller_orders: { store_id: number; status: string; total_amount_idr: number }[] }
+type PaymentSubmission = { id: number; order_number: string; buyer_user_id: number; amount_idr: number; payer_name: string; transfer_reference: string; status: string; review_note: string; created_at: string; reviewed_at?: string | null }
 const money = (value: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value)
 
 export default function RoleDashboard({ role, request, notify }: Props) {
@@ -36,6 +37,7 @@ export default function RoleDashboard({ role, request, notify }: Props) {
   const [pendingPayoutRequests, setPendingPayoutRequests] = useState<PayoutRequest[]>([])
   const [adminSummary, setAdminSummary] = useState<AdminSummary | null>(null)
   const [adminOrders, setAdminOrders] = useState<AdminOrder[]>([])
+  const [paymentSubmissions, setPaymentSubmissions] = useState<PaymentSubmission[]>([])
   const [adminOrderFilter, setAdminOrderFilter] = useState('all')
   const [payoutAmount, setPayoutAmount] = useState('')
   const [bankForm, setBankForm] = useState({ bank_code: 'BCA', bank_name: 'Bank Central Asia', account_holder_name: '', account_number: '' })
@@ -57,7 +59,7 @@ export default function RoleDashboard({ role, request, notify }: Props) {
         setProducts(p); setSellerOrders(o)
       } else { setProducts([]); setSellerOrders([]) }
     } else if (role === 'admin') {
-      const [applicationData, legalData, bankData, payoutData, programInterestData, summaryData, orderData] = await Promise.all([
+      const [applicationData, legalData, bankData, payoutData, programInterestData, summaryData, orderData, paymentData] = await Promise.all([
         request('/admin/seller-applications?application_status=pending'),
         request('/admin/seller-legal-profiles?legal_status=pending_review'),
         request('/admin/payout-bank-accounts?verification_status=pending_review'),
@@ -65,8 +67,9 @@ export default function RoleDashboard({ role, request, notify }: Props) {
         request('/admin/seller-program-interests'),
         request('/admin/dashboard/summary'),
         request('/admin/orders?limit=100'),
+        request('/admin/payment-submissions?submission_status=pending_review'),
       ])
-      setApplications(applicationData); setLegalProfiles(legalData); setPendingBankAccounts(bankData); setPendingPayoutRequests(payoutData); setSellerProgramInterests(programInterestData); setAdminSummary(summaryData); setAdminOrders(orderData)
+      setApplications(applicationData); setLegalProfiles(legalData); setPendingBankAccounts(bankData); setPendingPayoutRequests(payoutData); setSellerProgramInterests(programInterestData); setAdminSummary(summaryData); setAdminOrders(orderData); setPaymentSubmissions(paymentData)
     }
   }, [request, role])
   useEffect(() => { void refresh().catch(e => notify(e instanceof Error ? e.message : 'Gagal memuat dashboard')) }, [refresh, notify])
@@ -124,6 +127,22 @@ export default function RoleDashboard({ role, request, notify }: Props) {
     try { await request(`/admin/seller-applications/${application.id}/${action}`, { method: 'POST' }); await refresh(); notify(`Pengajuan seller ${action === 'approve' ? 'disetujui' : 'ditolak'}.`) }
     catch (e) { notify(e instanceof Error ? e.message : 'Moderasi gagal') }
   }
+  async function reviewPaymentSubmission(submission: PaymentSubmission, action: 'verify' | 'reject') {
+    const note = action === 'verify'
+      ? 'Transfer telah dicocokkan dengan mutasi rekening resmi.'
+      : 'Transfer belum dapat dicocokkan; mohon seller/pembeli menghubungi dukungan.';
+    try {
+      await request(`/admin/payment-submissions/${submission.id}/review`, {
+        method: 'POST',
+        body: JSON.stringify({ action, note }),
+      })
+      await refresh()
+      notify(action === 'verify'
+        ? 'Pembayaran diverifikasi admin. Pastikan dana benar-benar masuk ke rekening.'
+        : 'Konfirmasi transfer ditolak.')
+    } catch (e) { notify(e instanceof Error ? e.message : 'Pemeriksaan pembayaran gagal') }
+  }
+
   async function submitPayoutBank(event: FormEvent) {
     event.preventDefault()
     try {
