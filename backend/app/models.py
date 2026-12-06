@@ -87,6 +87,9 @@ class Order(Base):
     payment_status: Mapped[str] = mapped_column(String(20), nullable=False, default="unpaid")
     payment_method: Mapped[str] = mapped_column(String(30), nullable=False, default="bank_transfer")
     total_amount_idr: Mapped[int] = mapped_column(Integer, nullable=False)
+    subtotal_amount_idr: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    discount_amount_idr: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    voucher_redemption_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     shipping_address: Mapped[str] = mapped_column(String(1000), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
