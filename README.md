@@ -32,8 +32,9 @@ RAMEIN! adalah marketplace multi-seller dan social-commerce milik MAI Solution H
 - Perubahan status pesanan dengan validasi transisi dan pemulihan stok ketika dibatalkan.
 
 ### Admin
-- API moderasi pengajuan seller.
-- Dashboard admin untuk menyetujui atau menolak pengajuan.
+- API moderasi pengajuan seller dan pemeriksaan NIB/legalitas.
+- Dashboard ringkasan marketplace, order, transfer bank, COD, rekening seller, payout, kasus retur/sengketa, dan akuntansi.
+- Moderasi iklan/slot, kampanye game/reward, affiliate, dan tiket bantuan pelanggan.
 - Tidak ada registrasi admin publik. Admin pertama harus dibuat secara manual melalui prosedur bootstrap yang aman.
 
 ### Infrastruktur aplikasi
@@ -71,6 +72,10 @@ npm run dev
 
 Frontend default berjalan di http://localhost:5173. Jika backend berada di host berbeda, isi `VITE_API_BASE_URL` pada file `.env` frontend, misalnya `http://127.0.0.1:8000`.
 
+## Deployment Docker
+
+Panduan deployment frontend, backend, PostgreSQL, HTTPS reverse proxy, secret, media persisten, dan bootstrap admin: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Contoh konfigurasi tersedia di `docker-compose.yml` dan `.env.deploy.example`.
+
 ## Membuat admin pertama
 
 Jalankan setelah migrasi database. Gunakan environment variables di terminal server, jangan commit kredensial:
@@ -106,28 +111,36 @@ Frontend: lihat `.env.example`. `VITE_API_BASE_URL` adalah URL publik backend ta
 - `GET /api/v1/seller/orders`, `PATCH /api/v1/seller/orders/{id}/status`
 - `GET /api/v1/admin/seller-applications`, `POST /api/v1/admin/seller-applications/{id}/approve`, `POST /api/v1/admin/seller-applications/{id}/reject`
 
-Data rekening pencairan seller disimpan terenkripsi menggunakan Fernet. Set `BANK_ACCOUNT_ENCRYPTION_KEY` di environment backend dari secret manager; jangan commit key. API hanya mengembalikan nomor rekening tersamarkan. Seller hanya dapat mendaftarkan satu rekening; perubahan rekening terverifikasi harus melalui proses support agar tidak terjadi pengambilalihan payout. Status verifikasi admin adalah pemeriksaan operasional manual, bukan konfirmasi otomatis dari bank.\n\nFee policy menyediakan konfigurasi awal 1% (100 basis points), endpoint simulasi biaya, dan minimum penarikan Rp25.000 sebagai parameter kebijakan. Fee belum dipotong dari transaksi karena payment settlement dan seller ledger belum tersedia.\n\nLegal profile saat ini menyimpan nomor NIB, bentuk usaha, kode KBLI, dan alamat. Status `verified` adalah hasil pemeriksaan manual admin setelah pengecekan sumber resmi/OSS; aplikasi belum terhubung ke API OSS dan belum menyediakan unggah dokumen NIB. Jangan menandai data verified hanya berdasarkan format nomor.
+Data rekening pencairan seller disimpan terenkripsi menggunakan Fernet. Set `BANK_ACCOUNT_ENCRYPTION_KEY` di environment backend dari secret manager; jangan commit key. API hanya mengembalikan nomor rekening tersamarkan. Seller hanya dapat mendaftarkan satu rekening; perubahan rekening terverifikasi harus melalui proses support agar tidak terjadi pengambilalihan payout. Status verifikasi admin adalah pemeriksaan operasional manual, bukan konfirmasi otomatis dari bank.\n\nFee policy menyediakan konfigurasi awal 1% (100 basis points), endpoint simulasi biaya, dan minimum penarikan Rp25.000 sebagai parameter kebijakan. Marketplace ledger mencatat pembagian gross, fee, dan seller net saat pembayaran diverifikasi; settlement ke rekening seller tetap mengikuti proses payout manual.\n\nLegal profile saat ini menyimpan nomor NIB, bentuk usaha, kode KBLI, dan alamat. Status `verified` adalah hasil pemeriksaan manual admin setelah pengecekan sumber resmi/OSS; aplikasi belum terhubung ke API OSS dan belum menyediakan unggah dokumen NIB. Jangan menandai data verified hanya berdasarkan format nomor.
 
-## Belum diaktifkan — jangan dianggap siap transaksi produksi
+## Status integrasi dan batas operasional
 
-- Payment gateway QRIS, virtual account/transfer, e-wallet, refund, webhook signature verification, dan rekonsiliasi. Karena belum ada payment capture, saldo wallet seller dimulai dari nol dan belum dapat dikreditkan dari transaksi riil.
-- COD: eligibility, batas nominal, fraud controls, settlement, dan retur.
-- Ongkir real-time, booking kurir, label, pickup, dan tracking ekspedisi.
-- Affiliate attribution, komisi, voucher, loyalty points, missions/games. Payout request dan ledger dasar tersedia, tetapi belum ada sumber kredit saldo otomatis atau integrasi disbursement bank/PJP.
-- Upload media produk, email/WhatsApp notification, rate limiting, refresh-token/session management, audit log lengkap, observability, dan backup/restore.
-- Native Android/iOS dan push notification belum tersedia. PWA web app-shell, manifest, ikon, dan service worker sudah disiapkan; perlu validasi installability lintas perangkat/browser sebelum dinyatakan siap rilis. Cache offline tidak mencakup API atau transaksi.
+Fitur berikut sudah tersedia di source code dan memiliki API/frontend terkait:
+- Pembayaran online Midtrans Snap untuk QRIS, transfer bank/virtual account, dan e-wallet; verifikasi notifikasi memakai signature, pencocokan nominal, dan transisi pembayaran idempoten.
+- Konfirmasi transfer bank manual sebagai jalur alternatif ketika sesi gateway tidak tersedia; admin memeriksa bukti referensi secara manual.
+- COD dengan alur laporan setoran kurir dan verifikasi admin.
+- Refund dan retur/sengketa melalui alur permohonan serta review admin. Pengembalian dana ke provider tetap memerlukan tindakan/konfirmasi manual sesuai kanal pembayaran.
+- Seller wallet, marketplace ledger, biaya marketplace, rekening payout terenkripsi, dan permintaan pencairan. Persetujuan payout belum berarti dana telah dikirim otomatis oleh bank/PJP.
+- Affiliate product links, atribusi pesanan, perhitungan komisi, pembatalan/reversal, dan alur payout komisi.
+- Poin buyer, voucher, misi, game, dan kampanye reward.
+- Upload gambar produk JPEG/PNG/WebP maksimal 5 MB, penyimpanan media persisten melalui volume deployment, serta slot iklan dan moderasi campaign UMKM.
+- Tiket bantuan pelanggan dan percakapan buyer/admin.
 
-Checkout saat ini hanya membuat pesanan berstatus `unpaid`; tidak ada pembayaran uang sungguhan yang diproses. Status `shipped` saat ini adalah perubahan manual seller, bukan bukti pengiriman dari kurir.
+Integrasi eksternal dan pekerjaan operasional yang masih harus disiapkan sebelum transaksi publik:
+- Kredensial merchant Midtrans, aktivasi kanal pembayaran, URL webhook publik HTTPS, pengujian sandbox end-to-end, dan rekonsiliasi settlement.
+- Rekening resmi marketplace untuk transfer manual harus ditetapkan dan diinformasikan melalui prosedur operasional yang aman.
+- Pengiriman masih manual: seller memasukkan nama kurir dan nomor resi. Belum ada integrasi API ongkir, booking, pickup, label, atau tracking otomatis.
+- Payout bank masih manual; persetujuan di dashboard bukan bukti transfer telah dilakukan.
+- Email OTP, verifikasi email/nomor telepon, WhatsApp transactional messaging, dan push notification belum tersedia.
+- Rate limiting, refresh-token/session revocation, audit log menyeluruh, monitoring/alerting, backup dan uji restore, serta prosedur privasi/data-retention masih perlu dilengkapi.
+- Deployment Docker menyediakan PostgreSQL dan volume media, tetapi belum membuat domain, TLS certificate, cloud server, DNS, atau backup otomatis. HTTPS reverse proxy dan infrastruktur harus disiapkan terpisah.
+- PWA manifest/service worker tersedia; installability dan perilaku offline perlu diuji di perangkat/browser target. Aplikasi native Android/iOS belum tersedia.
 
-## Sebelum deployment/produksi
+**Kesimpulan kesiapan:** aplikasi dapat dijalankan untuk pengujian dan pilot operasional terbatas setelah database, admin awal, domain/HTTPS, dan konfigurasi server disiapkan. Jangan menerima transaksi publik/produksi sebelum sandbox Midtrans, webhook, migrasi PostgreSQL, alur COD/refund/payout, keamanan, backup/restore, dan end-to-end buyer–seller–admin diuji pada lingkungan deployment sebenarnya.
 
-1. Gunakan PostgreSQL, jalankan dan audit migrasi di salinan database.
-2. Set secret JWT, CORS allowlist, HTTPS, secure headers, rate limits, dan backup.
-3. Selesaikan integrasi payment/logistics provider dan uji webhook serta idempotency.
-4. Uji keamanan authorization, race conditions, refund, COD, dan akses data lintas seller.
-5. Tambahkan monitoring, alerting, audit trails, privacy/data-retention controls.
-6. Jalankan end-to-end tests dengan sandbox payment/logistics provider.
-7. Jangan deploy atau menerima pembayaran sungguhan sebelum semua pemeriksaan tersebut lulus.
+## Pemeriksaan CI
+
+GitHub Actions memeriksa TypeScript/frontend build, migrasi dan API tests backend, validasi Docker Compose, serta build image Docker backend dan frontend. CI hijau bukan pengganti uji integrasi provider atau uji deployment.
 
 ## Prinsip produk
 
