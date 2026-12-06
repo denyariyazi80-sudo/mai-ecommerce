@@ -121,3 +121,21 @@ def test_buyer_cannot_change_seller_program_preferences(client: TestClient):
         },
     )
     assert update.status_code == 403
+
+
+def test_buyer_cannot_view_admin_seller_program_interests(client: TestClient):
+    response = client.post("/api/v1/auth/register", json={
+        "email": "buyer-admin-programs@example.com",
+        "full_name": "Buyer Admin Programs",
+        "phone": "+6281234567894",
+        "birth_date": "1996-03-12",
+        "gender": "prefer_not_to_say",
+        "account_type": "buyer",
+        "password": "strong-password-123",
+    })
+    token = response.json()["access_token"]
+    result = client.get(
+        "/api/v1/admin/seller-program-interests",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert result.status_code == 403
