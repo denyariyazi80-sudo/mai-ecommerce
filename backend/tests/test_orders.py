@@ -215,3 +215,54 @@ def test_checkout_uses_only_buyers_own_saved_address(client: TestClient):
 def test_checkout_requires_saved_or_manual_address(client: TestClient):
     response = client.post("/api/v1/checkout", json={})
     assert response.status_code == 401
+
+
+def test_buyer_can_confirm_delivery_only_after_seller_ships(client: TestClient):
+    from app.db import get_db
+    from app.models import Product, Store, User, SellerOrder
+
+    buyer = client.post("/api/v1/auth/register", json={
+        "email": "delivery-confirm-buyer@example.com", "full_name": "Delivery Buyer",
+        "password": "strong-password-123",
+    }).json()
+    seller = client.post("/api/v1/auth/register", json={
+        "email": "delivery-confirm-seller@example.com", "full_name": "Delivery Seller",
+        "password": "strong-password-123",
+    }).json()
+    generator = app.dependency_overrides[get_db]()
+    db = next(generator)
+    try:
+        seller_user = db.get(User, seller["user"]["id"])
+        seller_user.role = "seller"
+        store = Store(owner_user_id=seller_user.id, name="Toko Delivery", slug="toko-delivery-confirm", status="active")
+        db.add(store)
+        db.flush()
+        product = Product(store_id=store.id, name="Produk Delivery", slug="produk-delivery-confirm",
+                          price_idr=25000, stock_quantity=5, status="active")
+        db.add(product)
+        db.commit()
+        product_id = product.id
+    finally:
+        generator.close()
+
+    buyer_headers = {"Authorization": f"Bearer {buyer['access_token']}"}
+    seller_headers = {"Authorization": f"Bearer {seller['access_token']}"}
+    assert client.post("/api/v1/cart/items", headers=buyer_headers,
+                       json={"product_id": product_id, "quantity": 1}).status_code == 201
+    order = client.post("/api/v1/checkout", headers=buyer_headers,
+                        json={"shipping_address": "Jl. Delivery No. 1, Bandung"}).json()
+    seller_order = client.get("/api/v1/seller/orders", headers=seller_headers).json()[0]
+    premature = client.post(f"/api/v1/orders/{order['order_number']}/confirm-delivery", headers=buyer_headers)
+    assert premature.status_code == 409
+
+    assert client.patch(f"/api/v1/seller/orders/{seller_order['seller_order_id']}/status",
+                        headers=seller_headers, json={"status": "processing"}).status_code == 200
+    assert client.patch(f"/api/v1/seller/orders/{seller_order['seller_order_id']}/shipment",
+                        headers=seller_headers, json={"courier_name": "JNE", "tracking_number": "JNE123456"}).status_code == 200
+    assert client.patch(f"/api/v1/seller/orders/{seller_order['seller_order_id']}/status",
+                        headers=seller_headers, json={"status": "shipped"}).status_code == 200
+
+    confirmed = client.post(f"/api/v1/orders/{order['order_number']}/confirm-delivery", headers=buyer_headers)
+    assert confirmed.status_code == 200
+    assert confirmed.json()["status"] == "completed"
+    assert confirmed.json()["payment_status"] == "unpaid"
