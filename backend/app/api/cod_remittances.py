@@ -32,9 +32,11 @@ def _admin(user: User = Depends(get_current_user)) -> User:
 
 
 def _seller_store(db: Session, user: User) -> Store:
+    if user.role != "seller":
+        raise HTTPException(status_code=403, detail="Approved seller access is required")
     store = db.scalar(select(Store).where(Store.owner_user_id == user.id))
-    if store is None:
-        raise HTTPException(status_code=403, detail="Seller store not found")
+    if store is None or store.status != "active":
+        raise HTTPException(status_code=403, detail="An active seller store is required")
     return store
 
 
