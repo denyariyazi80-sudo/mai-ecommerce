@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+from decimal import Decimal, InvalidOperation
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -112,10 +113,10 @@ async def midtrans_notification(request: Request, db: Session = Depends(get_db))
     if order.payment_method not in PAYMENT_CHANNELS:
         raise HTTPException(status_code=409, detail="Notification does not belong to an online payment order")
     try:
-        notified_amount = int(float(payload.get("gross_amount", "0")))
-    except (TypeError, ValueError):
+        notified_amount = Decimal(str(payload.get("gross_amount", "0")))
+    except (InvalidOperation, TypeError, ValueError):
         raise HTTPException(status_code=422, detail="Invalid notification amount")
-    if notified_amount != order.total_amount_idr:
+    if not notified_amount.is_finite() or notified_amount != Decimal(order.total_amount_idr):
         raise HTTPException(status_code=409, detail="Notification amount does not match order total")
     transaction_status = str(payload.get("transaction_status", "")).lower()
     fraud_status = str(payload.get("fraud_status", "")).lower()
