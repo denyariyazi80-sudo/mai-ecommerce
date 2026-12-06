@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
+import RoleDashboard from './components/RoleDashboard'
 import { ArrowRight, Heart, Loader2, LogOut, Search, ShoppingBag, Store, Truck, UserRound, X } from 'lucide-react'
 
 const API = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
@@ -142,6 +143,8 @@ function App() {
         </div>
         <div className="px-4 pb-3 md:hidden"><form onSubmit={e => { e.preventDefault(); void loadProducts() }} className="flex items-center rounded-full border bg-slate-50 px-4 py-2"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Cari produk..." className="ml-2 w-full bg-transparent text-sm outline-none"/></form></div>
       </header>
+
+      {user && <RoleDashboard role={user.role} request={request} notify={setNotice} />}
 
       {notice && <div role="status" className="mx-auto mt-4 flex max-w-7xl items-center justify-between rounded-xl border border-mai-green/20 bg-white px-4 py-3 text-sm text-mai-forest shadow-sm"><span>{notice}</span><button onClick={() => setNotice('')} aria-label="Tutup notifikasi"><X size={16}/></button></div>}
 
