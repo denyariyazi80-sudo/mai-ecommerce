@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import CheckConstraint, DateTime, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
@@ -12,6 +12,9 @@ class User(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True, nullable=False)
     full_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    phone: Mapped[str] = mapped_column(String(30), nullable=False, default="")
+    birth_date: Mapped[date | None] = mapped_column(DateTime(timezone=False), nullable=True)
+    gender: Mapped[str] = mapped_column(String(20), nullable=False, default="prefer_not_to_say")
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(20), nullable=False, default="buyer")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
@@ -26,6 +29,12 @@ class SellerApplication(Base):
     business_name: Mapped[str] = mapped_column(String(160), nullable=False)
     contact_phone: Mapped[str] = mapped_column(String(30), nullable=False)
     description: Mapped[str] = mapped_column(String(1000), nullable=False, default="")
+    store_name: Mapped[str] = mapped_column(String(160), nullable=False, default="")
+    product_categories: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    mall_opt_in: Mapped[bool] = mapped_column(nullable=False, default=False)
+    homepage_ads_opt_in: Mapped[bool] = mapped_column(nullable=False, default=False)
+    game_promotion_opt_in: Mapped[bool] = mapped_column(nullable=False, default=False)
+    event_interests: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
