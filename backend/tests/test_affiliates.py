@@ -1,0 +1,123 @@
+from fastapi.testclient import TestClient
+
+from app.db import get_db
+from app.main import app
+from app.models import Product, Store, User
+
+
+def register(client: TestClient, email: str):
+    response = client.post("/api/v1/auth/register", json={
+        "email": email,
+        "full_name": "Affiliate Tester",
+        "password": "strong-password-123",
+    })
+    assert response.status_code == 201
+    return response.json()
+
+
+def auth(token: str):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def session():
+    generator = app.dependency_overrides[get_db]()
+    return generator, next(generator)
+
+
+def make_product(owner_id: int, slug: str = "affiliate-test-product") -> int:
+    generator, db = session()
+    try:
+        store = Store(owner_user_id=owner_id, name="Affiliate Test Store",
+                      slug=f"{slug}-store", status="active")
+        db.add(store)
+        db.flush()
+        product = Product(store_id=store.id, name="Affiliate Test Product",
+                          slug=slug, price_idr=75000, stock_quantity=10,
+                          status="active")
+        db.add(product)
+        db.commit()
+        return product.id
+    finally:
+        generator.close()
+
+
+def promote_to_admin(user_id: int) -> None:
+    generator, db = session()
+    try:
+        user = db.get(User, user_id)
+        user.role = "admin"
+        db.commit()
+    finally:
+        generator.close()
+
+
+def test_affiliate_application_requires_authentication(client: TestClient):
+    response = client.post("/api/v1/affiliates/apply", json={
+        "display_name": "Creator", "channel_url": "https://example.com/channel",
+    })
+    assert response.status_code == 401
+
+
+def test_user_can_apply_and_duplicate_application_is_blocked(client: TestClient):
+    account = register(client, "affiliate-applicant@example.com")
+    headers = auth(account["access_token"])
+    payload = {"display_name": "Creator One", "channel_url": "https://example.com/creator"}
+    response = client.post("/api/v1/affiliates/apply", headers=headers, json=payload)
+    assert response.status_code == 201
+    assert response.json()["status"] == "pending_review"
+    assert client.post("/api/v1/affiliates/apply", headers=headers, json=payload).status_code == 409
+    profile = client.get("/api/v1/affiliates/me", headers=headers)
+    assert profile.status_code == 200
+    assert profile.json()["display_name"] == "Creator One"
+    assert profile.json()["links"] == []
+
+
+def test_admin_approves_affiliate_and_creator_can_generate_product_link(client: TestClient):
+    creator = register(client, "affiliate-creator@example.com")
+    admin = register(client, "affiliate-admin@example.com")
+    promote_to_admin(admin["user"]["id"])
+    product_id = make_product(creator["user"]["id"] + 1000, "affiliate-share-product")
+
+    creator_headers = auth(creator["access_token"])
+    admin_headers = auth(admin["access_token"])
+    applied = client.post("/api/v1/affiliates/apply", headers=creator_headers, json={
+        "display_name": "Creator Two", "channel_url": "https://example.com/creator-two",
+    })
+    assert applied.status_code == 201
+    profile_id = applied.json()["id"]
+
+    pending = client.get("/api/v1/admin/affiliate-applications?status=pending_review",
+                         headers=admin_headers)
+    assert pending.status_code == 200
+    assert any(row["id"] == profile_id for row in pending.json())
+
+    reviewed = client.post(f"/api/v1/admin/affiliate-applications/{profile_id}/review",
+                           headers=admin_headers,
+                           json={"action": "approve", "commission_rate_bps": 750})
+    assert reviewed.status_code == 200
+    assert reviewed.json()["status"] == "approved"
+    assert reviewed.json()["commission_rate_bps"] == 750
+
+    link = client.post("/api/v1/affiliates/links", headers=creator_headers,
+                       json={"product_id": product_id})
+    assert link.status_code == 201
+    assert link.json()["share_path"].startswith("/r/")
+    tracked = client.get(link.json()["share_path"])
+    assert tracked.status_code == 200
+    assert tracked.json()["product_id"] == product_id
+
+    profile = client.get("/api/v1/affiliates/me", headers=creator_headers).json()
+    assert profile["links"][0]["click_count"] == 1
+
+
+def test_non_admin_cannot_review_affiliate_application(client: TestClient):
+    creator = register(client, "affiliate-review-target@example.com")
+    other = register(client, "affiliate-review-user@example.com")
+    headers = auth(creator["access_token"])
+    applied = client.post("/api/v1/affiliates/apply", headers=headers, json={
+        "display_name": "Creator Three", "channel_url": "https://example.com/creator-three",
+    })
+    response = client.post(f"/api/v1/admin/affiliate-applications/{applied.json()['id']}/review",
+                           headers=auth(other["access_token"]),
+                           json={"action": "approve", "commission_rate_bps": 500})
+    assert response.status_code == 403
