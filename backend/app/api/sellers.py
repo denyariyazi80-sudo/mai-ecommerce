@@ -8,6 +8,7 @@ from app.models import SellerApplication, Store, User
 from app.schemas import (
     SellerApplicationCreate,
     SellerApplicationResponse,
+    SellerProgramPreferencesUpdate,
     StoreCreate,
     StoreResponse,
 )
@@ -76,6 +77,35 @@ def get_my_seller_application(
     )
     if application is None:
         raise HTTPException(status_code=404, detail="Seller application not found")
+    return application
+
+
+@router.put("/seller/program-preferences", response_model=SellerApplicationResponse)
+def update_seller_program_preferences(
+    payload: SellerProgramPreferencesUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role != "seller":
+        raise HTTPException(status_code=403, detail="Approved seller access is required")
+    application = db.scalar(
+        select(SellerApplication).where(
+            SellerApplication.user_id == current_user.id,
+            SellerApplication.status == "approved",
+        )
+    )
+    if application is None:
+        raise HTTPException(status_code=404, detail="Approved seller application not found")
+    allowed_events = {"bazaar", "flash_sale", "live_shopping", "seasonal_campaign"}
+    invalid_events = set(payload.event_interests) - allowed_events
+    if invalid_events:
+        raise HTTPException(status_code=422, detail="Unsupported event interest")
+    application.mall_opt_in = payload.mall_opt_in
+    application.homepage_ads_opt_in = payload.homepage_ads_opt_in
+    application.game_promotion_opt_in = payload.game_promotion_opt_in
+    application.event_interests = ", ".join(payload.event_interests)
+    db.commit()
+    db.refresh(application)
     return application
 
 
