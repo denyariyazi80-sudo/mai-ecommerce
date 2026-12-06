@@ -82,26 +82,52 @@ function App() {
   }, [request, query, category])
 
   const loadPrivateData = useCallback(async () => {
-    if (!token) { setUser(null); setCart({ items: [], total_quantity: 0, total_amount_idr: 0 }); setWishlistIds([]); setReferralProfile(null); setBuyerRewards(null); setSavedAddresses([]); setSelectedAddressId(''); return }
+    if (!token) {
+      setUser(null)
+      setCart({ items: [], total_quantity: 0, total_amount_idr: 0 })
+      setOrders([])
+      setWishlistIds([])
+      setReferralProfile(null)
+      setBuyerRewards(null)
+      setSavedAddresses([])
+      setSelectedAddressId('')
+      return
+    }
+
+    // Validate the session independently. A temporary failure in an optional
+    // feature (rewards, referrals, addresses, etc.) must not log the buyer out.
     try {
-      const [cartData, orderData, profile, wishlistData, referralData, addressData, rewardData] = await Promise.all([request('/cart'), request('/orders'), request('/auth/me'), request('/wishlist'), request('/referrals/me'), request('/addresses'), request('/rewards/me')])
-      setCart(cartData && typeof cartData === 'object' && Array.isArray((cartData as Cart).items) ? cartData as Cart : { items: [], total_quantity: 0, total_amount_idr: 0 })
-      setOrders(asArray<Order>(orderData))
-      const addresses = asArray<BuyerAddress>(addressData)
-      setSavedAddresses(addresses)
-      const defaultAddress = addresses.find(item => item.is_default)
-      setSelectedAddressId(defaultAddress ? String(defaultAddress.id) : '')
-      setWishlistIds(asArray<{ product_id: number }>(wishlistData).map(item => item.product_id))
-      setReferralProfile(referralData as { code: string; referral_count: number })
-      setBuyerRewards(rewardData as BuyerRewards)
-      setUser(profile as User)
+      const profile = await request('/auth/me') as User
+      setUser(profile)
       localStorage.setItem('mai_user', JSON.stringify(profile))
     } catch {
       localStorage.removeItem('mai_access_token')
       localStorage.removeItem('mai_user')
       setToken('')
       setUser(null)
+      return
     }
+
+    const [cartData, orderData, wishlistData, referralData, addressData, rewardData] = await Promise.all([
+      request('/cart').catch(() => null),
+      request('/orders').catch(() => null),
+      request('/wishlist').catch(() => null),
+      request('/referrals/me').catch(() => null),
+      request('/addresses').catch(() => null),
+      request('/rewards/me').catch(() => null),
+    ])
+
+    setCart(cartData && typeof cartData === 'object' && Array.isArray((cartData as Cart).items)
+      ? cartData as Cart
+      : { items: [], total_quantity: 0, total_amount_idr: 0 })
+    setOrders(asArray<Order>(orderData))
+    setWishlistIds(asArray<{ product_id: number }>(wishlistData).map(item => item.product_id))
+    setReferralProfile(referralData as { code: string; referral_count: number } | null)
+    setBuyerRewards(rewardData as BuyerRewards | null)
+    const addresses = asArray<BuyerAddress>(addressData)
+    setSavedAddresses(addresses)
+    const defaultAddress = addresses.find(item => item.is_default)
+    setSelectedAddressId(defaultAddress ? String(defaultAddress.id) : '')
   }, [request, token])
 
   useEffect(() => { void loadProducts() }, [loadProducts])
