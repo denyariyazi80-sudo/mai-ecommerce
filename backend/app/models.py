@@ -162,3 +162,5 @@ class ReferralAttribution(Base):
 
 # Register seller legal profile metadata for Alembic and test database creation.
 from app.seller_legal_models import SellerLegalProfile  # noqa: E402,F401
+
+from app.fee_models import MarketplaceFeePolicy  # noqa: E402,F401
