@@ -16,7 +16,7 @@ export default function AdminGameCampaignManager({ request, notify }: Props) {
   const [rows, setRows] = useState<Campaign[]>([])
   const [form, setForm] = useState({ title: '', game_type: 'quiz', question: '', answer: '', prizes: defaultPrizes, starts_at: '', ends_at: '' })
   const [busy, setBusy] = useState(false)
-  const load = async () => { try { setRows(await request('/games/admin/campaigns')) } catch (error) { notify(error instanceof Error ? error.message : 'Gagal memuat kampanye game') } }
+  const load = async () => { try { setRows(asArray<Campaign>(await request('/games/admin/campaigns'))) } catch (error) { notify(error instanceof Error ? error.message : 'Gagal memuat kampanye game') } }
   useEffect(() => { void load() }, [])
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true)
