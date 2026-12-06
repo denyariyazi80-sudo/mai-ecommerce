@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState } from 'react'\nimport type { FormEvent } from 'react'
 
 type Requester = (path: string, options?: RequestInit) => Promise<any>
 type Props = { request: Requester; notify: (message: string) => void }
@@ -7,7 +7,7 @@ export default function AdminRewardsManager({ request, notify }: Props) {
   const [mission, setMission] = useState({ title: 'Check-in Harian', description: 'Kunjungi RAMEIN setiap hari', reward_points: '10' })
   const [voucher, setVoucher] = useState({ code: '', title: '', description: '', points_cost: '100', discount_type: 'fixed', discount_value: '10000', min_spend_idr: '50000', stock_quantity: '50', expires_at: '' })
   const [busy, setBusy] = useState(false)
-  const createMission = async (event: React.FormEvent) => {
+  const createMission = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true)
     try { await request('/rewards/admin/missions', { method: 'POST', body: JSON.stringify({ ...mission, mission_type: 'daily_checkin', reward_points: Number(mission.reward_points) }) }); notify('Misi harian berhasil dibuat.') }
     catch (err) { notify(err instanceof Error ? err.message : 'Gagal membuat misi') }
