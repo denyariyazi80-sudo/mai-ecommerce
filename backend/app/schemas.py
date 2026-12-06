@@ -8,7 +8,7 @@ class RegisterRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=120)
     phone: str = Field(default="", max_length=30, pattern=r"^$|^[+0-9][0-9+ -]{7,29}$")
     birth_date: date | None = None
-    gender: str = Field(pattern=r"^(male|female|prefer_not_to_say)$")
+    gender: str = Field(default="prefer_not_to_say", pattern=r"^(male|female|prefer_not_to_say)$")
     account_type: str = Field(default="buyer", pattern=r"^(buyer|seller)$")
     password: str = Field(min_length=10, max_length=128)
     store_name: str | None = Field(default=None, min_length=2, max_length=160)
