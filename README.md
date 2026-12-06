@@ -81,6 +81,7 @@ Frontend: lihat `.env.example`. `VITE_API_BASE_URL` adalah URL publik backend ta
 - `POST /api/v1/seller/applications`, `GET /api/v1/seller/applications/me`
 - `PUT /api/v1/seller/legal-profile`, `GET /api/v1/seller/legal-profile`
 - `GET /api/v1/admin/seller-legal-profiles`, `POST /api/v1/admin/seller-legal-profiles/{id}/verify`, `POST /api/v1/admin/seller-legal-profiles/{id}/reject`
+- `GET /api/v1/fee-policy`, `POST /api/v1/fee-policy/preview`, `PUT /api/v1/admin/fee-policy`
 - `POST /api/v1/seller/stores`, `GET /api/v1/stores/{slug}`
 - `GET /api/v1/seller/products`, `POST /api/v1/seller/products`, `PATCH /api/v1/seller/products/{id}/status`
 - `GET /api/v1/cart`, `POST /api/v1/cart/items`, `PATCH /api/v1/cart/items/{product_id}`, `DELETE /api/v1/cart/items/{product_id}`
@@ -88,7 +89,7 @@ Frontend: lihat `.env.example`. `VITE_API_BASE_URL` adalah URL publik backend ta
 - `GET /api/v1/seller/orders`, `PATCH /api/v1/seller/orders/{id}/status`
 - `GET /api/v1/admin/seller-applications`, `POST /api/v1/admin/seller-applications/{id}/approve`, `POST /api/v1/admin/seller-applications/{id}/reject`
 
-Legal profile saat ini menyimpan nomor NIB, bentuk usaha, kode KBLI, dan alamat. Status `verified` adalah hasil pemeriksaan manual admin setelah pengecekan sumber resmi/OSS; aplikasi belum terhubung ke API OSS dan belum menyediakan unggah dokumen NIB. Jangan menandai data verified hanya berdasarkan format nomor.
+Fee policy menyediakan konfigurasi awal 1% (100 basis points), endpoint simulasi biaya, dan minimum penarikan Rp25.000 sebagai parameter kebijakan. Fee belum dipotong dari transaksi karena payment settlement dan seller ledger belum tersedia.\n\nLegal profile saat ini menyimpan nomor NIB, bentuk usaha, kode KBLI, dan alamat. Status `verified` adalah hasil pemeriksaan manual admin setelah pengecekan sumber resmi/OSS; aplikasi belum terhubung ke API OSS dan belum menyediakan unggah dokumen NIB. Jangan menandai data verified hanya berdasarkan format nomor.
 
 ## Belum diaktifkan — jangan dianggap siap transaksi produksi
 
