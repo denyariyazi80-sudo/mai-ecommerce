@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -5,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import Order, OrderItem, Product, SellerOrder, Store, User
-from app.schemas import OrderItemResponse, SellerOrderResponse, SellerOrderStatusUpdate
+from app.schemas import OrderItemResponse, SellerOrderResponse, SellerOrderStatusUpdate, SellerShipmentUpdate
 
 router = APIRouter(prefix="/seller", tags=["seller order management"])
 
@@ -31,6 +33,9 @@ def serialize_seller_order(db: Session, seller_order: SellerOrder) -> SellerOrde
         status=seller_order.status,
         total_amount_idr=seller_order.total_amount_idr,
         shipping_address=order.shipping_address,
+        courier_name=seller_order.courier_name,
+        tracking_number=seller_order.tracking_number,
+        shipped_at=seller_order.shipped_at.isoformat() if seller_order.shipped_at else None,
         items=[
             OrderItemResponse(
                 product_id=line.product_id,
@@ -56,6 +61,26 @@ def list_seller_orders(
         .order_by(SellerOrder.created_at.desc())
     ).all()
     return [serialize_seller_order(db, item) for item in orders]
+
+
+@router.patch("/orders/{seller_order_id}/shipment", response_model=SellerOrderResponse)
+def update_seller_shipment(
+    seller_order_id: int,
+    payload: SellerShipmentUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    store = seller_store(db, current_user)
+    seller_order = db.get(SellerOrder, seller_order_id)
+    if seller_order is None or seller_order.store_id != store.id:
+        raise HTTPException(status_code=404, detail="Seller order not found")
+    if seller_order.status not in {"pending", "processing"}:
+        raise HTTPException(status_code=409, detail="Shipment details can only be changed before shipping")
+    seller_order.courier_name = payload.courier_name.strip()
+    seller_order.tracking_number = payload.tracking_number.strip()
+    db.commit()
+    db.refresh(seller_order)
+    return serialize_seller_order(db, seller_order)
 
 
 @router.patch("/orders/{seller_order_id}/status", response_model=SellerOrderResponse)
@@ -96,6 +121,10 @@ def update_seller_order_status(
                 raise HTTPException(status_code=409, detail="Unable to restore product stock")
         seller_order.status = "cancelled"
     else:
+        if payload.status == "shipped":
+            if not seller_order.courier_name or not seller_order.tracking_number:
+                raise HTTPException(status_code=409, detail="Add courier and tracking number before marking the order as shipped")
+            seller_order.shipped_at = datetime.now(timezone.utc)
         seller_order.status = payload.status
 
     db.flush()
