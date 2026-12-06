@@ -61,7 +61,7 @@ function App() {
   const request = useCallback(async (path: string, options: RequestInit = {}) => {
     const response = await fetch(`${API}/api/v1${path}`, {
       ...options,
-      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers },
+      headers: { ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers },
     })
     const body = response.status === 204 ? null : await response.json().catch(() => null)
     if (!response.ok) {
