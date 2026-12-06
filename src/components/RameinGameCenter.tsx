@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Gamepad2, RotateCw, Sparkles, Trophy } from 'lucide-react'
 
+const asArray = <T,>(value: unknown): T[] => Array.isArray(value) ? value as T[] : value && typeof value === 'object' && 'items' in value && Array.isArray((value as { items?: unknown }).items) ? (value as { items: T[] }).items : []
+
 type Requester = (path: string, options?: RequestInit) => Promise<any>
 type Game = { game_type: string; played_today: boolean }
 type Leader = { rank: number; display_name: string; points: number; is_me: boolean }
