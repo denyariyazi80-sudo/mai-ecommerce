@@ -9,7 +9,7 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   font-optical-sizing: auto;
-  background: #f7f7f1;
+  background: #FFF8ED;
 }
 
 html {
@@ -17,6 +17,7 @@ html {
 }
 
 body {
+  background: #FFF8ED;
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
