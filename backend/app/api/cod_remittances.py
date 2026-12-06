@@ -116,14 +116,20 @@ def review_cod_remittance(remittance_id: int, payload: CodRemittanceReview, admi
         db.rollback()
         raise HTTPException(status_code=409, detail="Remittance has already been reviewed")
     if payload.action == "verify":
-        pending = db.scalar(select(CodRemittance.id).where(
-            CodRemittance.order_id == order.id,
-            CodRemittance.seller_order_id != seller_order.id,
-            CodRemittance.status != "verified",
-            SellerOrder.id == CodRemittance.seller_order_id,
+        sibling_orders = db.scalars(select(SellerOrder).where(
+            SellerOrder.order_id == order.id,
             SellerOrder.status != "cancelled",
-        ))
-        if pending is None:
+        )).all()
+        all_remitted = True
+        for sibling in sibling_orders:
+            verified = db.scalar(select(CodRemittance.id).where(
+                CodRemittance.seller_order_id == sibling.id,
+                CodRemittance.status == "verified",
+            ))
+            if verified is None:
+                all_remitted = False
+                break
+        if all_remitted:
             unpaid = db.execute(
                 update(Order).where(
                     Order.id == order.id, Order.payment_method == "cod",
