@@ -206,3 +206,5 @@ from app.case_models import OrderCase  # noqa: E402,F401
 from app.affiliate_models import AffiliateProfile, AffiliateProductLink  # noqa: E402,F401
 
 from app.reward_models import BuyerPointLedgerEntry  # noqa: E402,F401
+
+from app.reward_campaign_models import BuyerMission, BuyerVoucher, BuyerVoucherRedemption  # noqa: E402,F401
