@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import Product, Store, User
-from app.schemas import ProductCreate, ProductResponse, ProductStatusUpdate
+from app.schemas import ProductCreate, ProductResponse, ProductStatusUpdate, ProductUpdate
 
 router = APIRouter(tags=["product catalog"])
 
@@ -95,6 +95,38 @@ def list_my_products(
         ).all()
     )
 
+
+
+@router.patch("/seller/products/{product_id}", response_model=ProductResponse)
+def update_seller_product(
+    product_id: int,
+    payload: ProductUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role != "seller":
+        raise HTTPException(status_code=403, detail="Approved seller access is required")
+    store = db.scalar(select(Store).where(Store.owner_user_id == current_user.id))
+    product = db.get(Product, product_id)
+    if store is None or product is None or product.store_id != store.id:
+        raise HTTPException(status_code=404, detail="Product not found")
+
+    changes = payload.model_dump(exclude_unset=True)
+    if not changes:
+        raise HTTPException(status_code=422, detail="At least one product field must be updated")
+    if "slug" in changes and changes["slug"] != product.slug:
+        duplicate = db.scalar(select(Product).where(Product.slug == changes["slug"]))
+        if duplicate:
+            raise HTTPException(status_code=409, detail="Product slug is already in use")
+    for field, value in changes.items():
+        if isinstance(value, str):
+            value = value.strip()
+        setattr(product, field, value)
+    if product.stock_quantity == 0 and product.status == "active":
+        product.status = "draft"
+    db.commit()
+    db.refresh(product)
+    return product
 
 
 @router.patch("/seller/products/{product_id}/status", response_model=ProductResponse)
