@@ -247,3 +247,13 @@ Voucher codes are issued by the platform, but checkout application/validation of
 - Game rewards are written to the same buyer points ledger and each game is protected by a unique user/game/day database constraint. Clients cannot submit reward amounts.
 - The current quiz is a foundation example (capital of West Java); game content, prize schedules and campaign controls still need an admin-managed configuration before public launch. Games are free and not tied to purchases.
 - Migration: `0022_buyer_games.py`.
+
+
+### RAMEIN game campaign administration
+
+- `GET /api/v1/games/campaigns/active` — buyer-facing active campaign metadata; quiz answers are never returned.
+- `GET /api/v1/games/admin/campaigns` — admin-only campaign list.
+- `POST /api/v1/games/admin/campaigns` — create a quiz, scratch, or spin campaign. Prize configurations are server-scored weighted outcomes with bounded points and weights.
+- `PATCH /api/v1/games/admin/campaigns/{id}/status?is_active=true|false` — activate or deactivate a campaign.
+
+Campaign start/end timestamps are enforced by the backend. If no active campaign exists, scratch/spin use built-in default prize tables and quiz uses the default Bandung question answer; the buyer UI continues to show the existing quiz prompt until it is wired to the campaign metadata endpoint. Admin access is role-protected. This is campaign configuration, not a guarantee of prize value or cash payout.
