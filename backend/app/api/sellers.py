@@ -37,6 +37,12 @@ def apply_to_be_seller(
         existing.business_name = payload.business_name.strip()
         existing.contact_phone = payload.contact_phone.strip()
         existing.description = payload.description.strip()
+        existing.store_name = payload.store_name.strip()
+        existing.product_categories = ", ".join(payload.product_categories)
+        existing.mall_opt_in = payload.mall_opt_in
+        existing.homepage_ads_opt_in = payload.homepage_ads_opt_in
+        existing.game_promotion_opt_in = payload.game_promotion_opt_in
+        existing.event_interests = ", ".join(payload.event_interests)
         existing.status = "pending"
         application = existing
     else:
@@ -45,6 +51,12 @@ def apply_to_be_seller(
             business_name=payload.business_name.strip(),
             contact_phone=payload.contact_phone.strip(),
             description=payload.description.strip(),
+            store_name=payload.store_name.strip(),
+            product_categories=", ".join(payload.product_categories),
+            mall_opt_in=payload.mall_opt_in,
+            homepage_ads_opt_in=payload.homepage_ads_opt_in,
+            game_promotion_opt_in=payload.game_promotion_opt_in,
+            event_interests=", ".join(payload.event_interests),
             status="pending",
         )
         db.add(application)
