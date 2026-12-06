@@ -203,7 +203,7 @@ def checkout(payload: CheckoutRequest, current_user: User = Depends(get_current_
     order_lines = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
     return OrderResponse(
         order_number=order.order_number, status=order.status, payment_status=order.payment_status,
-        payment_method=order.payment_method, total_amount_idr=order.total_amount_idr,
+        payment_method=order.payment_method, total_amount_idr=order.total_amount_idr, subtotal_amount_idr=order.subtotal_amount_idr, discount_amount_idr=order.discount_amount_idr,
         shipping_address=order.shipping_address,
         items=[OrderItemResponse(
             product_id=line.product_id, store_id=line.store_id, product_name=line.product_name,
@@ -221,7 +221,7 @@ def list_my_orders(current_user: User = Depends(get_current_user), db: Session =
         lines = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
         results.append(OrderResponse(
             order_number=order.order_number, status=order.status, payment_status=order.payment_status,
-            payment_method=order.payment_method, total_amount_idr=order.total_amount_idr,
+            payment_method=order.payment_method, total_amount_idr=order.total_amount_idr, subtotal_amount_idr=order.subtotal_amount_idr, discount_amount_idr=order.discount_amount_idr,
             shipping_address=order.shipping_address,
             items=[OrderItemResponse(
                 product_id=line.product_id, store_id=line.store_id, product_name=line.product_name,
@@ -282,7 +282,7 @@ def cancel_my_order(order_number: str, current_user: User = Depends(get_current_
     db.commit()
     db.refresh(order)
     order_lines = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
-    return OrderResponse(order_number=order.order_number, status=order.status, payment_status=order.payment_status, payment_method=order.payment_method, total_amount_idr=order.total_amount_idr, shipping_address=order.shipping_address, items=[OrderItemResponse(product_id=line.product_id, store_id=line.store_id, product_name=line.product_name, unit_price_idr=line.unit_price_idr, quantity=line.quantity) for line in order_lines], shipments=build_order_shipments(db, order.id))
+    return OrderResponse(order_number=order.order_number, status=order.status, payment_status=order.payment_status, payment_method=order.payment_method, total_amount_idr=order.total_amount_idr, subtotal_amount_idr=order.subtotal_amount_idr, discount_amount_idr=order.discount_amount_idr, shipping_address=order.shipping_address, items=[OrderItemResponse(product_id=line.product_id, store_id=line.store_id, product_name=line.product_name, unit_price_idr=line.unit_price_idr, quantity=line.quantity) for line in order_lines], shipments=build_order_shipments(db, order.id))
 
 
 @router.post("/orders/{order_number}/confirm-delivery", response_model=OrderResponse)
@@ -346,7 +346,7 @@ def confirm_order_delivery(
         status=order.status,
         payment_status=order.payment_status,
         payment_method=order.payment_method,
-        total_amount_idr=order.total_amount_idr,
+        total_amount_idr=order.total_amount_idr, subtotal_amount_idr=order.subtotal_amount_idr, discount_amount_idr=order.discount_amount_idr,
         shipping_address=order.shipping_address,
         items=[OrderItemResponse(
             product_id=line.product_id, store_id=line.store_id,
