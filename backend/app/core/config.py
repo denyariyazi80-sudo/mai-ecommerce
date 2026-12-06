@@ -1,4 +1,5 @@
 from pydantic import model_validator
+from cryptography.fernet import Fernet
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,6 +26,18 @@ class Settings(BaseSettings):
                 raise ValueError("Wildcard CORS origins are not allowed in production")
             if self.access_token_expire_minutes > 60 or self.access_token_expire_minutes < 5:
                 raise ValueError("Production access token expiry must be between 5 and 60 minutes")
+            if not self.database_url.startswith(("postgresql://", "postgresql+psycopg://")):
+                raise ValueError("Production requires PostgreSQL via DATABASE_URL")
+            if not self.cors_origins or any(not origin.startswith("https://") for origin in self.cors_origins):
+                raise ValueError("Production CORS_ORIGINS must contain explicit HTTPS origins only")
+            if not self.payment_finish_url.startswith("https://"):
+                raise ValueError("Production PAYMENT_FINISH_URL must use HTTPS")
+            if not self.bank_account_encryption_key:
+                raise ValueError("Production requires BANK_ACCOUNT_ENCRYPTION_KEY")
+            try:
+                Fernet(self.bank_account_encryption_key.encode("ascii"))
+            except (ValueError, UnicodeEncodeError) as exc:
+                raise ValueError("BANK_ACCOUNT_ENCRYPTION_KEY must be a valid Fernet key") from exc
         return self
 
     model_config = SettingsConfigDict(
