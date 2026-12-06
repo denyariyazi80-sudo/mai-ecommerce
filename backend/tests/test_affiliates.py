@@ -196,3 +196,138 @@ def test_affiliate_code_must_match_a_product_in_the_cart(client: TestClient):
     })
     assert response.status_code == 409
     assert response.json()["detail"] == "Kode affiliate tidak sesuai dengan produk dalam keranjang"
+
+
+def test_affiliate_commission_lifecycle_requires_paid_order_and_delivery(client: TestClient):
+    from app.affiliate_commissions import (
+        mark_order_commissions_paid,
+        release_order_commissions,
+        reverse_order_commissions,
+    )
+    from app.affiliate_models import AffiliateCommission, AffiliateProfile
+    from app.models import Order
+
+    creator = register(client, "affiliate-lifecycle-creator@example.com")
+    buyer = register(client, "affiliate-lifecycle-buyer@example.com")
+    creator_headers = auth(creator["access_token"])
+    applied = client.post("/api/v1/affiliates/apply", headers=creator_headers, json={
+        "display_name": "Lifecycle Creator",
+        "channel_url": "https://example.com/lifecycle-creator",
+    })
+    assert applied.status_code == 201
+    generator, db = session()
+    try:
+        profile = db.get(AffiliateProfile, applied.json()["id"])
+        profile.status = "approved"
+        profile.commission_rate_bps = 500
+        db.commit()
+    finally:
+        generator.close()
+
+    product_id = make_product(creator["user"]["id"] + 1000, "affiliate-lifecycle-product")
+    link_response = client.post("/api/v1/affiliates/links", headers=creator_headers,
+                                json={"product_id": product_id})
+    assert link_response.status_code == 201
+
+    generator, db = session()
+    try:
+        order = Order(
+            user_id=buyer["user"]["id"],
+            order_number="AFF-LIFECYCLE-PAID",
+            status="pending",
+            payment_status="unpaid",
+            payment_method="bank_transfer",
+            total_amount_idr=75000,
+            subtotal_amount_idr=75000,
+            shipping_address="Bandung",
+        )
+        db.add(order)
+        db.flush()
+        db.add(AffiliateCommission(
+            order_id=order.id,
+            affiliate_user_id=creator["user"]["id"],
+            affiliate_link_id=db.query(__import__("app.affiliate_models", fromlist=["AffiliateProductLink"]).AffiliateProductLink).filter_by(code=link_response.json()["code"]).one().id,
+            product_id=product_id,
+            eligible_sales_idr=75000,
+            commission_rate_bps=500,
+            commission_amount_idr=3750,
+            status="pending_payment",
+        ))
+        db.commit()
+        order_id = order.id
+
+        mark_order_commissions_paid(db, order_id)
+        db.commit()
+        commission = db.query(AffiliateCommission).filter_by(order_id=order_id).one()
+        assert commission.status == "pending_delivery"
+
+        release_order_commissions(db, order_id)
+        db.commit()
+        db.refresh(commission)
+        assert commission.status == "payable"
+
+        reverse_order_commissions(db, order_id)
+        db.commit()
+        db.refresh(commission)
+        assert commission.status == "reversed"
+    finally:
+        generator.close()
+
+
+def test_unpaid_order_cancellation_voids_affiliate_commission(client: TestClient):
+    from app.affiliate_commissions import void_unpaid_order_commissions
+    from app.affiliate_models import AffiliateCommission, AffiliateProductLink
+    from app.models import Order
+
+    creator = register(client, "affiliate-lifecycle-void-creator@example.com")
+    buyer = register(client, "affiliate-lifecycle-void-buyer@example.com")
+    creator_headers = auth(creator["access_token"])
+    applied = client.post("/api/v1/affiliates/apply", headers=creator_headers, json={
+        "display_name": "Void Lifecycle Creator",
+        "channel_url": "https://example.com/void-lifecycle-creator",
+    })
+    generator, db = session()
+    try:
+        from app.affiliate_models import AffiliateProfile
+        profile = db.get(AffiliateProfile, applied.json()["id"])
+        profile.status = "approved"
+        db.commit()
+    finally:
+        generator.close()
+
+    product_id = make_product(creator["user"]["id"] + 1000, "affiliate-lifecycle-void-product")
+    link_response = client.post("/api/v1/affiliates/links", headers=creator_headers,
+                                json={"product_id": product_id})
+    generator, db = session()
+    try:
+        link = db.query(AffiliateProductLink).filter_by(code=link_response.json()["code"]).one()
+        order = Order(
+            user_id=buyer["user"]["id"],
+            order_number="AFF-LIFECYCLE-VOID",
+            status="pending",
+            payment_status="unpaid",
+            payment_method="bank_transfer",
+            total_amount_idr=75000,
+            subtotal_amount_idr=75000,
+            shipping_address="Bandung",
+        )
+        db.add(order)
+        db.flush()
+        commission = AffiliateCommission(
+            order_id=order.id,
+            affiliate_user_id=creator["user"]["id"],
+            affiliate_link_id=link.id,
+            product_id=product_id,
+            eligible_sales_idr=75000,
+            commission_rate_bps=500,
+            commission_amount_idr=3750,
+            status="pending_payment",
+        )
+        db.add(commission)
+        db.commit()
+        void_unpaid_order_commissions(db, order.id)
+        db.commit()
+        db.refresh(commission)
+        assert commission.status == "void"
+    finally:
+        generator.close()
