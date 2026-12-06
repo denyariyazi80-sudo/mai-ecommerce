@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.dependencies import get_current_user
-from app.models import Order, OrderItem, Product, SellerOrder, Store, User
+from app.models import Order, OrderItem, OrderStatusHistory, Product, SellerOrder, Store, User
 from app.schemas import OrderItemResponse, SellerOrderResponse, SellerOrderStatusUpdate, SellerShipmentUpdate
 
 router = APIRouter(prefix="/seller", tags=["seller order management"])
@@ -133,6 +133,7 @@ def update_seller_order_status(
     statuses = [item.status for item in sibling_orders]
     active_statuses = [value for value in statuses if value != "cancelled"]
     if parent is not None:
+        previous_parent_status = parent.status
         if not active_statuses:
             parent.status = "cancelled"
         elif all(value in {"completed", "cancelled"} for value in statuses):
@@ -143,6 +144,8 @@ def update_seller_order_status(
             parent.status = "processing"
         else:
             parent.status = "pending"
+        if parent.status != previous_parent_status:
+            db.add(OrderStatusHistory(order_id=parent.id, from_status=previous_parent_status, to_status=parent.status, changed_by_user_id=current_user.id, note=f"Status diperbarui seller toko {store.name}"))
     db.commit()
     db.refresh(seller_order)
     return serialize_seller_order(db, seller_order)
