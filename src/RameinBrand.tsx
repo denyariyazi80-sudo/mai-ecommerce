@@ -14,11 +14,11 @@ export function RameinMark({ size = 52 }: { size?: number }) {
 
 export function RameinBrand({ compact = false, light = false }: Props) {
   return <span className="inline-flex items-center gap-2.5">
-    <RameinMark size={compact ? 42 : 62}/>
+    <RameinMark size={compact ? 34 : 62}/>
     <span className="flex flex-col leading-none">
-      <span className={`text-[1.55rem] font-black tracking-[-0.055em] sm:text-3xl ${light ? 'text-white' : 'text-[#183B59]'}`}>RAME<span className="text-[#FF713D]">I</span><span className="text-[#72B82A]">N!</span></span>
+      <span className={`${compact ? 'text-xl sm:text-2xl' : 'text-[1.55rem] sm:text-3xl'} font-black tracking-[-0.055em] ${light ? 'text-white' : 'text-[#183B59]'}`}>RAME<span className="text-[#FF713D]">I</span><span className="text-[#72B82A]">N!</span></span>
       {!compact && <><span className={`mt-1 text-[10px] font-semibold tracking-wide ${light ? 'text-white/80' : 'text-[#183B59]/75'}`}>BELANJA MAKIN SERU, SEMUA IKUT TUMBUH.</span><span className="mt-2 inline-flex items-center gap-1.5 text-[10px] font-semibold text-slate-500"><img src={maiLogo} alt="" className="h-4 w-4 object-contain"/> by MAI Solution Hub</span></>}
-      {compact && <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500"><img src={maiLogo} alt="" className="h-4 w-4 object-contain"/> by MAI Solution Hub</span>}
+      {compact && <span className="mt-1 inline-flex items-center gap-1 text-[8px] font-semibold text-slate-500"><img src={maiLogo} alt="" className="h-3 w-3 object-contain"/> by MAI Solution Hub</span>}
     </span>
   </span>
 }
