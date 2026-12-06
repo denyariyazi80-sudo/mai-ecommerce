@@ -6,8 +6,12 @@ export default {
       colors: {
         mai: {
           forest: '#183B59',
-          green: '#FF713D',
-          lime: '#C8F169',
+          green: '#2DBE69',
+          lime: '#D7F36B',
+          orange: '#FF6B2E',
+          red: '#F04438',
+          yellow: '#FFD447',
+          blue: '#183B59',
           cream: '#FFF8ED',
         },
       },
