@@ -1,6 +1,6 @@
-# MAI E-Commerce Marketplace
+# RAMEIN! — Social Commerce Marketplace
 
-Marketplace multi-seller dan social-commerce milik MAI Solution Hub. Repository ini berisi frontend React/Vite dan backend FastAPI.
+RAMEIN! adalah marketplace multi-seller dan social-commerce milik MAI Solution Hub. Tagline: “Belanja Makin Seru, Semua Ikut Tumbuh.” Repository ini berisi frontend React/Vite dan backend FastAPI. Panduan identitas brand: docs/BRAND_GUIDELINES_RAMEIN.md.
 
 ## Fitur yang sudah ada di source code
 
