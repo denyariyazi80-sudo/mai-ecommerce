@@ -164,3 +164,16 @@ This release records signup attribution only. It does not calculate commissions,
 - `POST /api/v1/admin/payment-submissions/{submission_id}/review` — administrator verifies or rejects a submission with a review note.
 
 A buyer submission never marks an order as paid. Only an authenticated administrator can approve it, and the administrator must independently match the amount, sender, reference, and actual bank statement before approving. Review transitions are conditional to prevent duplicate or concurrent approval. Rejected submissions may be corrected and resubmitted. This is a manual internal workflow only: it does not connect to a bank, collect funds, validate a transfer reference with a bank, or replace a payment gateway. QRIS, e-wallet, virtual-account, payment webhook, refund, and settlement integrations remain separate work.
+
+## Marketplace accounting ledger
+
+When a bank transfer or COD remittance is verified by an administrator, the application creates one idempotent marketplace ledger row per active seller suborder. The row snapshots gross merchandise value, the active marketplace fee policy, and seller net proceeds.
+
+- Seller net proceeds are first credited to the seller wallet's pending bucket.
+- Marketplace fee and gross sale are separately represented in the seller wallet ledger.
+- After buyer delivery confirmation, pending net proceeds move to the available bucket.
+- Admin reporting is available at `GET /api/v1/admin/marketplace-ledger`.
+- The report is an internal accounting record, not a bank balance, payment-provider settlement, or proof of a completed bank transfer.
+- Seller payout approval remains `approved_pending_provider`; actual bank transfer still requires an enabled payout provider and its settlement confirmation.
+
+The default marketplace fee is 1% (100 basis points) unless an administrator changes the active fee policy. Fee calculation is applied per seller suborder, rounded to whole rupiah.
