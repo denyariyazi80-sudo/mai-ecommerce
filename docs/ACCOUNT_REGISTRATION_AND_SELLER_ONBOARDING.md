@@ -36,3 +36,10 @@ The seller checkboxes record interest only. They are not an ad purchase, payment
 - Seller NIB/legal profile is stored for manual review.
 - Seller promotion preferences are stored with the seller application and shown to admin reviewers.
 - OTP, email verification, paid ad booking, ad billing, homepage ad delivery, game ad placement, RAMEIN Mall curation workflow and event registration are not implemented by these preferences alone.
+
+
+## Seller Center program preferences
+
+Approved sellers can update their interest in RAMEIN Mall, homepage ads, game/mission promotions and event activities through `PUT /api/v1/seller/program-preferences`. Only accounts with the approved seller role can change these settings. The seller dashboard loads the current saved preferences and allows updates.
+
+This endpoint stores program interest only. It does not reserve ad inventory, charge the seller, enroll them automatically, or publish product ads.
