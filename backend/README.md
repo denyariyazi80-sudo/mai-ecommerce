@@ -240,6 +240,7 @@ Voucher codes are issued by the platform, but checkout application/validation of
 ## RAMEIN Game Center
 
 - `GET /api/v1/games/me` — daily play status for Scratch & Win, Spin & Win and Quiz.
+- `GET /api/v1/games/leaderboard` — top 20 buyers ranked by current net points; public display names are masked and each buyer can identify their own row.
 - `POST /api/v1/games/scratch/play` — one free server-scored scratch reward per Jakarta calendar day.
 - `POST /api/v1/games/spin/play` — one free server-scored spin reward per Jakarta calendar day.
 - `POST /api/v1/games/quiz/answer` — submit the daily quiz answer; the server validates the answer and awards 15 points for a correct answer.
