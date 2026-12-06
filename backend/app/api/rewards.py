@@ -120,6 +120,27 @@ def list_vouchers(user: User = Depends(get_current_user), db: Session = Depends(
     } for item in rows if not _expired(item.expires_at, now)]
 
 
+@router.get("/redemptions")
+def my_redemptions(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rows = db.scalars(select(BuyerVoucherRedemption).where(
+        BuyerVoucherRedemption.user_id == user.id,
+    ).order_by(BuyerVoucherRedemption.created_at.desc())).all()
+    result = []
+    for row in rows:
+        voucher = db.get(BuyerVoucher, row.voucher_id)
+        result.append({
+            "id": row.id, "redemption_code": row.redemption_code,
+            "voucher_code": voucher.code if voucher else "",
+            "title": voucher.title if voucher else "Voucher",
+            "discount_type": voucher.discount_type if voucher else "",
+            "discount_value": voucher.discount_value if voucher else 0,
+            "min_spend_idr": voucher.min_spend_idr if voucher else 0,
+            "points_spent": row.points_spent, "status": row.status,
+            "created_at": row.created_at.isoformat(),
+        })
+    return result
+
+
 @router.post("/vouchers/{voucher_id}/redeem", status_code=201)
 def redeem_voucher(voucher_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     voucher = db.get(BuyerVoucher, voucher_id)
