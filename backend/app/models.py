@@ -177,3 +177,6 @@ from app.fee_models import MarketplaceFeePolicy  # noqa: E402,F401
 from app.payout_bank_models import SellerPayoutBankAccount  # noqa: E402,F401
 
 from app.wallet_models import SellerPayoutRequest, SellerWalletAccount, SellerWalletLedgerEntry  # noqa: E402,F401
+
+
+from app.address_models import BuyerAddress  # noqa: E402,F401
