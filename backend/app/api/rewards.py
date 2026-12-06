@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -15,7 +16,7 @@ from app.reward_campaign_models import BuyerMission, BuyerVoucher, BuyerVoucherR
 router = APIRouter(prefix="/rewards", tags=["buyer rewards"])
 
 
-def _balance(db: Session, user_id: int) -> int:
+def _today_key() -> str:\n    return datetime.now(ZoneInfo("Asia/Jakarta")).date().isoformat()\n\ndef _expired(value: datetime | None, now: datetime) -> bool:\n    if value is None:\n        return False\n    if value.tzinfo is None:\n        value = value.replace(tzinfo=timezone.utc)\n    return value <= now\n\ndef _balance(db: Session, user_id: int) -> int:
     return int(db.scalar(select(func.coalesce(func.sum(BuyerPointLedgerEntry.points), 0)).where(BuyerPointLedgerEntry.user_id == user_id)) or 0)
 
 
@@ -65,7 +66,7 @@ def my_rewards(user: User = Depends(get_current_user), db: Session = Depends(get
 @router.get("/missions")
 def list_missions(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     missions = db.scalars(select(BuyerMission).where(BuyerMission.is_active.is_(True)).order_by(BuyerMission.id)).all()
-    today = datetime.now(timezone.utc).date().isoformat()
+    today = _today_key()
     claimed = set(db.scalars(select(BuyerPointLedgerEntry.source_id).where(
         BuyerPointLedgerEntry.user_id == user.id,
         BuyerPointLedgerEntry.source_type == "mission_daily",
@@ -85,7 +86,7 @@ def claim_mission(mission_id: int, user: User = Depends(get_current_user), db: S
         raise HTTPException(status_code=404, detail="Mission is unavailable")
     if mission.mission_type != "daily_checkin":
         raise HTTPException(status_code=409, detail="This mission is not claimable through daily check-in")
-    source_id = f"{mission.id}:{datetime.now(timezone.utc).date().isoformat()}"
+    source_id = f"{mission.id}:{_today_key()}"
     existing = db.scalar(select(BuyerPointLedgerEntry).where(
         BuyerPointLedgerEntry.user_id == user.id,
         BuyerPointLedgerEntry.source_type == "mission_daily",
@@ -116,14 +117,14 @@ def list_vouchers(user: User = Depends(get_current_user), db: Session = Depends(
         "min_spend_idr": item.min_spend_idr, "stock_quantity": item.stock_quantity,
         "expires_at": item.expires_at.isoformat() if item.expires_at else None,
         "expired": bool(item.expires_at and item.expires_at <= now),
-    } for item in rows if not item.expires_at or item.expires_at > now]
+    } for item in rows if not _expired(item.expires_at, now)]
 
 
 @router.post("/vouchers/{voucher_id}/redeem", status_code=201)
 def redeem_voucher(voucher_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     voucher = db.get(BuyerVoucher, voucher_id)
     now = datetime.now(timezone.utc)
-    if voucher is None or not voucher.is_active or voucher.stock_quantity <= 0 or (voucher.expires_at and voucher.expires_at <= now):
+    if voucher is None or not voucher.is_active or voucher.stock_quantity <= 0 or _expired(voucher.expires_at, now):
         raise HTTPException(status_code=404, detail="Voucher is unavailable")
     existing = db.scalar(select(BuyerVoucherRedemption).where(
         BuyerVoucherRedemption.user_id == user.id, BuyerVoucherRedemption.voucher_id == voucher.id,
