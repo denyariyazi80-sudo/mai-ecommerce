@@ -70,6 +70,7 @@ def get_seller_wallet(
         "available_balance_idr": wallet.available_balance_idr,
         "pending_balance_idr": wallet.pending_balance_idr,
         "reserved_balance_idr": wallet.reserved_balance_idr,
+        "recovery_due_balance_idr": wallet.recovery_due_balance_idr,
         "withdrawal_minimum_idr": WITHDRAWAL_MINIMUM_IDR,
         "payout_available": wallet.available_balance_idr >= WITHDRAWAL_MINIMUM_IDR,
     }
@@ -151,6 +152,7 @@ def create_seller_payout_request(
         .where(
             SellerWalletAccount.id == wallet.id,
             SellerWalletAccount.available_balance_idr >= payload.amount_idr,
+            SellerWalletAccount.recovery_due_balance_idr == 0,
         )
         .values(
             available_balance_idr=SellerWalletAccount.available_balance_idr - payload.amount_idr,
@@ -160,7 +162,7 @@ def create_seller_payout_request(
     )
     if reserved.rowcount != 1:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Insufficient available balance")
+        raise HTTPException(status_code=409, detail="Insufficient available balance or seller recovery is outstanding")
 
     payout = SellerPayoutRequest(
         seller_user_id=current_user.id,
