@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import SellerApplication, User
+from app.seller_legal_models import SellerLegalProfile
 from app.schemas import SellerApplicationResponse
 
 router = APIRouter(prefix="/admin", tags=["admin moderation"])
@@ -48,6 +49,15 @@ def approve_seller_application(
     user = db.get(User, application.user_id)
     if user is None or user.status != "active":
         raise HTTPException(status_code=409, detail="Applicant account is unavailable")
+
+    legal_profile = db.scalar(
+        select(SellerLegalProfile).where(SellerLegalProfile.user_id == application.user_id)
+    )
+    if legal_profile is None or legal_profile.legal_status != "verified":
+        raise HTTPException(
+            status_code=409,
+            detail="A verified NIB/legal profile is required before seller approval",
+        )
 
     application.status = "approved"
     user.role = "seller"
