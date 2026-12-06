@@ -3,6 +3,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -77,7 +78,14 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
             referred_user_id=user.id,
             referral_code=referrer_code.code,
         ))
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        duplicate = db.scalar(select(User).where(User.email == normalized_email))
+        if duplicate:
+            raise HTTPException(status_code=409, detail="Email is already registered")
+        raise
     db.refresh(user)
 
     token = create_access_token(str(user.id))
