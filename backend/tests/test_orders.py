@@ -1,5 +1,7 @@
 from fastapi.testclient import TestClient
 
+from app.main import app
+
 
 def test_cart_requires_authentication(client: TestClient):
     response = client.get("/api/v1/cart")
