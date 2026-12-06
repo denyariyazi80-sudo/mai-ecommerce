@@ -10,6 +10,9 @@ type SellerOrder = { seller_order_id: number; order_number: string; status: stri
 type Application = { id: number; business_name: string; contact_phone: string; description: string; status: string }
 type LegalProfile = { id: number; nib_number: string; business_entity_type: string; kbli_code: string; business_address: string; legal_status: string }
 type PayoutBankAccount = { id: number; bank_code: string; bank_name: string; account_holder_name: string; masked_account_number: string; verification_status: string; verification_note?: string | null }
+type WalletData = { available_balance_idr: number; pending_balance_idr: number; reserved_balance_idr: number; withdrawal_minimum_idr: number; payout_available: boolean }
+type WalletEntry = { id: number; entry_type: string; balance_bucket: string; amount_idr: number; source_type: string; source_id: string; description: string; created_at: string }
+type PayoutRequest = { id: number; amount_idr: number; status: string; bank_name: string; masked_account_number: string; seller_note?: string | null; admin_note?: string | null; created_at: string }
 const money = (value: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value)
 
 export default function RoleDashboard({ role, request, notify }: Props) {
@@ -22,27 +25,36 @@ export default function RoleDashboard({ role, request, notify }: Props) {
   const [legalProfiles, setLegalProfiles] = useState<LegalProfile[]>([])
   const [payoutBankAccount, setPayoutBankAccount] = useState<PayoutBankAccount | null>(null)
   const [pendingBankAccounts, setPendingBankAccounts] = useState<PayoutBankAccount[]>([])
+  const [wallet, setWallet] = useState<WalletData | null>(null)
+  const [walletLedger, setWalletLedger] = useState<WalletEntry[]>([])
+  const [payoutRequests, setPayoutRequests] = useState<PayoutRequest[]>([])
+  const [pendingPayoutRequests, setPendingPayoutRequests] = useState<PayoutRequest[]>([])
+  const [payoutAmount, setPayoutAmount] = useState('')
   const [bankForm, setBankForm] = useState({ bank_code: 'BCA', bank_name: 'Bank Central Asia', account_holder_name: '', account_number: '' })
   const [form, setForm] = useState({ name: '', slug: '', description: '', category_name: 'Fashion', price_idr: '', stock_quantity: '' })
   const [busy, setBusy] = useState(false)
   const refresh = useCallback(async () => {
     if (role === 'seller') {
-      const [storeData, bankData] = await Promise.all([
+      const [storeData, bankData, walletData, ledgerData, payoutData] = await Promise.all([
         request('/seller/stores/me').catch(() => null),
         request('/seller/payout-bank-account').catch(() => null),
+        request('/seller/wallet').catch(() => null),
+        request('/seller/wallet/ledger').catch(() => []),
+        request('/seller/payout-requests').catch(() => []),
       ])
-      setStore(storeData); setPayoutBankAccount(bankData)
+      setStore(storeData); setPayoutBankAccount(bankData); setWallet(walletData); setWalletLedger(ledgerData); setPayoutRequests(payoutData)
       if (storeData) {
         const [p, o] = await Promise.all([request('/seller/products'), request('/seller/orders')])
         setProducts(p); setSellerOrders(o)
       } else { setProducts([]); setSellerOrders([]) }
     } else if (role === 'admin') {
-      const [applicationData, legalData, bankData] = await Promise.all([
+      const [applicationData, legalData, bankData, payoutData] = await Promise.all([
         request('/admin/seller-applications?application_status=pending'),
         request('/admin/seller-legal-profiles?legal_status=pending_review'),
         request('/admin/payout-bank-accounts?verification_status=pending_review'),
+        request('/admin/payout-requests?request_status=pending_review'),
       ])
-      setApplications(applicationData); setLegalProfiles(legalData); setPendingBankAccounts(bankData)
+      setApplications(applicationData); setLegalProfiles(legalData); setPendingBankAccounts(bankData); setPendingPayoutRequests(payoutData)
     }
   }, [request, role])
   useEffect(() => { void refresh().catch(e => notify(e instanceof Error ? e.message : 'Gagal memuat dashboard')) }, [refresh, notify])
@@ -109,6 +121,31 @@ export default function RoleDashboard({ role, request, notify }: Props) {
       notify(action === 'verify' ? 'Rekening ditandai terverifikasi.' : 'Rekening ditolak.')
     } catch (e) { notify(e instanceof Error ? e.message : 'Pemeriksaan rekening gagal') }
   }
+  async function submitPayoutRequest(event: FormEvent) {
+    event.preventDefault()
+    const amount = Number(payoutAmount)
+    if (!Number.isSafeInteger(amount) || amount < 25_000) { notify('Minimum pencairan adalah Rp25.000.'); return }
+    try {
+      await request('/seller/payout-requests', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': `mai-payout-${crypto.randomUUID()}` },
+        body: JSON.stringify({ amount_idr: amount }),
+      })
+      setPayoutAmount('')
+      await refresh()
+      notify('Permintaan pencairan tercatat. Saldo tersedia dicadangkan sambil menunggu pemeriksaan admin.')
+    } catch (e) { notify(e instanceof Error ? e.message : 'Permintaan pencairan gagal') }
+  }
+  async function reviewPayoutRequest(payout: PayoutRequest, action: 'approve' | 'reject') {
+    try {
+      await request(`/admin/payout-requests/${payout.id}/${action}`, {
+        method: 'POST',
+        body: JSON.stringify({ note: action === 'approve' ? 'Disetujui untuk diteruskan ke mitra pembayaran setelah integrasi tersedia.' : 'Permintaan ditolak setelah pemeriksaan admin.' }),
+      })
+      await refresh()
+      notify(action === 'approve' ? 'Permintaan disetujui dan menunggu mitra pembayaran; belum ditransfer.' : 'Permintaan ditolak dan saldo dikembalikan ke seller.')
+    } catch (e) { notify(e instanceof Error ? e.message : 'Pemeriksaan payout gagal') }
+  }
 
   if (role !== 'seller' && role !== 'admin') return null
   const panel = (title: string, body: ReactNode) => <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8"><h2 className="mb-4 text-2xl font-black text-mai-forest">{title}</h2>{body}</section>
@@ -116,6 +153,7 @@ export default function RoleDashboard({ role, request, notify }: Props) {
   if (role === 'admin') return panel('Admin marketplace · Legalitas & moderasi seller',
     <div className="space-y-6">
       <section className="rounded-2xl border bg-white p-5"><h3 className="mb-3 font-bold text-mai-forest">Pemeriksaan NIB</h3><p className="mb-4 text-xs text-slate-500">Periksa nomor dan data usaha melalui OSS atau sumber resmi sebelum menandai terverifikasi. Tombol ini mencatat hasil pemeriksaan manual admin, bukan verifikasi otomatis pemerintah.</p>{legalProfiles.length ? legalProfiles.map(p => <article key={p.id} className="flex flex-col gap-3 border-b py-4 last:border-0 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-bold">NIB {p.nib_number}</p><p className="text-sm text-slate-500">{p.business_entity_type.toUpperCase()} · KBLI {p.kbli_code}</p><p className="text-sm text-slate-500">{p.business_address}</p></div><div className="flex gap-2"><button onClick={() => void verifyLegalProfile(p)} className="rounded-full bg-mai-forest px-4 py-2 text-xs font-bold text-white">Tandai terverifikasi</button><button onClick={() => void rejectLegalProfile(p)} className="rounded-full border px-4 py-2 text-xs font-bold">Perlu perbaikan</button></div></article>) : <p className="text-sm text-slate-500">Tidak ada NIB yang menunggu pemeriksaan.</p>}</section>
+      <section className="rounded-2xl border bg-white p-5"><h3 className="mb-3 font-bold text-mai-forest">Permintaan pencairan seller</h3><p className="mb-3 text-xs text-slate-500">Persetujuan admin hanya menandai permintaan siap diteruskan ke mitra pembayaran. Tidak ada transfer otomatis yang dilakukan saat ini.</p>{pendingPayoutRequests.length ? pendingPayoutRequests.map(p => <article key={p.id} className="flex flex-col gap-3 border-b py-4 last:border-0 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-bold">{money(p.amount_idr)} · {p.bank_name}</p><p className="text-sm text-slate-500">{p.masked_account_number} · Permintaan #{p.id}</p></div><div className="flex gap-2"><button onClick={() => void reviewPayoutRequest(p,'approve')} className="rounded-full bg-mai-forest px-4 py-2 text-xs font-bold text-white">Setujui</button><button onClick={() => void reviewPayoutRequest(p,'reject')} className="rounded-full border px-4 py-2 text-xs font-bold">Tolak & kembalikan saldo</button></div></article>) : <p className="text-sm text-slate-500">Belum ada permintaan pencairan.</p>}</section>
       <section className="rounded-2xl border bg-white p-5"><h3 className="mb-3 font-bold text-mai-forest">Verifikasi rekening pencairan seller</h3><p className="mb-3 text-xs text-slate-500">Periksa kesesuaian nama pemilik dan rekening melalui prosedur resmi. Nomor rekening ditampilkan tersamarkan; aplikasi tidak melakukan verifikasi otomatis ke bank.</p>{pendingBankAccounts.length ? pendingBankAccounts.map(a => <article key={a.id} className="flex flex-col gap-3 border-b py-4 last:border-0 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-bold">{a.bank_name} ({a.bank_code}) · {a.masked_account_number}</p><p className="text-sm text-slate-500">{a.account_holder_name}</p></div><div className="flex gap-2"><button onClick={() => void reviewPayoutBank(a,'verify')} className="rounded-full bg-mai-forest px-4 py-2 text-xs font-bold text-white">Tandai valid</button><button onClick={() => void reviewPayoutBank(a,'reject')} className="rounded-full border px-4 py-2 text-xs font-bold">Tolak</button></div></article>) : <p className="text-sm text-slate-500">Tidak ada rekening yang menunggu pemeriksaan.</p>}</section>
       <section className="rounded-2xl border bg-white p-5"><h3 className="mb-3 font-bold text-mai-forest">Pengajuan akun seller</h3>{applications.length ? applications.map(a => <article key={a.id} className="flex flex-col gap-3 border-b py-4 last:border-0 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-bold">{a.business_name}</p><p className="text-sm text-slate-500">{a.contact_phone}</p><p className="text-sm text-slate-500">{a.description}</p></div><div className="flex gap-2"><button onClick={() => void moderate(a, 'approve')} className="rounded-full bg-mai-forest px-4 py-2 text-xs font-bold text-white">Setujui</button><button onClick={() => void moderate(a, 'reject')} className="rounded-full border px-4 py-2 text-xs font-bold">Tolak</button></div></article>) : <p className="text-sm text-slate-500">Tidak ada pengajuan seller yang menunggu.</p>}</section>
     </div>
@@ -125,6 +163,7 @@ export default function RoleDashboard({ role, request, notify }: Props) {
 
   return panel('Seller Center · Kelola toko',
     <div className="grid gap-6 lg:grid-cols-2">
+      <div className="rounded-2xl border bg-white p-5 lg:col-span-2"><h3 className="mb-3 font-bold text-mai-forest">MAI Seller Wallet</h3><div className="grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-emerald-50 p-4"><p className="text-xs text-slate-500">Saldo tersedia</p><p className="mt-1 text-xl font-black text-mai-forest">{money(wallet?.available_balance_idr || 0)}</p></div><div className="rounded-xl bg-amber-50 p-4"><p className="text-xs text-slate-500">Saldo tertunda</p><p className="mt-1 text-xl font-black text-mai-forest">{money(wallet?.pending_balance_idr || 0)}</p></div><div className="rounded-xl bg-slate-100 p-4"><p className="text-xs text-slate-500">Saldo dicadangkan</p><p className="mt-1 text-xl font-black text-mai-forest">{money(wallet?.reserved_balance_idr || 0)}</p></div></div><p className="mt-3 text-xs text-slate-500">Saldo saat ini hanya berasal dari transaksi yang telah dikreditkan melalui sistem pembayaran. Karena payment gateway belum terhubung, saldo baru akan tetap Rp0.</p>{payoutBankAccount?.verification_status === 'verified' ? <form onSubmit={e => void submitPayoutRequest(e)} className="mt-4 flex flex-col gap-2 sm:flex-row"><input required type="number" min={wallet?.withdrawal_minimum_idr || 25000} max={wallet?.available_balance_idr || 0} step="1" value={payoutAmount} onChange={e => setPayoutAmount(e.target.value)} placeholder="Nominal pencairan (IDR)" className="w-full rounded-xl border px-3 py-2.5 text-sm sm:max-w-xs"/><button disabled={!wallet?.payout_available} className="rounded-full bg-mai-forest px-5 py-3 text-sm font-bold text-white disabled:opacity-40">Ajukan pencairan</button></form> : <p className="mt-4 text-xs text-amber-700">Rekening bank yang terverifikasi diperlukan sebelum mengajukan pencairan.</p>}<div className="mt-5 grid gap-5 lg:grid-cols-2"><div><h4 className="mb-2 text-sm font-bold">Riwayat saldo</h4>{walletLedger.length ? walletLedger.map(entry => <div key={entry.id} className="flex justify-between gap-3 border-b py-2 text-xs"><div><p className="font-semibold">{entry.description || entry.entry_type}</p><p className="text-slate-500">{entry.balance_bucket} · {new Date(entry.created_at).toLocaleString('id-ID')}</p></div><p className={entry.amount_idr < 0 ? 'font-bold text-rose-600' : 'font-bold text-emerald-700'}>{entry.amount_idr < 0 ? '-' : '+'}{money(Math.abs(entry.amount_idr))}</p></div>) : <p className="text-xs text-slate-500">Belum ada transaksi saldo.</p>}</div><div><h4 className="mb-2 text-sm font-bold">Riwayat pencairan</h4>{payoutRequests.length ? payoutRequests.map(p => <div key={p.id} className="border-b py-2 text-xs"><p className="font-bold">{money(p.amount_idr)} · {p.status}</p><p className="text-slate-500">{p.bank_name} · {p.masked_account_number} · {new Date(p.created_at).toLocaleString('id-ID')}</p></div>) : <p className="text-xs text-slate-500">Belum ada permintaan pencairan.</p>}</div></div></div>
       <div className="rounded-2xl border bg-white p-5 lg:col-span-2"><h3 className="mb-3 font-bold text-mai-forest">Rekening pencairan</h3>{payoutBankAccount ? <div><p className="font-semibold">{payoutBankAccount.bank_name} · {payoutBankAccount.masked_account_number}</p><p className="text-sm text-slate-600">Atas nama {payoutBankAccount.account_holder_name}</p><p className="mt-2 text-xs font-bold uppercase text-mai-green">Status: {payoutBankAccount.verification_status === 'pending_review' ? 'Menunggu verifikasi' : payoutBankAccount.verification_status === 'verified' ? 'Terverifikasi' : 'Ditolak'}</p><p className="mt-2 text-xs text-slate-500">Untuk keamanan, perubahan rekening yang sudah didaftarkan harus melalui dukungan MAI.</p></div> : <><p className="mb-3 text-sm text-slate-600">Tambahkan rekening atas nama pemilik usaha untuk pencairan saldo setelah fitur payout dan mitra pembayaran resmi diaktifkan. Nomor rekening disimpan terenkripsi.</p><form onSubmit={e => void submitPayoutBank(e)} className="grid gap-3 sm:grid-cols-2"><select value={bankForm.bank_code} onChange={e => setBankForm({...bankForm,bank_code:e.target.value,bank_name:e.target.selectedOptions[0]?.text || e.target.value})} className="w-full rounded-xl border px-3 py-2.5 text-sm"><option value="BCA">Bank Central Asia</option><option value="BRI">Bank Rakyat Indonesia</option><option value="BNI">Bank Negara Indonesia</option><option value="MANDIRI">Bank Mandiri</option><option value="BSI">Bank Syariah Indonesia</option><option value="CIMB">CIMB Niaga</option><option value="OTHER">Bank lainnya</option></select><input required minLength={2} maxLength={120} value={bankForm.account_holder_name} onChange={e => setBankForm({...bankForm,account_holder_name:e.target.value})} placeholder="Nama sesuai rekening" className="w-full rounded-xl border px-3 py-2.5 text-sm"/><input required inputMode="numeric" pattern="[0-9]{6,30}" minLength={6} maxLength={30} value={bankForm.account_number} onChange={e => setBankForm({...bankForm,account_number:e.target.value.replace(/\D/g,'').slice(0,30)})} placeholder="Nomor rekening" className="w-full rounded-xl border px-3 py-2.5 text-sm sm:col-span-2"/><button className="rounded-full bg-mai-forest px-5 py-3 text-sm font-bold text-white sm:col-span-2">Simpan rekening</button></form></>}</div>
       <div className="rounded-2xl border bg-white p-5"><h3 className="mb-4 font-bold text-mai-forest">Tambah produk</h3><form onSubmit={e => void createProduct(e)} className="space-y-3"><input required minLength={2} value={form.name} onChange={e => setForm({...form,name:e.target.value})} placeholder="Nama produk" className="w-full rounded-xl border px-3 py-2.5 text-sm"/><input required pattern="[a-z0-9]+(-[a-z0-9]+)*" value={form.slug} onChange={e => setForm({...form,slug:e.target.value})} placeholder="slug-produk (huruf kecil, angka, tanda -)" className="w-full rounded-xl border px-3 py-2.5 text-sm"/><input value={form.category_name} onChange={e => setForm({...form,category_name:e.target.value})} placeholder="Kategori" className="w-full rounded-xl border px-3 py-2.5 text-sm"/><textarea value={form.description} onChange={e => setForm({...form,description:e.target.value})} placeholder="Deskripsi produk" className="w-full rounded-xl border px-3 py-2.5 text-sm"/><div className="grid grid-cols-2 gap-3"><input required type="number" min="1" value={form.price_idr} onChange={e => setForm({...form,price_idr:e.target.value})} placeholder="Harga (IDR)" className="w-full rounded-xl border px-3 py-2.5 text-sm"/><input required type="number" min="0" value={form.stock_quantity} onChange={e => setForm({...form,stock_quantity:e.target.value})} placeholder="Stok" className="w-full rounded-xl border px-3 py-2.5 text-sm"/></div><button disabled={busy} className="w-full rounded-full bg-mai-forest py-3 text-sm font-bold text-white">Simpan produk</button></form></div>
       <div className="rounded-2xl border bg-white p-5"><h3 className="mb-4 font-bold text-mai-forest">Produk saya</h3>{products.length ? products.map(p => <article key={p.id} className="flex items-center justify-between gap-3 border-b py-3 last:border-0"><div><p className="font-semibold">{p.name}</p><p className="text-xs text-slate-500">{money(p.price_idr)} · Stok {p.stock_quantity} · {p.status}</p></div>{p.status === 'active' ? <button onClick={() => void publish(p,'archived')} className="rounded-full border px-3 py-2 text-xs">Arsipkan</button> : <button disabled={p.stock_quantity < 1} onClick={() => void publish(p,'active')} className="rounded-full bg-mai-green px-3 py-2 text-xs font-bold text-white disabled:opacity-40">Terbitkan</button>}</article>) : <p className="text-sm text-slate-500">Belum ada produk.</p>}</div>
