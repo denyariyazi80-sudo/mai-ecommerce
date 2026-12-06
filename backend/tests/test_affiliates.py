@@ -102,7 +102,7 @@ def test_admin_approves_affiliate_and_creator_can_generate_product_link(client: 
                        json={"product_id": product_id})
     assert link.status_code == 201
     assert link.json()["share_path"].startswith("/r/")
-    tracked = client.get(link.json()["share_path"])
+    tracked = client.get("/api/v1" + link.json()["share_path"])
     assert tracked.status_code == 200
     assert tracked.json()["product_id"] == product_id
 
