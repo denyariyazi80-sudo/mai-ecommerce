@@ -103,3 +103,62 @@ def test_authenticated_user_can_read_own_profile(client: TestClient):
     assert response.status_code == 200
     assert response.json()["email"] == "profile-check@example.com"
     assert response.json()["role"] == "buyer"
+
+
+def test_seller_registration_creates_pending_application_and_legal_profile(client: TestClient):
+    payload = {
+        "email": "seller@example.com",
+        "full_name": "Seller Example",
+        "password": "strong-password-123",
+        "phone": "+6281234567890",
+        "account_type": "seller",
+        "business_name": "Usaha Seller",
+        "store_name": "Toko Seller",
+        "product_categories": ["Fashion"],
+        "nib_number": "1234567890123",
+        "business_entity_type": "perorangan",
+        "kbli_code": "47711",
+        "business_address": "Jl. Contoh Nomor 10, Bandung",
+    }
+
+    registered = client.post("/api/v1/auth/register", json=payload)
+
+    assert registered.status_code == 201
+    data = registered.json()
+    assert data["user"]["role"] == "buyer"
+    headers = {"Authorization": f"Bearer {data['access_token']}"}
+
+    application = client.get("/api/v1/seller/applications/me", headers=headers)
+    assert application.status_code == 200
+    assert application.json()["status"] == "pending"
+    assert application.json()["store_name"] == "Toko Seller"
+
+    legal_profile = client.get("/api/v1/seller/legal-profile", headers=headers)
+    assert legal_profile.status_code == 200
+    assert legal_profile.json()["nib_number"] == "1234567890123"
+    assert legal_profile.json()["legal_status"] == "pending_review"
+
+    store = client.post(
+        "/api/v1/seller/stores",
+        headers=headers,
+        json={"name": "Toko Seller", "slug": "toko-seller", "description": ""},
+    )
+    assert store.status_code == 403
+
+
+def test_seller_registration_rejects_incomplete_legal_data(client: TestClient):
+    response = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "incomplete-seller@example.com",
+            "full_name": "Incomplete Seller",
+            "password": "strong-password-123",
+            "account_type": "seller",
+            "business_name": "Usaha Seller",
+            "store_name": "Toko Seller",
+            "product_categories": ["Fashion"],
+        },
+    )
+
+    assert response.status_code == 422
+
