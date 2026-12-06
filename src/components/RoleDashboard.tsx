@@ -18,6 +18,7 @@ type AdminOrder = { order_number: string; user_id: number; status: string; payme
 type AccountingSummary = { totals: { gross_amount_idr: number; marketplace_fee_idr: number; seller_net_idr: number }; entries: { id: number; order_id: number; seller_order_id: number; seller_user_id: number; payment_method: string; gross_amount_idr: number; marketplace_fee_idr: number; seller_net_idr: number; settlement_status: string }[] }
 type CodRemittance = { id: number; seller_order_id: number; order_number: string; store_id: number; amount_idr: number; courier_name: string; courier_reference: string; status: string; review_note: string }
 type PaymentSubmission = { id: number; order_number: string; buyer_user_id: number; amount_idr: number; payer_name: string; transfer_reference: string; status: string; review_note: string; created_at: string; reviewed_at?: string | null }
+type OrderCase = { id: number; order_number: string; buyer_user_id: number; case_type: string; reason: string; evidence_url: string; status: string; seller_response: string; admin_note: string }
 const money = (value: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value)
 
 export default function RoleDashboard({ role, request, notify }: Props) {
@@ -40,6 +41,7 @@ export default function RoleDashboard({ role, request, notify }: Props) {
   const [adminSummary, setAdminSummary] = useState<AdminSummary | null>(null)
   const [adminOrders, setAdminOrders] = useState<AdminOrder[]>([])
   const [paymentSubmissions, setPaymentSubmissions] = useState<PaymentSubmission[]>([])
+  const [orderCases, setOrderCases] = useState<OrderCase[]>([])
   const [codRemittances, setCodRemittances] = useState<CodRemittance[]>([])
   const [accounting, setAccounting] = useState<AccountingSummary | null>(null)
   const [codReferences, setCodReferences] = useState<Record<number, string>>({})
@@ -68,7 +70,7 @@ export default function RoleDashboard({ role, request, notify }: Props) {
         setSellerCodRemittances(Object.fromEntries(o.filter((item: SellerOrder) => item.payment_method === 'cod').map((item: SellerOrder, i: number) => [item.seller_order_id, codRows[i]])))
       } else { setProducts([]); setSellerOrders([]) }
     } else if (role === 'admin') {
-      const [applicationData, legalData, bankData, payoutData, programInterestData, summaryData, orderData, paymentData, codData, accountingData] = await Promise.all([
+      const [applicationData, legalData, bankData, payoutData, programInterestData, summaryData, orderData, paymentData, codData, accountingData, caseData] = await Promise.all([
         request('/admin/seller-applications?application_status=pending'),
         request('/admin/seller-legal-profiles?legal_status=pending_review'),
         request('/admin/payout-bank-accounts?verification_status=pending_review'),
@@ -79,8 +81,9 @@ export default function RoleDashboard({ role, request, notify }: Props) {
         request('/admin/payment-submissions?submission_status=pending_review'),
         request('/admin/cod-remittances?submission_status=pending_review'),
         request('/admin/marketplace-ledger'),
+        request('/admin/order-cases?case_status=open'),
       ])
-      setApplications(applicationData); setLegalProfiles(legalData); setPendingBankAccounts(bankData); setPendingPayoutRequests(payoutData); setSellerProgramInterests(programInterestData); setAdminSummary(summaryData); setAdminOrders(orderData); setPaymentSubmissions(paymentData); setCodRemittances(codData); setAccounting(accountingData)
+      setApplications(applicationData); setLegalProfiles(legalData); setPendingBankAccounts(bankData); setPendingPayoutRequests(payoutData); setSellerProgramInterests(programInterestData); setAdminSummary(summaryData); setAdminOrders(orderData); setPaymentSubmissions(paymentData); setCodRemittances(codData); setAccounting(accountingData); setOrderCases(caseData)
     }
   }, [request, role])
   useEffect(() => { void refresh().catch(e => notify(e instanceof Error ? e.message : 'Gagal memuat dashboard')) }, [refresh, notify])
@@ -161,6 +164,16 @@ export default function RoleDashboard({ role, request, notify }: Props) {
     } catch (e) { notify(e instanceof Error ? e.message : 'Pemeriksaan pembayaran gagal') }
   }
 
+  async function resolveOrderCase(item: OrderCase, action: 'resolved' | 'rejected' | 'need_more_info') {
+    const note = window.prompt('Catatan penyelesaian kasus:') || ''
+    if (note.trim().length < 3) return
+    try {
+      await request(`/admin/order-cases/${item.id}/resolve`, { method: 'POST', body: JSON.stringify({ action, note: note.trim() }) })
+      await refresh()
+      notify('Status kasus pesanan diperbarui.')
+    } catch (e) { notify(e instanceof Error ? e.message : 'Gagal memperbarui kasus') }
+  }
+
   async function submitCodRemittance(order: SellerOrder) {
     const courier_reference = (codReferences[order.seller_order_id] || '').trim()
     if (courier_reference.length < 4) { notify('Masukkan nomor bukti setoran kurir minimal 4 karakter.'); return }
@@ -239,6 +252,10 @@ export default function RoleDashboard({ role, request, notify }: Props) {
           ].map(([label,value]) => <div key={String(label)} className="rounded-2xl border border-white bg-white/90 p-3"><p className="text-[11px] font-semibold text-slate-500">{label}</p><p className="mt-1 text-xl font-black text-slate-900">{Number(value).toLocaleString('id-ID')}</p></div>)}
         </div>
         <div className="mt-3 rounded-2xl bg-white p-4"><p className="text-xs text-slate-500">Nilai bruto pesanan tercatat (bukan pendapatan bersih / dana diterima)</p><p className="mt-1 text-2xl font-black text-orange-600">{money(adminSummary?.gross_order_value_idr || 0)}</p></div>
+      </section>
+      <section className="rounded-2xl border bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold text-mai-forest">Retur & sengketa pembeli</h3><p className="text-xs text-slate-500">Kasus yang memerlukan pemeriksaan admin dan tanggapan seller.</p></div><button onClick={() => void refresh()} className="rounded-full border px-3 py-2 text-xs font-bold">Muat ulang</button></div>
+        <div className="mt-3 space-y-3">{orderCases.length ? orderCases.map(item => <article key={item.id} className="rounded-xl border p-4"><div className="flex flex-wrap justify-between gap-2"><p className="font-bold">{item.order_number} · {item.case_type === 'return' ? 'Permintaan retur' : 'Sengketa'}</p><span className="text-xs font-bold uppercase text-amber-700">{item.status}</span></div><p className="mt-2 text-sm">{item.reason}</p>{item.evidence_url && <a className="mt-1 block break-all text-xs text-blue-700 underline" href={item.evidence_url} target="_blank" rel="noreferrer">Buka bukti pendukung</a>}{item.seller_response && <p className="mt-2 rounded-lg bg-slate-50 p-3 text-xs">Tanggapan seller: {item.seller_response}</p>}<div className="mt-3 flex flex-wrap gap-2"><button onClick={() => void resolveOrderCase(item,'resolved')} className="rounded-full bg-mai-forest px-3 py-2 text-xs font-bold text-white">Selesaikan</button><button onClick={() => void resolveOrderCase(item,'need_more_info')} className="rounded-full border px-3 py-2 text-xs">Minta informasi</button><button onClick={() => void resolveOrderCase(item,'rejected')} className="rounded-full border border-rose-200 px-3 py-2 text-xs text-rose-700">Tolak kasus</button></div></article>) : <p className="py-4 text-sm text-slate-500">Tidak ada kasus retur atau sengketa yang terbuka.</p>}</div>
       </section>
       <section className="rounded-2xl border bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold text-mai-forest">Manajemen pesanan</h3><p className="text-xs text-slate-500">Pantau pembayaran dan pemenuhan per toko. Pembayaran belum diverifikasi gateway.</p></div><select value={adminOrderFilter} onChange={e => setAdminOrderFilter(e.target.value)} className="rounded-xl border px-3 py-2 text-sm"><option value="all">Semua status</option><option value="pending">Pending</option><option value="processing">Diproses</option><option value="shipped">Dikirim</option><option value="completed">Selesai</option><option value="cancelled">Dibatalkan</option></select></div>
