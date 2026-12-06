@@ -50,4 +50,4 @@ The accounting ledger is not a bank account, deposit, e-money balance, or indepe
 
 ## Current implementation boundary
 
-The current codebase has a seller legal profile submission and manual admin review workflow. Payment gateway, seller balance ledger, withdrawal PIN, payout API, bank account management, and real fund custody are not yet implemented. No real money must be accepted or disbursed through these placeholder features.
+The current codebase has seller legal profile review, encrypted seller payout bank account storage, a seller wallet balance/ledger, and idempotent payout request APIs. Wallet balances start at zero because payment capture and settlement are not integrated. Admin approval changes a request to `approved_pending_provider`; it does not initiate or confirm a bank transfer. Withdrawal PIN, OTP/step-up verification, payment provider credit events, actual disbursement, webhook signature verification, and reconciliation remain unimplemented. No real money must be accepted or disbursed through these placeholder features.
