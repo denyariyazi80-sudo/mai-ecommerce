@@ -49,7 +49,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     if payload.account_type == "seller":
         application = SellerApplication(
             user_id=user.id,
-            business_name=payload.store_name.strip(),
+            business_name=payload.business_name.strip(),
             contact_phone=payload.phone.strip(),
             description="",
             store_name=payload.store_name.strip(),
