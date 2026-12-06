@@ -1,5 +1,3 @@
-import React from 'react'
-
 type Props = { compact?: boolean; light?: boolean }
 
 export function RameinMark({ size = 52 }: { size?: number }) {
