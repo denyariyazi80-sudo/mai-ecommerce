@@ -35,10 +35,10 @@ def test_daily_mission_can_only_be_claimed_once_per_day(client: TestClient):
 
 def test_voucher_redemption_debits_points_and_is_single_use(client: TestClient):
     headers = _buyer(client, "voucher-buyer@example.com")
+    user_id = int(client.get("/api/v1/auth/me", headers=headers).json()["id"])
     gen = app.dependency_overrides[get_db]()
     db = next(gen)
     try:
-        user_id = int(client.get("/api/v1/auth/me", headers=headers).json()["id"])
         db.add(BuyerPointLedgerEntry(
             user_id=user_id, points=100, entry_type="earned",
             source_type="test_seed", source_id="seed-100", description="Test points",
