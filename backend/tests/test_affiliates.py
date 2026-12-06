@@ -331,3 +331,95 @@ def test_unpaid_order_cancellation_voids_affiliate_commission(client: TestClient
         assert commission.status == "void"
     finally:
         generator.close()
+
+
+def test_admin_can_confirm_payable_affiliate_commission_once(client: TestClient):
+    from app.affiliate_models import AffiliateCommission, AffiliateProductLink, AffiliateProfile
+    from app.models import Order
+
+    creator = register(client, "affiliate-payout-creator@example.com")
+    buyer = register(client, "affiliate-payout-buyer@example.com")
+    admin = register(client, "affiliate-payout-admin@example.com")
+    promote_to_admin(admin["user"]["id"])
+    creator_headers = auth(creator["access_token"])
+    applied = client.post("/api/v1/affiliates/apply", headers=creator_headers, json={
+        "display_name": "Payout Creator",
+        "channel_url": "https://example.com/payout-creator",
+    })
+    generator, db = session()
+    try:
+        profile = db.get(AffiliateProfile, applied.json()["id"])
+        profile.status = "approved"
+        db.commit()
+    finally:
+        generator.close()
+
+    product_id = make_product(creator["user"]["id"] + 1000, "affiliate-payout-product")
+    link_response = client.post("/api/v1/affiliates/links", headers=creator_headers,
+                                json={"product_id": product_id})
+    assert link_response.status_code == 201
+
+    generator, db = session()
+    try:
+        link = db.query(AffiliateProductLink).filter_by(code=link_response.json()["code"]).one()
+        order = Order(
+            user_id=buyer["user"]["id"],
+            order_number="AFF-PAYOUT-TEST",
+            status="completed",
+            payment_status="paid",
+            payment_method="bank_transfer",
+            total_amount_idr=75000,
+            subtotal_amount_idr=75000,
+            shipping_address="Bandung",
+        )
+        db.add(order)
+        db.flush()
+        commission = AffiliateCommission(
+            order_id=order.id,
+            affiliate_user_id=creator["user"]["id"],
+            affiliate_link_id=link.id,
+            product_id=product_id,
+            eligible_sales_idr=75000,
+            commission_rate_bps=500,
+            commission_amount_idr=3750,
+            status="payable",
+        )
+        db.add(commission)
+        db.commit()
+        commission_id = commission.id
+    finally:
+        generator.close()
+
+    headers = auth(admin["access_token"])
+    listed = client.get("/api/v1/admin/affiliate-commissions?commission_status=payable",
+                        headers=headers)
+    assert listed.status_code == 200
+    assert any(row["id"] == commission_id for row in listed.json())
+
+    paid = client.post(
+        f"/api/v1/admin/affiliate-commissions/{commission_id}/confirm-paid",
+        headers=headers,
+        json={"payout_reference": "TRF-2026-000123"},
+    )
+    assert paid.status_code == 200
+    assert paid.json()["status"] == "paid"
+    assert paid.json()["payout_reference"] == "TRF-2026-000123"
+
+    repeated = client.post(
+        f"/api/v1/admin/affiliate-commissions/{commission_id}/confirm-paid",
+        headers=headers,
+        json={"payout_reference": "TRF-2026-000123"},
+    )
+    assert repeated.status_code == 409
+
+    creator_profile = client.get("/api/v1/affiliates/me", headers=creator_headers).json()
+    assert creator_profile["commissions"][0]["status"] == "paid"
+
+
+def test_non_admin_cannot_confirm_affiliate_commission_payout(client: TestClient):
+    user = register(client, "affiliate-payout-nonadmin@example.com")
+    response = client.get(
+        "/api/v1/admin/affiliate-commissions?commission_status=payable",
+        headers=auth(user["access_token"]),
+    )
+    assert response.status_code == 403
