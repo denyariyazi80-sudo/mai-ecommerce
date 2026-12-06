@@ -34,6 +34,7 @@ from app.api.rewards import router as rewards_router
 from app.api.games import router as games_router
 from app.api.support import router as support_router
 from app.api.media import router as media_router
+from app.api.ads import router as ads_router
 
 MEDIA_DIR = Path(__file__).resolve().parents[1] / "media"
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
@@ -75,6 +76,7 @@ app.include_router(rewards_router, prefix="/api/v1")
 app.include_router(games_router, prefix="/api/v1")
 app.include_router(support_router, prefix="/api/v1")
 app.include_router(media_router, prefix="/api/v1")
+app.include_router(ads_router, prefix="/api/v1")
 app.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
 app.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
 
