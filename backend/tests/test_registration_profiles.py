@@ -1,0 +1,69 @@
+from fastapi.testclient import TestClient
+
+
+def test_buyer_registration_accepts_profile_without_business_legal_data(client: TestClient):
+    response = client.post("/api/v1/auth/register", json={
+        "email": "buyer-profile@example.com",
+        "full_name": "Buyer Profile",
+        "phone": "+6281234567890",
+        "birth_date": "1997-03-12",
+        "gender": "female",
+        "account_type": "buyer",
+        "password": "strong-password-123",
+    })
+    assert response.status_code == 201
+    user = response.json()["user"]
+    assert user["role"] == "buyer"
+    assert user["phone"] == "+6281234567890"
+    assert user["birth_date"] == "1997-03-12"
+
+
+def test_seller_registration_creates_pending_application_and_nib_profile(client: TestClient):
+    response = client.post("/api/v1/auth/register", json={
+        "email": "seller-profile@example.com",
+        "full_name": "Seller Profile",
+        "phone": "+6281234567891",
+        "birth_date": "1990-03-12",
+        "gender": "prefer_not_to_say",
+        "account_type": "seller",
+        "password": "strong-password-123",
+        "business_name": "PT Seller Nusantara",
+        "store_name": "Toko Nusantara",
+        "product_categories": ["Fashion", "Aksesori"],
+        "nib_number": "1234567890123",
+        "business_entity_type": "pt",
+        "kbli_code": "47711",
+        "business_address": "Jl. Contoh Nomor 10, Bandung",
+        "mall_opt_in": True,
+        "homepage_ads_opt_in": True,
+        "game_promotion_opt_in": True,
+        "event_interests": ["bazaar", "live_shopping"],
+    })
+    assert response.status_code == 201
+    token = response.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    application = client.get("/api/v1/seller/applications/me", headers=headers)
+    assert application.status_code == 200
+    assert application.json()["store_name"] == "Toko Nusantara"
+    assert application.json()["product_categories"] == "Fashion, Aksesori"
+    assert application.json()["mall_opt_in"] is True
+    assert application.json()["homepage_ads_opt_in"] is True
+    assert application.json()["game_promotion_opt_in"] is True
+    assert application.json()["event_interests"] == "bazaar, live_shopping"
+
+    legal = client.get("/api/v1/seller/legal-profile", headers=headers)
+    assert legal.status_code == 200
+    assert legal.json()["nib_number"] == "1234567890123"
+
+
+def test_seller_registration_requires_nib_store_and_product_category(client: TestClient):
+    response = client.post("/api/v1/auth/register", json={
+        "email": "seller-incomplete@example.com",
+        "full_name": "Seller Incomplete",
+        "phone": "+6281234567892",
+        "birth_date": "1990-03-12",
+        "gender": "male",
+        "account_type": "seller",
+        "password": "strong-password-123",
+    })
+    assert response.status_code == 422
