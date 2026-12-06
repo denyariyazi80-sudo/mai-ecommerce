@@ -62,3 +62,22 @@ def test_product_update_rejects_invalid_values():
         ProductUpdate(price_idr=0)
     with pytest.raises(ValidationError):
         ProductUpdate(stock_quantity=-1)
+
+
+def test_product_image_url_must_use_https():
+    from app.schemas import ProductCreate
+    import pytest
+    from pydantic import ValidationError
+
+    base = {
+        "name": "Produk Foto",
+        "slug": "produk-foto",
+        "price_idr": 50000,
+        "stock_quantity": 3,
+    }
+    assert ProductCreate(**base).image_url is None
+    assert ProductCreate(**base, image_url="https://cdn.example.com/product.jpg").image_url == "https://cdn.example.com/product.jpg"
+    with pytest.raises(ValidationError):
+        ProductCreate(**base, image_url="http://insecure.example.com/product.jpg")
+    with pytest.raises(ValidationError):
+        ProductCreate(**base, image_url="javascript:alert(1)")
