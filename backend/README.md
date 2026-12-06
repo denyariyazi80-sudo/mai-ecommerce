@@ -177,3 +177,22 @@ When a bank transfer or COD remittance is verified by an administrator, the appl
 - Seller payout approval remains `approved_pending_provider`; actual bank transfer still requires an enabled payout provider and its settlement confirmation.
 
 The default marketplace fee is 1% (100 basis points) unless an administrator changes the active fee policy. Fee calculation is applied per seller suborder, rounded to whole rupiah.
+
+
+## Refund, cancellation after payment, and ledger reversals
+
+Buyer endpoints:
+- `POST /api/v1/orders/{order_number}/refund-requests` — submit a refund request for an order that is paid and not cancelled/refunded. Body: `{"reason":"..." }`.
+- `GET /api/v1/orders/{order_number}/refund-requests` — view the buyer's own request.
+
+Admin endpoints:
+- `GET /api/v1/admin/refund-requests?request_status=pending_review` — review queue. Other states: `approved_pending_provider`, `rejected`, `refunded`.
+- `POST /api/v1/admin/refund-requests/{id}/approve` — approve for manual refund processing. Body: `{"note":"..." }`.
+- `POST /api/v1/admin/refund-requests/{id}/reject` — reject with a reason.
+- `POST /api/v1/admin/refund-requests/{id}/confirm-refunded` — record the actual refund after funds have been returned outside this application. Body includes `refund_reference` and `note`.
+
+The application never sends money back automatically. Admin must first execute and verify the return through the bank/payment provider, then record its reference using `confirm-refunded`. A refund request or approval alone does not change payment status. Confirmation reverses gross sales, marketplace fee, and seller net in a separate immutable adjustment record. Held seller proceeds are removed from pending balance. If proceeds were already released, the amount is recorded as seller recovery due; seller payouts are blocked until that liability is offset by later sales. Later seller proceeds automatically offset outstanding recovery due before becoming withdrawable.
+
+If a paid order is refunded before seller fulfillment begins, its seller orders are cancelled and reserved stock is restored. For orders already processing or shipped, the refund remains an admin-managed return case; physical return, inspection, and courier collection still require operational handling. The refund API currently supports one full-order refund request per order, not partial-item refunds.
+
+The admin marketplace ledger response includes gross/fee/net reversal totals and net totals after refunds. These are internal accounting records, not proof of bank settlement. Real payment-provider refund APIs, webhook reconciliation, and automated courier returns remain external integrations.
