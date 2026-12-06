@@ -9,6 +9,7 @@ RAMEIN! adalah marketplace multi-seller dan social-commerce milik MAI Solution H
 - Seller applicants can express interest in the curated RAMEIN Mall program, homepage product advertising, in-game/mission promotion and event activities (bazaar, flash sale, live shopping and seasonal campaigns).
 - Promotion checkboxes are expressions of interest only, not paid ad bookings or guarantees of placement. Pricing, schedule and terms require a separate confirmation flow.
 - Approved sellers can update RAMEIN Mall, homepage ads, game/mission promotion and event interests in Seller Center through `PUT /api/v1/seller/program-preferences`.
+- Admin can review active seller program interests in Seller Center administration through `GET /api/v1/admin/seller-program-interests`.
 - Phone OTP and email verification are not implemented yet; the interface does not claim these contacts are verified.
 - Full field policy and current limitations: [Account registration and seller onboarding](docs/ACCOUNT_REGISTRATION_AND_SELLER_ONBOARDING.md).
 
