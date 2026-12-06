@@ -54,7 +54,7 @@ pytest -q
 - `POST /api/v1/seller/stores` — create a store only after the account has an approved seller role.
 - `GET /api/v1/stores/{slug}` — retrieve an active public store.
 
-Seller applications begin in `pending` status. Approval and role assignment are intentionally reserved for a future admin workflow; no public endpoint allows a user to grant themselves seller privileges.
+Seller applications begin in `pending` status. An authenticated admin can approve or reject them through the moderation endpoints below; no public endpoint allows a user to grant themselves seller privileges.
 
 
 ## Product catalog endpoints
@@ -73,7 +73,7 @@ New products are created as `draft` and are not publicly visible until an approv
 - `POST /api/v1/admin/seller-applications/{id}/approve` — approve a pending application and grant the seller role.
 - `POST /api/v1/admin/seller-applications/{id}/reject` — reject a pending application.
 
-All moderation endpoints require an authenticated account whose role is already `admin`. There is intentionally no public admin-registration or role-escalation endpoint. A controlled administrator bootstrap process and audit logging must be implemented before production use.
+All moderation endpoints require an authenticated account whose role is already `admin`. The one-time bootstrap script is `python -m app.scripts.create_admin` and requires `ADMIN_EMAIL`, `ADMIN_NAME`, and a strong `ADMIN_PASSWORD`; it refuses to run if an admin already exists or the email belongs to an existing account. A durable admin audit trail is still required before production use.
 
 
 ## Cart and order APIs
@@ -99,7 +99,7 @@ Set `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY`, `MIDTRANS_IS_PRODUCTION=false`
 - `GET /api/v1/seller/orders` — list sub-orders belonging only to the authenticated seller's store.
 - `PATCH /api/v1/seller/orders/{seller_order_id}/status` — move a seller sub-order through its allowed workflow.
 
-A buyer checkout is split into one seller sub-order per store. Supported transitions are `pending -> processing -> shipped -> completed`; cancellation is allowed from `pending` or `processing` and restores the affected products' stock. A seller cannot access or update another store's sub-orders. Shipment booking, tracking numbers, courier rates, and buyer-initiated cancellation are not implemented yet.
+A buyer checkout is split into one seller sub-order per store. Supported transitions are `pending -> processing -> shipped -> completed`; seller cancellation and buyer cancellation of eligible unpaid orders restore stock. Shipment booking and live courier rates are not implemented. Sellers enter courier name and tracking number manually; carrier event tracking is not connected.
 
 
 ## Database migrations
@@ -143,7 +143,7 @@ Reviews require a matching completed seller sub-order containing the product and
 
 ### Production configuration guard
 
-The settings validator fails application startup when `APP_ENV=production` is combined with the development/default JWT secret, a JWT secret shorter than 32 characters, wildcard CORS, or an access-token lifetime outside 5–60 minutes. This is a guardrail, not a complete production security review. Use HTTPS, a managed secret store, rate limiting, verified email, password recovery, session revocation, and security monitoring before launch.
+The settings validator fails application startup for insecure production settings: default/short JWT secret, wildcard or non-HTTPS CORS, SQLite database, non-HTTPS payment return URL, missing/invalid bank encryption key, or token lifetime outside 5–60 minutes. This is a guardrail, not a complete production security review. Rate limiting, verified email, password recovery, session revocation, audit logging, and security monitoring remain launch requirements.
 
 
 ## Buyer wishlist
@@ -172,7 +172,7 @@ This release records signup attribution only. It does not calculate commissions,
 - `GET /api/v1/admin/payment-submissions?submission_status=pending_review` — administrators review the pending queue.
 - `POST /api/v1/admin/payment-submissions/{submission_id}/review` — administrator verifies or rejects a submission with a review note.
 
-A buyer submission never marks an order as paid. Only an authenticated administrator can approve it, and the administrator must independently match the amount, sender, reference, and actual bank statement before approving. Review transitions are conditional to prevent duplicate or concurrent approval. Rejected submissions may be corrected and resubmitted. This is a manual internal workflow only: it does not connect to a bank, collect funds, validate a transfer reference with a bank, or replace a payment gateway. QRIS, e-wallet, virtual-account, payment webhook, refund, and settlement integrations remain separate work.
+A buyer submission never marks an order as paid. Only an authenticated administrator can approve it after independently matching the amount, sender, reference, and actual bank statement. This is a manual fallback workflow and does not connect to a bank or validate transfer references automatically. For QRIS, e-wallet and bank-transfer checkout, the separate Midtrans Snap integration and verified webhook are used when merchant credentials and public HTTPS webhook configuration are active.
 
 ## Marketplace accounting ledger
 
@@ -243,7 +243,7 @@ Affiliate applications are separate from signup referral codes. Self-promotion o
 
 The initial earning rule is 1 point per Rp1,000 of an order total, credited only after the buyer confirms delivery and the order is marked paid. The points ledger has a database uniqueness key to prevent duplicate awards. A confirmed full refund reverses the order's previously earned points. Mission claims and voucher redemptions are also recorded in the same ledger; voucher redemption is single-use per buyer and decrements finite stock atomically.
 
-Voucher codes are issued by the platform, but checkout application/validation of those codes is not yet connected to order pricing. A redeemed code must not be treated as an applied discount until that checkout integration is implemented. Daily check-in is the only mission type enabled in this release; purchase, review, referral, and social missions must be verified server-side before they are activated. The admin endpoints are protected by the existing admin role check. No points have cash value and points cannot be withdrawn.
+Voucher redemption codes are accepted by checkout through `voucher_redemption_code`; the server checks ownership, issue status, expiry, minimum spend, and discount limits, then atomically marks the redemption used and stores the discount on the order. Daily check-in is the only mission type enabled; purchase, review, referral, and social missions must be verified server-side before activation. No points have cash value and points cannot be withdrawn. The admin endpoints are protected by the existing admin role check. No points have cash value and points cannot be withdrawn.
 
 
 ## RAMEIN Game Center
