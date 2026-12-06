@@ -11,6 +11,7 @@ class RegisterRequest(BaseModel):
     gender: str = Field(default="prefer_not_to_say", pattern=r"^(male|female|prefer_not_to_say)$")
     account_type: str = Field(default="buyer", pattern=r"^(buyer|seller)$")
     password: str = Field(min_length=10, max_length=128)
+    business_name: str | None = Field(default=None, min_length=2, max_length=160)
     store_name: str | None = Field(default=None, min_length=2, max_length=160)
     product_categories: list[str] = Field(default_factory=list, max_length=20)
     nib_number: str | None = Field(default=None, pattern=r"^\d{13}$")
@@ -28,6 +29,7 @@ class RegisterRequest(BaseModel):
             raise ValueError("Tanggal lahir harus sebelum hari ini")
         if self.account_type == "seller":
             required = {
+                "business_name": self.business_name,
                 "store_name": self.store_name,
                 "nib_number": self.nib_number,
                 "business_entity_type": self.business_entity_type,
