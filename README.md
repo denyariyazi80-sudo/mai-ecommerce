@@ -12,7 +12,8 @@ Marketplace multi-seller dan social-commerce milik MAI Solution Hub. Repository 
 - Riwayat pesanan.
 
 ### Seller
-- Pengajuan menjadi seller, menunggu persetujuan admin.
+- Pengajuan menjadi seller dengan data NIB 13 digit, bentuk usaha, KBLI, dan alamat kegiatan usaha.
+- Pemeriksaan legalitas seller oleh admin; persetujuan seller ditolak sistem jika profil NIB belum berstatus verified.
 - Pembuatan toko melalui API setelah akun disetujui.
 - Dashboard seller: membuat draft produk, menerbitkan/mengarsipkan produk, melihat pesanan toko.
 - Perubahan status pesanan dengan validasi transisi dan pemulihan stok ketika dibatalkan.
@@ -78,12 +79,16 @@ Frontend: lihat `.env.example`. `VITE_API_BASE_URL` adalah URL publik backend ta
 - `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`
 - `GET /api/v1/products`, `GET /api/v1/products/{slug}`
 - `POST /api/v1/seller/applications`, `GET /api/v1/seller/applications/me`
+- `PUT /api/v1/seller/legal-profile`, `GET /api/v1/seller/legal-profile`
+- `GET /api/v1/admin/seller-legal-profiles`, `POST /api/v1/admin/seller-legal-profiles/{id}/verify`, `POST /api/v1/admin/seller-legal-profiles/{id}/reject`
 - `POST /api/v1/seller/stores`, `GET /api/v1/stores/{slug}`
 - `GET /api/v1/seller/products`, `POST /api/v1/seller/products`, `PATCH /api/v1/seller/products/{id}/status`
 - `GET /api/v1/cart`, `POST /api/v1/cart/items`, `PATCH /api/v1/cart/items/{product_id}`, `DELETE /api/v1/cart/items/{product_id}`
 - `POST /api/v1/checkout`, `GET /api/v1/orders`
 - `GET /api/v1/seller/orders`, `PATCH /api/v1/seller/orders/{id}/status`
 - `GET /api/v1/admin/seller-applications`, `POST /api/v1/admin/seller-applications/{id}/approve`, `POST /api/v1/admin/seller-applications/{id}/reject`
+
+Legal profile saat ini menyimpan nomor NIB, bentuk usaha, kode KBLI, dan alamat. Status `verified` adalah hasil pemeriksaan manual admin setelah pengecekan sumber resmi/OSS; aplikasi belum terhubung ke API OSS dan belum menyediakan unggah dokumen NIB. Jangan menandai data verified hanya berdasarkan format nomor.
 
 ## Belum diaktifkan — jangan dianggap siap transaksi produksi
 
