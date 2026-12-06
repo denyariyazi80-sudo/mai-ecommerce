@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import RoleDashboard from './components/RoleDashboard'
 import { RameinBrand, RameinMark } from './RameinBrand'
-import { ArrowRight, Heart, Loader2, LogOut, Search, ShoppingBag, Store, Truck, UserRound, X } from 'lucide-react'
+import { ArrowRight, Gamepad2, Gift, Heart, Loader2, LogOut, Search, ShoppingBag, Sparkles, Store, TicketPercent, Truck, UserRound, Users, X } from 'lucide-react'
 
 const API = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
 type User = { id: number; email: string; full_name: string; role: string; status: string }
@@ -192,14 +192,43 @@ function App() {
 
       {notice && <div role="status" className="mx-auto mt-4 flex max-w-7xl items-center justify-between rounded-xl border border-mai-green/20 bg-white px-4 py-3 text-sm text-mai-forest shadow-sm"><span>{notice}</span><button onClick={() => setNotice('')} aria-label="Tutup notifikasi"><X size={16}/></button></div>}
 
-      <section className="mx-auto grid max-w-7xl gap-7 px-4 py-8 sm:px-6 sm:py-10 md:grid-cols-[1.05fr_0.95fr] md:items-center md:py-14 lg:px-8">
-        <div><span className="inline-flex rounded-full bg-lime-100 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-mai-forest">Belanja · Temukan · Dukung Lokal</span>
-          <h1 className="mt-4 max-w-2xl text-[2rem] font-black leading-[1.12] tracking-tight text-mai-forest sm:mt-5 sm:text-4xl lg:text-5xl">Temukan yang kamu suka. <span className="text-mai-green">Dukung usaha lokal.</span></h1>
-          <p className="mt-4 max-w-xl text-sm leading-6 text-slate-600 sm:mt-5 sm:text-base sm:leading-7">Jelajahi produk dari berbagai penjual Indonesia dalam satu tempat. Belanja mudah, dukung usaha lokal, dan tumbuh bersama.</p>
-          <div className="mt-7 flex flex-wrap gap-3"><a href="#produk" className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#FF6B2E] to-[#F04438] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-orange-200 transition hover:-translate-y-0.5">Mulai belanja <ArrowRight size={17}/></a><button onClick={() => user ? setSellerOpen(true) : setAuthOpen(true)} className="inline-flex items-center gap-2 rounded-full border-2 border-[#FF8A3D] bg-white px-6 py-3.5 text-sm font-bold text-[#183B59] shadow-sm hover:bg-orange-50"><Store size={17}/> Mulai berjualan</button></div>
-          <div className="mt-9 flex flex-wrap gap-x-6 gap-y-3 text-xs font-medium text-slate-500"><span className="inline-flex items-center gap-2"><Truck size={16}/> Pilihan pengiriman</span><span className="inline-flex items-center gap-2"><Heart size={16}/> Dukung seller lokal</span></div>
+      <section className="relative isolate overflow-hidden bg-gradient-to-br from-[#FFF4DF] via-[#FFF9F0] to-[#E9F8E6]">
+        <div className="pointer-events-none absolute -left-24 top-10 h-64 w-64 rounded-full bg-[#FFD447]/35 blur-3xl"/>
+        <div className="pointer-events-none absolute -right-20 bottom-0 h-72 w-72 rounded-full bg-[#FF713D]/20 blur-3xl"/>
+        <div className="relative mx-auto grid max-w-7xl gap-8 px-4 py-9 sm:px-6 sm:py-12 md:grid-cols-[1.02fr_0.98fr] md:items-center lg:px-8 lg:py-16">
+          <div className="relative z-10">
+            <span className="inline-flex rotate-[-2deg] items-center gap-2 rounded-full border border-orange-200 bg-white px-4 py-2 text-[11px] font-black uppercase tracking-wider text-[#D94B2B] shadow-sm"><Sparkles size={14}/> Belanja · Temukan · Dukung Lokal</span>
+            <h1 className="mt-5 max-w-2xl text-[2.55rem] font-black leading-[1.02] tracking-[-0.045em] text-[#183B59] sm:text-5xl lg:text-[3.65rem]">Belanja makin <span className="relative inline-block text-[#F04438]">seru!<span className="absolute -bottom-1 left-0 h-2 w-full -rotate-2 rounded-full bg-[#FFD447]"/></span><br/>Semua ikut <span className="text-[#2DBE69]">tumbuh.</span></h1>
+            <p className="mt-5 max-w-xl text-sm leading-6 text-slate-600 sm:text-base sm:leading-7">Temukan produk unik dari usaha lokal, jelajahi toko favorit, dan nikmati pengalaman belanja yang lebih menyenangkan bersama RAMEIN.</p>
+            <div className="mt-7 flex flex-wrap gap-3"><a href="#produk" className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#FF6B2E] to-[#F04438] px-6 py-3.5 text-sm font-black text-white shadow-lg shadow-orange-200 transition hover:-translate-y-1">Yuk, belanja <ArrowRight size={17}/></a><button onClick={() => user ? setSellerOpen(true) : setAuthOpen(true)} className="inline-flex items-center gap-2 rounded-full border-2 border-[#FF8A3D] bg-white px-6 py-3.5 text-sm font-bold text-[#183B59] shadow-sm transition hover:-translate-y-1 hover:bg-orange-50"><Store size={17}/> Mulai berjualan</button></div>
+            <div className="mt-7 flex flex-wrap gap-3 text-xs font-semibold text-slate-500"><span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-3 py-2"><Truck size={15} className="text-[#2DBE69]"/> Pilihan pengiriman</span><span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-3 py-2"><Heart size={15} className="text-[#F04438]"/> Dukung seller lokal</span></div>
+          </div>
+          <div className="relative mx-auto w-full max-w-xl py-5 sm:py-8">
+            <div className="absolute inset-5 rotate-[-5deg] rounded-[2.5rem] bg-[#FFD447] shadow-xl"/>
+            <div className="relative overflow-hidden rounded-[2.3rem] bg-gradient-to-br from-[#FFB21C] via-[#FF6B2E] to-[#E83E35] p-6 text-white shadow-2xl shadow-orange-200 sm:p-8">
+              <div className="absolute -right-10 -top-14 h-52 w-52 rounded-full border-[24px] border-white/15"/>
+              <div className="absolute -bottom-20 -left-10 h-56 w-56 rounded-full bg-[#D7F36B]/30 blur-2xl"/>
+              <div className="relative z-10 flex items-start justify-between gap-3"><span className="rounded-full bg-white/20 px-3 py-1.5 text-[10px] font-black tracking-widest">RAMEIN! MARKETPLACE</span><span className="rotate-6 rounded-2xl bg-[#D7F36B] px-3 py-2 text-xs font-black text-[#183B59] shadow-lg">LET'S GO!</span></div>
+              <div className="relative z-10 my-8 rounded-3xl bg-white px-5 py-6 text-center shadow-xl sm:my-10 sm:px-7"><div className="flex justify-center"><RameinBrand/></div><p className="mt-4 text-sm font-black text-[#183B59]">Temukan hal seru setiap hari!</p><p className="mt-1 text-xs text-slate-500">Belanja produk lokal dan dukung usaha Indonesia</p></div>
+              <div className="relative z-10 grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-2xl bg-white/20 p-3 backdrop-blur"><ShoppingBag className="mx-auto" size={23}/><p className="mt-1 text-[10px] font-bold">Belanja</p></div>
+                <div className="rounded-2xl bg-white/20 p-3 backdrop-blur"><Gamepad2 className="mx-auto" size={23}/><p className="mt-1 text-[10px] font-bold">Misi seru</p></div>
+                <div className="rounded-2xl bg-white/20 p-3 backdrop-blur"><Gift className="mx-auto" size={23}/><p className="mt-1 text-[10px] font-bold">Reward</p></div>
+              </div>
+            </div>
+            <div className="absolute -left-2 top-1 rounded-2xl bg-white p-3 shadow-xl sm:-left-5"><TicketPercent size={25} className="text-[#F04438]"/><p className="mt-1 text-[10px] font-black text-[#183B59]">Promo seru</p></div>
+            <div className="absolute -bottom-1 -right-1 rotate-3 rounded-2xl bg-[#D7F36B] px-4 py-3 shadow-xl sm:-right-4"><Users size={23} className="mx-auto text-[#183B59]"/><p className="mt-1 text-[10px] font-black text-[#183B59]">Semua ikut tumbuh</p></div>
+          </div>
         </div>
-        <div className="relative flex min-h-[290px] flex-col items-center justify-center gap-3 overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-[#FFB21C] via-[#FF6B2E] to-[#E83E35] p-5 text-center text-white sm:min-h-[360px] sm:rounded-[2rem] sm:p-7"><div className="absolute -right-16 -top-16 h-56 w-56 rounded-full border-[30px] border-white/10"/><div className="relative z-10 rounded-2xl bg-white px-5 py-4 shadow-xl"><RameinBrand /></div><div className="relative z-10"><p className="text-sm font-bold tracking-wide text-lime-100">BELANJA MAKIN SERU</p><p className="mt-1 text-sm leading-5 text-white/85">Semua ikut tumbuh. Temukan produk, promo, dan peluang dalam satu tempat.</p></div></div>
+      </section>
+
+      <section className="relative z-10 mx-auto -mt-1 max-w-7xl px-4 pb-7 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <a href="#produk" className="group flex items-center gap-3 rounded-2xl border border-orange-100 bg-white p-4 shadow-md shadow-orange-100/60 transition hover:-translate-y-1 hover:shadow-lg"><span className="rounded-xl bg-orange-100 p-2.5 text-[#F04438]"><ShoppingBag size={22}/></span><span><strong className="block text-xs font-black text-[#183B59] sm:text-sm">Belanja mudah</strong><small className="text-[10px] text-slate-500">Produk pilihan</small></span></a>
+          <div className="flex items-center gap-3 rounded-2xl border border-blue-100 bg-white p-4 shadow-md shadow-blue-100/60"><span className="rounded-xl bg-blue-100 p-2.5 text-blue-600"><Gamepad2 size={22}/></span><span><strong className="block text-xs font-black text-[#183B59] sm:text-sm">Misi & game</strong><small className="text-[10px] text-slate-500">Segera hadir</small></span></div>
+          <div className="flex items-center gap-3 rounded-2xl border border-green-100 bg-white p-4 shadow-md shadow-green-100/60"><span className="rounded-xl bg-green-100 p-2.5 text-green-600"><Gift size={22}/></span><span><strong className="block text-xs font-black text-[#183B59] sm:text-sm">Reward & diskon</strong><small className="text-[10px] text-slate-500">Segera hadir</small></span></div>
+          <a href="#seller" className="group flex items-center gap-3 rounded-2xl border border-purple-100 bg-white p-4 shadow-md shadow-purple-100/60 transition hover:-translate-y-1 hover:shadow-lg"><span className="rounded-xl bg-purple-100 p-2.5 text-purple-600"><Users size={22}/></span><span><strong className="block text-xs font-black text-[#183B59] sm:text-sm">Komunitas seller</strong><small className="text-[10px] text-slate-500">Gabung bersama</small></span></a>
+        </div>
       </section>
 
       <section className="border-y border-slate-200 bg-white py-6"><div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8"><div className="mb-4 flex items-center justify-between"><h2 className="font-bold text-mai-forest">Jelajahi kategori</h2><span className="text-xs text-slate-400">Dari katalog aktif</span></div><div className="flex gap-2 overflow-x-auto pb-1">{categories.map(item => <button key={item} onClick={() => setCategory(item)} className={`shrink-0 rounded-full border px-4 py-2.5 text-sm font-medium ${category === item ? 'border-mai-forest bg-mai-forest text-white' : 'border-slate-200 text-slate-600 hover:border-mai-green'}`}>{item}</button>)}</div></div></section>
