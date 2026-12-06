@@ -216,3 +216,5 @@ from app.reward_campaign_models import BuyerMission, BuyerVoucher, BuyerVoucherR
 from app.game_models import BuyerGamePlay  # noqa: E402,F401
 
 from app.game_campaign_models import BuyerGameCampaign  # noqa: E402,F401
+
+from app.support_models import SupportTicket, SupportMessage  # noqa: E402,F401
