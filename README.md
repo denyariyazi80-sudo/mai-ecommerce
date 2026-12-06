@@ -1,45 +1,113 @@
 # MAI E-Commerce Marketplace
 
-MAI E-Commerce is a multi-seller marketplace and social-commerce platform operated by MAI Solution Hub.
+Marketplace multi-seller dan social-commerce milik MAI Solution Hub. Repository ini berisi frontend React/Vite dan backend FastAPI.
 
-## Product direction
+## Fitur yang sudah ada di source code
 
-Build a buyer-first marketplace connecting:
-- Buyers who discover products, purchase securely, and earn loyalty rewards.
-- Sellers who manage storefronts, catalogs, inventory, and orders.
-- Affiliate creators who promote products and earn commissions.
-- Marketplace administrators who manage trust, operations, transactions, and platform policies.
+### Buyer
+- Registrasi, login, dan profil akun.
+- Katalog produk aktif, pencarian, dan filter kategori.
+- Keranjang belanja dan penghapusan item.
+- Checkout yang membuat pesanan multi-seller dan mengurangi stok secara kondisional.
+- Riwayat pesanan.
 
-## Core capabilities (planned)
+### Seller
+- Pengajuan menjadi seller, menunggu persetujuan admin.
+- Pembuatan toko melalui API setelah akun disetujui.
+- Dashboard seller: membuat draft produk, menerbitkan/mengarsipkan produk, melihat pesanan toko.
+- Perubahan status pesanan dengan validasi transisi dan pemulihan stok ketika dibatalkan.
 
-1. Marketplace storefront and product discovery
-2. Buyer and seller accounts
-3. Seller storefront and product management
-4. Cart, checkout, and order management
-5. Payments: QRIS, bank transfer, e-wallet, and COD (subject to provider integration and eligibility)
-6. Shipping options, tracking, and logistics integration
-7. Affiliate links and commission management
-8. Loyalty points, vouchers, missions, and engagement
-9. Admin operations, moderation, and reporting
+### Admin
+- API moderasi pengajuan seller.
+- Dashboard admin untuk menyetujui atau menolak pengajuan.
+- Tidak ada registrasi admin publik. Admin pertama harus dibuat secara manual melalui prosedur bootstrap yang aman.
 
-## Delivery strategy
+### Infrastruktur aplikasi
+- FastAPI, SQLAlchemy, SQLite untuk pengembangan.
+- Alembic database migration.
+- JWT bearer authentication dan Argon2 password hashing.
+- GitHub Actions untuk frontend build, backend tests, dan verifikasi migrasi.
 
-Start with a responsive web MVP / PWA. Validate buyer demand, seller operations, transaction flows, and unit economics before expanding into native Android and iOS applications.
+## Menjalankan lokal
 
-## Engineering principles
+### Backend
 
-- Mobile-first and accessible user experience
-- Secure authentication and role-based authorization
-- Protect buyer and seller personal data
-- Keep payment and logistics integrations behind provider adapters
-- Never store raw payment credentials or secrets in source control
-- Test critical order, payment, and permission workflows
-- Ship incrementally with documented decisions
+```bash
+cd backend
+python -m venv .venv
+# Windows: .venv\\Scripts\\activate
+# macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+alembic upgrade head
+uvicorn app.main:app --reload
+```
 
-## Initial MVP scope
+API docs: http://127.0.0.1:8000/api/v1/docs
 
-The first milestone is a responsive marketplace shell and repository foundation. Payment processing, COD rules, shipping integrations, affiliate payouts, and reward redemption will follow after operational and provider requirements are verified.
+### Frontend
 
-## Repository
+Buka terminal baru dari root repository:
 
-https://github.com/denyariyazi80-sudo/mai-ecommerce
+```bash
+npm install
+cp .env.example .env
+npm run dev
+```
+
+Frontend default berjalan di http://localhost:5173. Jika backend berada di host berbeda, isi `VITE_API_BASE_URL` pada file `.env` frontend, misalnya `http://127.0.0.1:8000`.
+
+## Membuat admin pertama
+
+Jalankan setelah migrasi database. Gunakan environment variables di terminal server, jangan commit kredensial:
+
+```bash
+ADMIN_EMAIL=admin@example.com ADMIN_NAME="Marketplace Admin" ADMIN_PASSWORD="use-a-long-unique-password" python -m app.scripts.create_admin
+```
+
+Perintah hanya membuat admin pertama dan menolak jika akun admin sudah ada. Jangan menggunakan password contoh.
+
+## Environment variables
+
+Backend: lihat `backend/.env.example`. Atur `JWT_SECRET_KEY` dengan secret acak panjang, `DATABASE_URL` PostgreSQL untuk deployment, dan `CORS_ORIGINS` sesuai domain frontend.
+
+Frontend: lihat `.env.example`. `VITE_API_BASE_URL` adalah URL publik backend tanpa akhiran slash. Jangan menaruh secret backend di variabel `VITE_*`, karena variabel tersebut masuk ke bundle browser.
+
+## Endpoint utama
+
+- `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`
+- `GET /api/v1/products`, `GET /api/v1/products/{slug}`
+- `POST /api/v1/seller/applications`, `GET /api/v1/seller/applications/me`
+- `POST /api/v1/seller/stores`, `GET /api/v1/stores/{slug}`
+- `GET /api/v1/seller/products`, `POST /api/v1/seller/products`, `PATCH /api/v1/seller/products/{id}/status`
+- `GET /api/v1/cart`, `POST /api/v1/cart/items`, `PATCH /api/v1/cart/items/{product_id}`, `DELETE /api/v1/cart/items/{product_id}`
+- `POST /api/v1/checkout`, `GET /api/v1/orders`
+- `GET /api/v1/seller/orders`, `PATCH /api/v1/seller/orders/{id}/status`
+- `GET /api/v1/admin/seller-applications`, `POST /api/v1/admin/seller-applications/{id}/approve`, `POST /api/v1/admin/seller-applications/{id}/reject`
+
+## Belum diaktifkan — jangan dianggap siap transaksi produksi
+
+- Payment gateway QRIS, virtual account/transfer, e-wallet, refund, webhook signature verification, dan rekonsiliasi.
+- COD: eligibility, batas nominal, fraud controls, settlement, dan retur.
+- Ongkir real-time, booking kurir, label, pickup, dan tracking ekspedisi.
+- Affiliate attribution, komisi, payout, voucher, loyalty points, missions/games.
+- Upload media produk, email/WhatsApp notification, rate limiting, refresh-token/session management, audit log lengkap, observability, dan backup/restore.
+- PWA installability dan native Android/iOS.
+
+Checkout saat ini hanya membuat pesanan berstatus `unpaid`; tidak ada pembayaran uang sungguhan yang diproses. Status `shipped` saat ini adalah perubahan manual seller, bukan bukti pengiriman dari kurir.
+
+## Sebelum deployment/produksi
+
+1. Gunakan PostgreSQL, jalankan dan audit migrasi di salinan database.
+2. Set secret JWT, CORS allowlist, HTTPS, secure headers, rate limits, dan backup.
+3. Selesaikan integrasi payment/logistics provider dan uji webhook serta idempotency.
+4. Uji keamanan authorization, race conditions, refund, COD, dan akses data lintas seller.
+5. Tambahkan monitoring, alerting, audit trails, privacy/data-retention controls.
+6. Jalankan end-to-end tests dengan sandbox payment/logistics provider.
+7. Jangan deploy atau menerima pembayaran sungguhan sebelum semua pemeriksaan tersebut lulus.
+
+## Prinsip produk
+
+Mulai dari web responsif/PWA, validasi permintaan pembeli dan seller, lalu scale secara bertahap. Aplikasi native Android/iOS menjadi tahap berikutnya setelah unit economics dan operasi marketplace tervalidasi.
+
+Repository: https://github.com/denyariyazi80-sudo/mai-ecommerce
