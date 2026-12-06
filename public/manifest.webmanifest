@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "RAMEIN! — Belanja Makin Seru",
+  "short_name": "RAMEIN!",
+  "description": "Belanja makin seru, semua ikut tumbuh. Social commerce by MAI Solution Hub.",
+  "lang": "id-ID",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FFF8ED",
+  "theme_color": "#183B59",
+  "icons": [
+    { "src": "/ramein.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
