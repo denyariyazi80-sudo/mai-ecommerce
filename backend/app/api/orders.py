@@ -196,7 +196,14 @@ def checkout(payload: CheckoutRequest, current_user: User = Depends(get_current_
             seller_order.total_amount_idr -= share
             remaining -= share
     if redemption is not None:
-        redemption.status = "used"
+        claimed_voucher = db.execute(update(BuyerVoucherRedemption).where(
+            BuyerVoucherRedemption.id == redemption.id,
+            BuyerVoucherRedemption.user_id == current_user.id,
+            BuyerVoucherRedemption.status == "issued",
+        ).values(status="used").execution_options(synchronize_session=False))
+        if claimed_voucher.rowcount != 1:
+            db.rollback()
+            raise HTTPException(status_code=409, detail="Voucher sudah digunakan pada checkout lain")
 
     db.commit()
     db.refresh(order)
