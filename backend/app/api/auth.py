@@ -1,3 +1,4 @@
+from datetime import date
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -6,7 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.dependencies import get_current_user
-from app.models import ReferralAttribution, ReferralCode, User
+from app.models import ReferralAttribution, ReferralCode, SellerApplication, User
+from app.seller_legal_models import SellerLegalProfile
 from app.schemas import LoginRequest, RegisterRequest, TokenResponse, UserResponse
 from app.security import create_access_token, hash_password, verify_password
 
@@ -34,12 +36,38 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     user = User(
         email=normalized_email,
         full_name=payload.full_name.strip(),
+        phone=payload.phone.strip(),
+        birth_date=payload.birth_date,
+        gender=payload.gender,
         password_hash=hash_password(payload.password),
         role="buyer",
         status="active",
     )
     db.add(user)
     db.flush()
+
+    if payload.account_type == "seller":
+        application = SellerApplication(
+            user_id=user.id,
+            business_name=payload.store_name.strip(),
+            contact_phone=payload.phone.strip(),
+            description="",
+            store_name=payload.store_name.strip(),
+            product_categories=", ".join(payload.product_categories),
+            mall_opt_in=payload.mall_opt_in,
+            homepage_ads_opt_in=payload.homepage_ads_opt_in,
+            game_promotion_opt_in=payload.game_promotion_opt_in,
+            event_interests=", ".join(payload.event_interests),
+            status="pending",
+        )
+        db.add(application)
+        db.add(SellerLegalProfile(
+            user_id=user.id,
+            nib_number=payload.nib_number,
+            business_entity_type=payload.business_entity_type,
+            kbli_code=payload.kbli_code,
+            business_address=payload.business_address,
+        ))
 
     own_code = ReferralCode(user_id=user.id, code=f"MAI{uuid4().hex[:10].upper()}")
     db.add(own_code)
