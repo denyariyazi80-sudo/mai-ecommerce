@@ -111,7 +111,10 @@ class SellerOrder(Base):
 
 class ProductReview(Base):
     __tablename__ = "product_reviews"
-    __table_args__ = ()
+    __table_args__ = (
+        UniqueConstraint("user_id", "product_id", name="uq_product_review_user_product"),
+        CheckConstraint("rating >= 1 AND rating <= 5", name="ck_product_review_rating"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     product_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
