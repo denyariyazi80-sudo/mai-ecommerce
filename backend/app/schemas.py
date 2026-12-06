@@ -13,9 +13,9 @@ class RegisterRequest(BaseModel):
     password: str = Field(min_length=10, max_length=128)
     store_name: str | None = Field(default=None, min_length=2, max_length=160)
     product_categories: list[str] = Field(default_factory=list, max_length=20)
-    nib_number: str | None = Field(default=None, pattern=r"^\\d{13}$")
+    nib_number: str | None = Field(default=None, pattern=r"^\d{13}$")
     business_entity_type: str | None = Field(default=None, max_length=30)
-    kbli_code: str | None = Field(default=None, pattern=r"^\\d{5,10}$")
+    kbli_code: str | None = Field(default=None, pattern=r"^\d{5,10}$")
     business_address: str | None = Field(default=None, min_length=10, max_length=500)
     mall_opt_in: bool = False
     homepage_ads_opt_in: bool = False
@@ -87,11 +87,11 @@ class SellerApplicationResponse(BaseModel):
     description: str
     status: str
     store_name: str = ""
-    product_categories: list[str] = Field(default_factory=list)
+    product_categories: str = ""
     mall_opt_in: bool = False
     homepage_ads_opt_in: bool = False
     game_promotion_opt_in: bool = False
-    event_interests: list[str] = Field(default_factory=list)
+    event_interests: str = ""
 
 
 class StoreCreate(BaseModel):
