@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+const asArray = <T,>(value: unknown): T[] => Array.isArray(value) ? value as T[] : value && typeof value === 'object' && 'items' in value && Array.isArray((value as { items?: unknown }).items) ? (value as { items: T[] }).items : []
+
 type Requester = (path: string, options?: RequestInit) => Promise<any>
 type Product = { id: number; name: string; slug: string; price_idr: number; status: string }
 type Props = { request: Requester; products: Product[]; notify: (message: string) => void }
