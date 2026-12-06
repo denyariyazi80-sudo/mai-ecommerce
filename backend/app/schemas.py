@@ -1,10 +1,46 @@
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from datetime import date
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 
 class RegisterRequest(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=2, max_length=120)
+    phone: str = Field(min_length=8, max_length=30, pattern=r"^[+0-9][0-9+ -]{7,29}$")
+    birth_date: date
+    gender: str = Field(pattern=r"^(male|female|prefer_not_to_say)$")
+    account_type: str = Field(default="buyer", pattern=r"^(buyer|seller)$")
     password: str = Field(min_length=10, max_length=128)
+    store_name: str | None = Field(default=None, min_length=2, max_length=160)
+    product_categories: list[str] = Field(default_factory=list, max_length=20)
+    nib_number: str | None = Field(default=None, pattern=r"^\\d{13}$")
+    business_entity_type: str | None = Field(default=None, max_length=30)
+    kbli_code: str | None = Field(default=None, pattern=r"^\\d{5,10}$")
+    business_address: str | None = Field(default=None, min_length=10, max_length=500)
+    mall_opt_in: bool = False
+    homepage_ads_opt_in: bool = False
+    game_promotion_opt_in: bool = False
+    event_interests: list[str] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="after")
+    def validate_seller_registration(self):
+        if self.birth_date >= date.today():
+            raise ValueError("Tanggal lahir harus sebelum hari ini")
+        if self.account_type == "seller":
+            required = {
+                "store_name": self.store_name,
+                "nib_number": self.nib_number,
+                "business_entity_type": self.business_entity_type,
+                "kbli_code": self.kbli_code,
+                "business_address": self.business_address,
+            }
+            missing = [name for name, value in required.items() if not value]
+            if missing:
+                raise ValueError("Data seller belum lengkap: " + ", ".join(missing))
+            if not self.product_categories:
+                raise ValueError("Pilih minimal satu kategori produk")
+        return self
+
     referral_code: str | None = Field(default=None, min_length=4, max_length=24, pattern=r"^[A-Za-z0-9_-]+$")
 
 
@@ -20,6 +56,9 @@ class UserResponse(BaseModel):
     full_name: str
     role: str
     status: str
+    phone: str
+    birth_date: date | None = None
+    gender: str
 
 
 class TokenResponse(BaseModel):
@@ -32,6 +71,12 @@ class SellerApplicationCreate(BaseModel):
     business_name: str = Field(min_length=2, max_length=160)
     contact_phone: str = Field(min_length=8, max_length=30)
     description: str = Field(default="", max_length=1000)
+    store_name: str = Field(default="", max_length=160)
+    product_categories: list[str] = Field(default_factory=list, max_length=20)
+    mall_opt_in: bool = False
+    homepage_ads_opt_in: bool = False
+    game_promotion_opt_in: bool = False
+    event_interests: list[str] = Field(default_factory=list, max_length=20)
 
 
 class SellerApplicationResponse(BaseModel):
@@ -41,6 +86,12 @@ class SellerApplicationResponse(BaseModel):
     contact_phone: str
     description: str
     status: str
+    store_name: str = ""
+    product_categories: list[str] = Field(default_factory=list)
+    mall_opt_in: bool = False
+    homepage_ads_opt_in: bool = False
+    game_promotion_opt_in: bool = False
+    event_interests: list[str] = Field(default_factory=list)
 
 
 class StoreCreate(BaseModel):
