@@ -94,7 +94,7 @@ function App() {
   useEffect(() => { void loadProducts() }, [loadProducts])
   useEffect(() => { void loadPrivateData() }, [loadPrivateData])
   useEffect(() => {
-    const match = window.location.pathname.match(/^\\/r\\/([A-Za-z0-9]+)\\/?$/)
+    const match = window.location.pathname.match(/^\/r\/([A-Za-z0-9]+)\/?$/)
     if (!match) return
     const code = match[1]
     let active = true
