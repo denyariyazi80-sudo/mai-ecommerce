@@ -22,6 +22,7 @@ from app.api.accounting import router as accounting_router
 from app.api.refunds import router as refunds_router
 from app.api.order_cases import router as order_cases_router
 from app.api.affiliates import router as affiliates_router
+from app.api.rewards import router as rewards_router
 
 app = FastAPI(
     title="MAI E-Commerce API",
@@ -52,6 +53,7 @@ app.include_router(accounting_router, prefix="/api/v1")
 app.include_router(refunds_router, prefix="/api/v1")
 app.include_router(order_cases_router, prefix="/api/v1")
 app.include_router(affiliates_router, prefix="/api/v1")
+app.include_router(rewards_router, prefix="/api/v1")
 
 app.add_middleware(
     CORSMiddleware,
