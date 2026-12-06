@@ -266,3 +266,113 @@ def test_buyer_can_confirm_delivery_only_after_seller_ships(client: TestClient):
     assert confirmed.status_code == 200
     assert confirmed.json()["status"] == "completed"
     assert confirmed.json()["payment_status"] == "unpaid"
+
+
+def test_checkout_applies_redeemed_voucher_once_and_reduces_seller_settlement(client: TestClient):
+    from app.db import get_db
+    from app.models import Product, SellerOrder, Store
+    from app.reward_campaign_models import BuyerVoucher, BuyerVoucherRedemption
+    from app.reward_models import BuyerPointLedgerEntry
+
+    registered = client.post("/api/v1/auth/register", json={
+        "email": "checkout-voucher@example.com", "full_name": "Voucher Buyer",
+        "password": "strong-password-123",
+    }).json()
+    headers = {"Authorization": f"Bearer {registered['access_token']}"}
+    user_id = registered["user"]["id"]
+    gen = app.dependency_overrides[get_db]()
+    db = next(gen)
+    try:
+        db.add(BuyerPointLedgerEntry(user_id=user_id, points=100, entry_type="earned",
+            source_type="voucher_test", source_id="voucher-test-points", description="Test points"))
+        voucher = BuyerVoucher(code="HEMAT10X", title="Diskon Rp10.000", points_cost=50,
+            discount_type="fixed", discount_value=10000, min_spend_idr=30000,
+            stock_quantity=2, is_active=True)
+        store = Store(owner_user_id=user_id, name="Toko Voucher", slug="toko-voucher-test", status="active")
+        db.add_all([voucher, store])
+        db.flush()
+        product = Product(store_id=store.id, name="Produk Voucher", slug="produk-voucher-test",
+            price_idr=50000, stock_quantity=5, status="active")
+        db.add(product)
+        db.commit()
+        voucher_id, product_id = voucher.id, product.id
+    finally:
+        gen.close()
+
+    redeemed = client.post(f"/api/v1/rewards/vouchers/{voucher_id}/redeem", headers=headers)
+    assert redeemed.status_code == 201
+    code = redeemed.json()["redemption_code"]
+    assert client.post("/api/v1/cart/items", headers=headers,
+        json={"product_id": product_id, "quantity": 1}).status_code == 201
+
+    checkout = client.post("/api/v1/checkout", headers=headers, json={
+        "shipping_address": "Jl. Voucher No. 1, Bandung",
+        "voucher_redemption_code": code,
+    })
+    assert checkout.status_code == 201
+    body = checkout.json()
+    assert body["subtotal_amount_idr"] == 50000
+    assert body["discount_amount_idr"] == 10000
+    assert body["total_amount_idr"] == 40000
+
+    gen = app.dependency_overrides[get_db]()
+    db = next(gen)
+    try:
+        redemption = db.query(BuyerVoucherRedemption).filter_by(redemption_code=code).one()
+        seller_order = db.query(SellerOrder).one()
+        assert redemption.status == "used"
+        assert seller_order.total_amount_idr == 40000
+    finally:
+        gen.close()
+
+    assert client.post("/api/v1/cart/items", headers=headers,
+        json={"product_id": product_id, "quantity": 1}).status_code == 201
+    repeated = client.post("/api/v1/checkout", headers=headers, json={
+        "shipping_address": "Jl. Voucher No. 1, Bandung",
+        "voucher_redemption_code": code,
+    })
+    assert repeated.status_code == 404
+
+
+def test_checkout_rejects_voucher_below_minimum_spend(client: TestClient):
+    from app.db import get_db
+    from app.models import Product, Store
+    from app.reward_campaign_models import BuyerVoucher, BuyerVoucherRedemption
+
+    registered = client.post("/api/v1/auth/register", json={
+        "email": "voucher-minimum@example.com", "full_name": "Voucher Minimum",
+        "password": "strong-password-123",
+    }).json()
+    headers = {"Authorization": f"Bearer {registered['access_token']}"}
+    gen = app.dependency_overrides[get_db]()
+    db = next(gen)
+    try:
+        voucher = BuyerVoucher(code="MINIMUMX", title="Minimal belanja", points_cost=10,
+            discount_type="fixed", discount_value=5000, min_spend_idr=100000,
+            stock_quantity=1, is_active=True)
+        store = Store(owner_user_id=registered["user"]["id"], name="Toko Minimum", slug="toko-voucher-minimum", status="active")
+        db.add_all([voucher, store])
+        db.flush()
+        product = Product(store_id=store.id, name="Produk Murah", slug="produk-voucher-minimum",
+            price_idr=20000, stock_quantity=2, status="active")
+        db.add(product)
+        db.commit()
+        voucher_id, product_id = voucher.id, product.id
+    finally:
+        gen.close()
+    # Seed a valid issued redemption without needing a points balance in this test.
+    gen = app.dependency_overrides[get_db]()
+    db = next(gen)
+    try:
+        db.add(BuyerVoucherRedemption(user_id=registered["user"]["id"], voucher_id=voucher_id,
+            redemption_code="RV-ABCDEF123456", points_spent=10, status="issued"))
+        db.commit()
+    finally:
+        gen.close()
+    assert client.post("/api/v1/cart/items", headers=headers,
+        json={"product_id": product_id, "quantity": 1}).status_code == 201
+    response = client.post("/api/v1/checkout", headers=headers, json={
+        "shipping_address": "Jl. Minimum No. 1, Bandung",
+        "voucher_redemption_code": "RV-ABCDEF123456",
+    })
+    assert response.status_code == 409
