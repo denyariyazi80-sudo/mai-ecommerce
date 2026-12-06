@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import CartItem, Order, OrderItem, OrderStatusHistory, Product, SellerOrder, Store, User
+from app.address_models import BuyerAddress
 from app.schemas import CartItemCreate, CartItemUpdate, CartLineResponse, CartResponse, CheckoutRequest, OrderItemResponse, OrderResponse, OrderShipmentResponse
 
 router = APIRouter(tags=["cart and orders"])
@@ -114,10 +115,25 @@ def checkout(payload: CheckoutRequest, current_user: User = Depends(get_current_
         total += product.price_idr * cart_item.quantity
         prepared.append((cart_item, product))
 
+    if payload.address_id is not None:
+        address = db.scalar(select(BuyerAddress).where(
+            BuyerAddress.id == payload.address_id,
+            BuyerAddress.user_id == current_user.id,
+        ))
+        if address is None:
+            raise HTTPException(status_code=404, detail="Saved delivery address not found")
+        shipping_address = ", ".join(part for part in [
+            address.recipient_name, address.phone, address.address_line,
+            address.district, address.city, address.province, address.postal_code,
+            f"Catatan: {address.notes}" if address.notes else "",
+        ] if part)
+    else:
+        shipping_address = payload.shipping_address.strip()
+
     order = Order(
         user_id=current_user.id, order_number=f"MAI-{uuid4().hex[:12].upper()}",
         status="pending", payment_status="unpaid", payment_method=payload.payment_method,
-        total_amount_idr=total, shipping_address=payload.shipping_address.strip(),
+        total_amount_idr=total, shipping_address=shipping_address,
     )
     db.add(order)
     db.flush()
