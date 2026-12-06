@@ -115,7 +115,7 @@ def review_campaign(campaign_id: int, payload: dict, current_user: User = Depend
         raise HTTPException(status_code=422, detail="Action must be approve, reject, or pause")
     if action == "approve":
         slot = db.get(AdSlot, campaign.slot_id)
-        overlapping = db.scalar(select(func.count(AdCampaign.id)).where(AdCampaign.id != campaign.id, AdCampaign.slot_id == campaign.slot_id, AdCampaign.status == "approved", AdCampaign.start_date <= campaign.end_date, AdCampaign.end_date >= campaign.start_date)) or 0
+        overlapping = db.scalar(select(func.count(AdCampaign.id)).where(AdCampaign.id != campaign.id, AdCampaign.slot_id == campaign.slot_id, AdCampaign.status.in_(["pending_review", "approved"]), AdCampaign.start_date <= campaign.end_date, AdCampaign.end_date >= campaign.start_date)) or 0
         if not slot or not slot.is_active or overlapping >= slot.max_active_campaigns:
             raise HTTPException(status_code=409, detail="Ad slot capacity is no longer available")
         campaign.status = "approved"
