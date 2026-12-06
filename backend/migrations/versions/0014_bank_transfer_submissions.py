@@ -13,6 +13,8 @@ depends_on = None
 
 
 def upgrade() -> None:
+    if "bank_transfer_submissions" in set(sa.inspect(op.get_bind()).get_table_names()):
+        return
     op.create_table(
         "bank_transfer_submissions",
         sa.Column("id", sa.Integer(), primary_key=True),
