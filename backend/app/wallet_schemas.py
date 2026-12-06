@@ -7,6 +7,7 @@ class SellerWalletResponse(BaseModel):
     available_balance_idr: int
     pending_balance_idr: int
     reserved_balance_idr: int
+    recovery_due_balance_idr: int = 0
     withdrawal_minimum_idr: int = 25_000
     payout_available: bool
 
