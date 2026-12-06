@@ -3,7 +3,7 @@ from secrets import choice
 from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.db import get_db
@@ -57,3 +57,17 @@ def answer_quiz(payload: QuizAnswer, user: User = Depends(get_current_user), db:
     # Quiz harian: jawaban benar ditentukan server; klien tidak dapat mengirim jumlah poin.
     correct = payload.answer.strip().casefold() == "bandung"
     return _play(db, user, "quiz", 15 if correct else 0, "Jawaban benar" if correct else "Belum tepat")
+
+
+@router.get("/leaderboard")
+def leaderboard(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rows = db.execute(
+        select(User.id, User.full_name, func.coalesce(func.sum(BuyerPointLedgerEntry.points), 0).label("points"))
+        .join(BuyerPointLedgerEntry, BuyerPointLedgerEntry.user_id == User.id)
+        .group_by(User.id, User.full_name)
+        .order_by(func.sum(BuyerPointLedgerEntry.points).desc(), User.id.asc())
+        .limit(20)
+    ).all()
+    return [{"rank": index, "user_id": row.id, "display_name": row.full_name.split()[0] + " •••",
+             "points": int(row.points), "is_me": row.id == user.id}
+            for index, row in enumerate(rows, start=1)]
