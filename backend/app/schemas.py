@@ -14,7 +14,6 @@ class LoginRequest(BaseModel):
 
 class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-
     id: int
     email: EmailStr
     full_name: str
@@ -36,7 +35,6 @@ class SellerApplicationCreate(BaseModel):
 
 class SellerApplicationResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-
     id: int
     business_name: str
     contact_phone: str
@@ -52,7 +50,6 @@ class StoreCreate(BaseModel):
 
 class StoreResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-
     id: int
     name: str
     slug: str
@@ -71,7 +68,6 @@ class ProductCreate(BaseModel):
 
 class ProductResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-
     id: int
     store_id: int
     name: str
@@ -108,6 +104,7 @@ class CartResponse(BaseModel):
 
 class CheckoutRequest(BaseModel):
     shipping_address: str = Field(min_length=10, max_length=1000)
+    payment_method: str = Field(default="bank_transfer", pattern=r"^(qris|bank_transfer|ewallet|cod)$")
 
 
 class OrderItemResponse(BaseModel):
@@ -122,6 +119,7 @@ class OrderResponse(BaseModel):
     order_number: str
     status: str
     payment_status: str
+    payment_method: str
     total_amount_idr: int
     shipping_address: str
     items: list[OrderItemResponse]
