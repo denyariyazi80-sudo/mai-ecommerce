@@ -8,7 +8,10 @@ branch_labels = None
 depends_on = None
 
 def upgrade():
-    op.create_table(
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    if not inspector.has_table("ad_slots"):
+        op.create_table(
         "ad_slots",
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("code", sa.String(40), nullable=False, unique=True),
@@ -19,9 +22,10 @@ def upgrade():
         sa.Column("max_active_campaigns", sa.Integer(), nullable=False, server_default="5"),
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
     )
-    op.create_index("ix_ad_slots_code", "ad_slots", ["code"])
-    op.create_index("ix_ad_slots_placement", "ad_slots", ["placement"])
-    op.create_table(
+        op.create_index("ix_ad_slots_code", "ad_slots", ["code"])
+        op.create_index("ix_ad_slots_placement", "ad_slots", ["placement"])
+    if not inspector.has_table("ad_campaigns"):
+        op.create_table(
         "ad_campaigns",
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("seller_user_id", sa.Integer(), sa.ForeignKey("users.id"), nullable=False),
@@ -37,12 +41,13 @@ def upgrade():
         sa.Column("clicks", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     )
-    op.create_index("ix_ad_campaigns_seller_user_id", "ad_campaigns", ["seller_user_id"])
-    op.create_index("ix_ad_campaigns_product_id", "ad_campaigns", ["product_id"])
-    op.create_index("ix_ad_campaigns_slot_id", "ad_campaigns", ["slot_id"])
-    op.create_index("ix_ad_campaigns_status", "ad_campaigns", ["status"])
+        op.create_index("ix_ad_campaigns_seller_user_id", "ad_campaigns", ["seller_user_id"])
+        op.create_index("ix_ad_campaigns_product_id", "ad_campaigns", ["product_id"])
+        op.create_index("ix_ad_campaigns_slot_id", "ad_campaigns", ["slot_id"])
+        op.create_index("ix_ad_campaigns_status", "ad_campaigns", ["status"])
     slots = sa.table("ad_slots", sa.column("code", sa.String), sa.column("name", sa.String), sa.column("placement", sa.String), sa.column("description", sa.String), sa.column("daily_price_idr", sa.Integer), sa.column("max_active_campaigns", sa.Integer), sa.column("is_active", sa.Boolean))
-    op.bulk_insert(slots, [
+    if not inspector.has_table("ad_slots") or not bind.execute(sa.text("SELECT 1 FROM ad_slots LIMIT 1")).first():
+        op.bulk_insert(slots, [
         {"code":"homepage_featured","name":"Produk Unggulan Beranda","placement":"homepage","description":"Produk UMKM pilihan pada halaman utama","daily_price_idr":0,"max_active_campaigns":8,"is_active":True},
         {"code":"category_featured","name":"Produk Unggulan Kategori","placement":"category","description":"Produk promosi pada halaman kategori","daily_price_idr":0,"max_active_campaigns":8,"is_active":True},
         {"code":"game_promotion","name":"Promosi Campaign & Game","placement":"game","description":"Produk promosi untuk campaign dan aktivitas game","daily_price_idr":0,"max_active_campaigns":5,"is_active":True},
