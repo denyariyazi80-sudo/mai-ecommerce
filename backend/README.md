@@ -226,7 +226,7 @@ Affiliate applications are separate from signup referral codes. Self-promotion o
 
 - `GET /api/v1/rewards/me` — private points balance and latest 50 ledger entries.
 - `GET /api/v1/rewards/missions` — active missions and the buyer's daily claim status.
-- `POST /api/v1/rewards/missions/{mission_id}/claim` — claim an active daily check-in mission once per UTC day.
+- `POST /api/v1/rewards/missions/{mission_id}/claim` — claim an active daily check-in mission once per Asia/Jakarta calendar day.
 - `GET /api/v1/rewards/vouchers` — list available vouchers.
 - `POST /api/v1/rewards/vouchers/{voucher_id}/redeem` — spend points and issue a single-use redemption code.
 - `POST /api/v1/rewards/admin/missions` — admin creates a daily check-in mission.
@@ -235,3 +235,14 @@ Affiliate applications are separate from signup referral codes. Self-promotion o
 The initial earning rule is 1 point per Rp1,000 of an order total, credited only after the buyer confirms delivery and the order is marked paid. The points ledger has a database uniqueness key to prevent duplicate awards. A confirmed full refund reverses the order's previously earned points. Mission claims and voucher redemptions are also recorded in the same ledger; voucher redemption is single-use per buyer and decrements finite stock atomically.
 
 Voucher codes are issued by the platform, but checkout application/validation of those codes is not yet connected to order pricing. A redeemed code must not be treated as an applied discount until that checkout integration is implemented. Daily check-in is the only mission type enabled in this release; purchase, review, referral, and social missions must be verified server-side before they are activated. The admin endpoints are protected by the existing admin role check. No points have cash value and points cannot be withdrawn.
+
+
+## RAMEIN Game Center
+
+- `GET /api/v1/games/me` — daily play status for Scratch & Win, Spin & Win and Quiz.
+- `POST /api/v1/games/scratch/play` — one free server-scored scratch reward per Jakarta calendar day.
+- `POST /api/v1/games/spin/play` — one free server-scored spin reward per Jakarta calendar day.
+- `POST /api/v1/games/quiz/answer` — submit the daily quiz answer; the server validates the answer and awards 15 points for a correct answer.
+- Game rewards are written to the same buyer points ledger and each game is protected by a unique user/game/day database constraint. Clients cannot submit reward amounts.
+- The current quiz is a foundation example (capital of West Java); game content, prize schedules and campaign controls still need an admin-managed configuration before public launch. Games are free and not tied to purchases.
+- Migration: `0022_buyer_games.py`.
