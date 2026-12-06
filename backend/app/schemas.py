@@ -164,8 +164,15 @@ class CartResponse(BaseModel):
 
 
 class CheckoutRequest(BaseModel):
-    shipping_address: str = Field(min_length=10, max_length=1000)
+    shipping_address: str | None = Field(default=None, min_length=10, max_length=1000)
+    address_id: int | None = Field(default=None, gt=0)
     payment_method: str = Field(default="bank_transfer", pattern=r"^(qris|bank_transfer|ewallet|cod)$")
+
+    @model_validator(mode="after")
+    def require_delivery_address(self):
+        if self.address_id is None and not self.shipping_address:
+            raise ValueError("Pilih alamat tersimpan atau isi alamat pengiriman")
+        return self
 
 
 class OrderItemResponse(BaseModel):
