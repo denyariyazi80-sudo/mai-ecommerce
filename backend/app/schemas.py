@@ -5,6 +5,7 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=2, max_length=120)
     password: str = Field(min_length=10, max_length=128)
+    referral_code: str | None = Field(default=None, min_length=4, max_length=24, pattern=r"^[A-Za-z0-9_-]+$")
 
 
 class LoginRequest(BaseModel):
@@ -183,4 +184,16 @@ class WishlistItemResponse(BaseModel):
     slug: str
     price_idr: int
     stock_quantity: int
+    created_at: str
+
+
+class ReferralProfileResponse(BaseModel):
+    code: str
+    is_active: bool
+    referral_count: int
+
+
+class ReferralAttributionResponse(BaseModel):
+    referred_user_id: int
+    referred_name: str
     created_at: str
