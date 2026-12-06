@@ -84,6 +84,8 @@ Frontend: lihat `.env.example`. `VITE_API_BASE_URL` adalah URL publik backend ta
 - `GET /api/v1/fee-policy`, `POST /api/v1/fee-policy/preview`, `PUT /api/v1/admin/fee-policy`
 - `POST /api/v1/seller/payout-bank-account`, `GET /api/v1/seller/payout-bank-account`
 - `GET /api/v1/admin/payout-bank-accounts`, `POST /api/v1/admin/payout-bank-accounts/{id}/verify`, `POST /api/v1/admin/payout-bank-accounts/{id}/reject`
+- `GET /api/v1/seller/wallet`, `GET /api/v1/seller/wallet/ledger`, `GET /api/v1/seller/payout-requests`, `POST /api/v1/seller/payout-requests`
+- `GET /api/v1/admin/payout-requests`, `POST /api/v1/admin/payout-requests/{id}/approve`, `POST /api/v1/admin/payout-requests/{id}/reject`
 - `POST /api/v1/seller/stores`, `GET /api/v1/stores/{slug}`
 - `GET /api/v1/seller/products`, `POST /api/v1/seller/products`, `PATCH /api/v1/seller/products/{id}/status`
 - `GET /api/v1/cart`, `POST /api/v1/cart/items`, `PATCH /api/v1/cart/items/{product_id}`, `DELETE /api/v1/cart/items/{product_id}`
@@ -95,10 +97,10 @@ Data rekening pencairan seller disimpan terenkripsi menggunakan Fernet. Set `BAN
 
 ## Belum diaktifkan — jangan dianggap siap transaksi produksi
 
-- Payment gateway QRIS, virtual account/transfer, e-wallet, refund, webhook signature verification, dan rekonsiliasi.
+- Payment gateway QRIS, virtual account/transfer, e-wallet, refund, webhook signature verification, dan rekonsiliasi. Karena belum ada payment capture, saldo wallet seller dimulai dari nol dan belum dapat dikreditkan dari transaksi riil.
 - COD: eligibility, batas nominal, fraud controls, settlement, dan retur.
 - Ongkir real-time, booking kurir, label, pickup, dan tracking ekspedisi.
-- Affiliate attribution, komisi, payout, voucher, loyalty points, missions/games.
+- Affiliate attribution, komisi, voucher, loyalty points, missions/games. Payout request dan ledger dasar tersedia, tetapi belum ada sumber kredit saldo otomatis atau integrasi disbursement bank/PJP.
 - Upload media produk, email/WhatsApp notification, rate limiting, refresh-token/session management, audit log lengkap, observability, dan backup/restore.
 - PWA installability dan native Android/iOS.
 
