@@ -96,3 +96,28 @@ def test_seller_registration_requires_nib_store_and_product_category(client: Tes
         "password": "strong-password-123",
     })
     assert response.status_code == 422
+
+
+
+def test_buyer_cannot_change_seller_program_preferences(client: TestClient):
+    response = client.post("/api/v1/auth/register", json={
+        "email": "buyer-programs@example.com",
+        "full_name": "Buyer Programs",
+        "phone": "+6281234567893",
+        "birth_date": "1996-03-12",
+        "gender": "prefer_not_to_say",
+        "account_type": "buyer",
+        "password": "strong-password-123",
+    })
+    token = response.json()["access_token"]
+    update = client.put(
+        "/api/v1/seller/program-preferences",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "mall_opt_in": True,
+            "homepage_ads_opt_in": True,
+            "game_promotion_opt_in": True,
+            "event_interests": ["bazaar"],
+        },
+    )
+    assert update.status_code == 403
