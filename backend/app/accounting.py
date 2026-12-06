@@ -46,6 +46,14 @@ def record_verified_order_payment(db: Session, order: Order) -> None:
             source_type="seller_order", source_id=str(seller_order.id),
             idempotency_key=now_key, description="Hasil penjualan bersih ditahan sampai pesanan selesai",
         ))
+        if recovery_offset:
+            db.add(SellerWalletLedgerEntry(
+                wallet_account_id=wallet.id, seller_user_id=store.owner_user_id,
+                entry_type="adjustment", balance_bucket="pending", amount_idr=-recovery_offset,
+                source_type="seller_order", source_id=str(seller_order.id),
+                idempotency_key=f"recovery-offset-{seller_order.id}",
+                description="Penahanan hasil penjualan untuk menutup kewajiban refund sebelumnya",
+            ))
         if fee:
             db.add(SellerWalletLedgerEntry(
                 wallet_account_id=wallet.id, seller_user_id=store.owner_user_id,
