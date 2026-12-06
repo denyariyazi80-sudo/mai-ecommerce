@@ -109,6 +109,8 @@ async def midtrans_notification(request: Request, db: Session = Depends(get_db))
     order = db.scalar(select(Order).where(Order.order_number == str(payload.get("order_id", ""))))
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
+    if order.payment_method not in PAYMENT_CHANNELS:
+        raise HTTPException(status_code=409, detail="Notification does not belong to an online payment order")
     try:
         notified_amount = int(float(payload.get("gross_amount", "0")))
     except (TypeError, ValueError):
@@ -120,7 +122,7 @@ async def midtrans_notification(request: Request, db: Session = Depends(get_db))
     if transaction_status in {"settlement", "capture"} and (transaction_status == "settlement" or fraud_status == "accept"):
         claimed = db.execute(
             update(Order)
-            .where(Order.id == order.id, Order.payment_status == "unpaid", Order.status == "pending")
+            .where(Order.id == order.id, Order.payment_status == "unpaid", Order.status.in_(["pending", "processing"]), Order.payment_method.in_(PAYMENT_CHANNELS))
             .values(payment_status="paid")
             .execution_options(synchronize_session=False)
         )
