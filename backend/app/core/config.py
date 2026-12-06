@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     midtrans_server_key: str | None = None
     midtrans_client_key: str | None = None
     midtrans_is_production: bool = False
-    payment_finish_url: str = "http://localhost:5173/pesanan"
+    payment_finish_url: str = "http://localhost:5173/"
 
     @model_validator(mode="after")
     def validate_production_security(self):
