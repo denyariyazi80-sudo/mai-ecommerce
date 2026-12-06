@@ -52,11 +52,11 @@ function App() {
   const loadPrivateData = useCallback(async () => {
     if (!token) { setUser(null); setCart({ items: [], total_quantity: 0, total_amount_idr: 0 }); return }
     try {
-      const [cartData, orderData] = await Promise.all([request('/cart'), request('/orders')])
+      const [cartData, orderData, profile] = await Promise.all([request('/cart'), request('/orders'), request('/auth/me')])
       setCart(cartData)
       setOrders(orderData)
-      const stored = localStorage.getItem('mai_user')
-      if (stored) setUser(JSON.parse(stored) as User)
+      setUser(profile as User)
+      localStorage.setItem('mai_user', JSON.stringify(profile))
     } catch {
       localStorage.removeItem('mai_access_token')
       localStorage.removeItem('mai_user')
