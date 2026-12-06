@@ -14,6 +14,7 @@ type Cart = { items: { product_id: number; product_name: string; unit_price_idr:
 type OrderHistory = { from_status: string | null; to_status: string; note: string; created_at: string }
 type Order = { order_number: string; status: string; payment_status: string; payment_method: string; total_amount_idr: number; shipping_address: string; shipments: { store_id: number; status: string; courier_name?: string | null; tracking_number?: string | null; shipped_at?: string | null }[]; items: { product_id: number; store_id: number; product_name: string; unit_price_idr: number; quantity: number }[] }
 type AuthResponse = { access_token: string; user: User }
+type BuyerRewards = { balance_points: number; earning_rule: string; entries: { id: number; points: number; description: string; created_at: string }[] }
 type BuyerAddress = { id: number; recipient_name: string; phone: string; label: string; province: string; city: string; district: string; postal_code: string; address_line: string; notes: string; is_default: boolean }
 const money = (value: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value)
 
@@ -29,6 +30,7 @@ function App() {
   const [selectedAddressId, setSelectedAddressId] = useState('')
   const [wishlistIds, setWishlistIds] = useState<number[]>([])
   const [referralProfile, setReferralProfile] = useState<{ code: string; referral_count: number } | null>(null)
+  const [buyerRewards, setBuyerRewards] = useState<BuyerRewards | null>(null)
   const [user, setUser] = useState<User | null>(null)
   const [token, setToken] = useState(() => localStorage.getItem('mai_access_token') || '')
   const [query, setQuery] = useState('')
@@ -71,9 +73,9 @@ function App() {
   }, [request, query, category])
 
   const loadPrivateData = useCallback(async () => {
-    if (!token) { setUser(null); setCart({ items: [], total_quantity: 0, total_amount_idr: 0 }); setWishlistIds([]); setReferralProfile(null); setSavedAddresses([]); setSelectedAddressId(''); return }
+    if (!token) { setUser(null); setCart({ items: [], total_quantity: 0, total_amount_idr: 0 }); setWishlistIds([]); setReferralProfile(null); setBuyerRewards(null); setSavedAddresses([]); setSelectedAddressId(''); return }
     try {
-      const [cartData, orderData, profile, wishlistData, referralData, addressData] = await Promise.all([request('/cart'), request('/orders'), request('/auth/me'), request('/wishlist'), request('/referrals/me'), request('/addresses')])
+      const [cartData, orderData, profile, wishlistData, referralData, addressData, rewardData] = await Promise.all([request('/cart'), request('/orders'), request('/auth/me'), request('/wishlist'), request('/referrals/me'), request('/addresses'), request('/rewards/me')])
       setCart(cartData)
       setOrders(orderData)
       setSavedAddresses(addressData as BuyerAddress[])
@@ -81,6 +83,7 @@ function App() {
       setSelectedAddressId(defaultAddress ? String(defaultAddress.id) : '')
       setWishlistIds((wishlistData as { product_id: number }[]).map(item => item.product_id))
       setReferralProfile(referralData as { code: string; referral_count: number })
+      setBuyerRewards(rewardData as BuyerRewards)
       setUser(profile as User)
       localStorage.setItem('mai_user', JSON.stringify(profile))
     } catch {
@@ -238,7 +241,7 @@ function App() {
 
   function logout() {
     localStorage.removeItem('mai_access_token'); localStorage.removeItem('mai_user')
-    setToken(''); setUser(null); setOrders([]); setWishlistIds([]); setReferralProfile(null); setCart({ items: [], total_quantity: 0, total_amount_idr: 0 })
+    setToken(''); setUser(null); setOrders([]); setWishlistIds([]); setReferralProfile(null); setBuyerRewards(null); setCart({ items: [], total_quantity: 0, total_amount_idr: 0 })
     setNotice('Kamu sudah keluar dari akun.')
   }
 
@@ -260,7 +263,7 @@ function App() {
         <div className="px-4 pb-3 md:hidden"><form onSubmit={e => { e.preventDefault(); void loadProducts() }} className="flex items-center rounded-full border bg-slate-50 px-4 py-2"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Cari produk..." className="ml-2 w-full bg-transparent text-sm outline-none"/></form></div>
       </header>
 
-      {user && <>{user.role === 'buyer' && <BuyerAddressBook request={request} notify={setNotice} />}<AffiliateCenter request={request} products={products} notify={setNotice} /><RoleDashboard role={user.role} request={request} notify={setNotice} /><div className="mx-auto mt-4 flex max-w-7xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-lime-200 bg-lime-50 px-4 py-3 text-sm"><div><p className="font-bold text-mai-forest">Ajak teman bergabung ke MAI</p><p className="text-xs text-slate-600">Kode referral kamu: <strong>{referralProfile?.code || 'Memuat...'}</strong> · {referralProfile?.referral_count ?? 0} pendaftar</p></div><button onClick={() => { if (referralProfile?.code) { void navigator.clipboard?.writeText(referralProfile.code); setNotice('Kode referral disalin.') } }} className="rounded-full bg-mai-forest px-4 py-2 text-xs font-bold text-white">Salin kode</button></div></>}
+      {user && <>{user.role === 'buyer' && <BuyerAddressBook request={request} notify={setNotice} />}<AffiliateCenter request={request} products={products} notify={setNotice} /><RoleDashboard role={user.role} request={request} notify={setNotice} /><div className="mx-auto mt-4 flex max-w-7xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-lime-200 bg-lime-50 px-4 py-3 text-sm"><div><p className="font-bold text-mai-forest">Ajak teman bergabung ke MAI</p><p className="text-xs text-slate-600">Kode referral kamu: <strong>{referralProfile?.code || 'Memuat...'}</strong> · {referralProfile?.referral_count ?? 0} pendaftar</p></div><button onClick={() => { if (referralProfile?.code) { void navigator.clipboard?.writeText(referralProfile.code); setNotice('Kode referral disalin.') } }} className="rounded-full bg-mai-forest px-4 py-2 text-xs font-bold text-white">Salin kode</button></div>{user.role === 'buyer' && <section className="mx-auto mt-3 max-w-7xl rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50 px-4 py-4"><div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><div className="rounded-xl bg-white p-3 text-amber-600"><Gift size={22}/></div><div><p className="font-black text-mai-forest">RAMEIN Poin</p><p className="text-xs text-slate-600">Poin masuk setelah pesanan dibayar dan kamu konfirmasi barang diterima.</p></div></div><div className="text-right"><p className="text-2xl font-black text-orange-600">{(buyerRewards?.balance_points ?? 0).toLocaleString('id-ID')}</p><p className="text-[11px] font-bold uppercase text-slate-500">Poin tersedia</p></div></div><p className="mt-2 text-[11px] text-slate-500">{buyerRewards?.earning_rule || '1 poin per Rp1.000 nilai pesanan yang memenuhi syarat.'}</p></section>}</>}
 
       {notice && <div role="status" className="mx-auto mt-4 flex max-w-7xl items-center justify-between rounded-xl border border-mai-green/20 bg-white px-4 py-3 text-sm text-mai-forest shadow-sm"><span>{notice}</span><button onClick={() => setNotice('')} aria-label="Tutup notifikasi"><X size={16}/></button></div>}
 
