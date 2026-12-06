@@ -110,7 +110,7 @@ export default function RoleDashboard({ role, request, notify }: Props) {
   async function createProduct(event: FormEvent) {
     event.preventDefault(); setBusy(true)
     try {
-      const payload = { ...form, price_idr: Number(form.price_idr), stock_quantity: Number(form.stock_quantity) }
+      const payload = { ...form, image_url: form.image_url.trim() || null, price_idr: Number(form.price_idr), stock_quantity: Number(form.stock_quantity) }
       if (editingProductId !== null) {
         await request('/seller/products/' + editingProductId, { method: 'PATCH', body: JSON.stringify(payload) })
         notify('Perubahan produk berhasil disimpan.')
