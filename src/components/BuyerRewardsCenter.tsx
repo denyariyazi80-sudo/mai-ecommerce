@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Gift, TicketPercent, CheckCircle2 } from 'lucide-react'
+import { TicketPercent, CheckCircle2 } from 'lucide-react'
 
 type Requester = (path: string, options?: RequestInit) => Promise<any>
 type Mission = { id: number; title: string; description: string; reward_points: number; claimed_today: boolean }
