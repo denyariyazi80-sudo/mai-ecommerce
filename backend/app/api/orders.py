@@ -8,6 +8,7 @@ from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import CartItem, Order, OrderItem, OrderStatusHistory, Product, SellerOrder, Store, User
 from app.address_models import BuyerAddress
+from app.accounting import release_completed_order_proceeds
 from app.schemas import CartItemCreate, CartItemUpdate, CartLineResponse, CartResponse, CheckoutRequest, OrderItemResponse, OrderResponse, OrderShipmentResponse
 
 router = APIRouter(tags=["cart and orders"])
@@ -281,6 +282,7 @@ def confirm_order_delivery(
     for seller_order in seller_orders:
         if seller_order.status == "shipped":
             seller_order.status = "completed"
+    release_completed_order_proceeds(db, order.id)
     db.add(OrderStatusHistory(
         order_id=order.id,
         from_status="shipped",
