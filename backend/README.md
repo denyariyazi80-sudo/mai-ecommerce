@@ -144,3 +144,14 @@ The settings validator fails application startup when `APP_ENV=production` is co
 - `DELETE /api/v1/wishlist/{product_id}` — remove a saved product.
 
 Wishlist records are private to their owner. Products that are inactive or belong to inactive stores cannot be newly saved and are excluded from the returned list. A database uniqueness constraint prevents duplicate product entries per buyer.
+
+
+## Affiliate and referral foundations
+
+- Registration accepts an optional `referral_code`. Invalid or inactive codes are rejected.
+- Each new account receives a unique MAI referral code automatically.
+- `GET /api/v1/referrals/me` returns the current user's code, active status, and signup attribution count.
+- `GET /api/v1/referrals/me/referrals` lists users attributed to the current account.
+- A referred account can be attributed only once; self-referrals and duplicate attribution are blocked by database constraints.
+
+This release records signup attribution only. It does not calculate commissions, award points, or process payouts. Commission rates and eligibility must be approved as commercial policy, and a trusted payment confirmation/webhook is required before any order-based commission can be earned.
