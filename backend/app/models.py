@@ -60,6 +60,7 @@ class Product(Base):
     name: Mapped[str] = mapped_column(String(180), nullable=False)
     slug: Mapped[str] = mapped_column(String(200), unique=True, index=True, nullable=False)
     description: Mapped[str] = mapped_column(String(3000), nullable=False, default="")
+    image_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     category_name: Mapped[str] = mapped_column(String(100), nullable=False, default="Umum")
     price_idr: Mapped[int] = mapped_column(Integer, nullable=False)
     stock_quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
