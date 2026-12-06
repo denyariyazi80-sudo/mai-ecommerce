@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 type Requester = (path: string, options?: RequestInit) => Promise<any>
 type Product = { id: number; name: string; slug: string; price_idr: number; status: string }
 type Props = { request: Requester; products: Product[]; notify: (message: string) => void }
@@ -15,7 +16,7 @@ export default function AffiliateCenter({ request, products, notify }: Props) {
     if (profile === null) { /* application status is represented by profile when present */ }
   }
   useEffect(() => { void refresh() }, [])
-  const apply = async (e: React.FormEvent) => {
+  const apply = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true)
     try { await request('/affiliates/apply', { method: 'POST', body: JSON.stringify({ display_name: name, channel_url: channel }) }); await refresh(); notify('Pengajuan affiliate terkirim dan menunggu persetujuan admin.') }
     catch (err) { notify(err instanceof Error ? err.message : 'Pengajuan gagal') } finally { setBusy(false) }
