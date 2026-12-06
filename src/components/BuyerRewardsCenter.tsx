@@ -8,6 +8,7 @@ type Redemption = { id: number; redemption_code: string; title: string; voucher_
 type Props = { request: Requester; notify: (message: string) => void; onBalance: (points: number) => void }
 
 const money = (n: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
+const asArray = <T,>(value: unknown): T[] => Array.isArray(value) ? value as T[] : value && typeof value === 'object' && 'items' in value && Array.isArray((value as { items?: unknown }).items) ? (value as { items: T[] }).items : []
 
 export default function BuyerRewardsCenter({ request, notify, onBalance }: Props) {
   const [missions, setMissions] = useState<Mission[]>([])
@@ -17,7 +18,7 @@ export default function BuyerRewardsCenter({ request, notify, onBalance }: Props
   const refresh = async () => {
     try {
       const [m, v, r, history] = await Promise.all([request('/rewards/missions'), request('/rewards/vouchers'), request('/rewards/me'), request('/rewards/redemptions')])
-      setMissions(m); setVouchers(v); setRedemptions(history); onBalance(r.balance_points)
+      setMissions(asArray<Mission>(m)); setVouchers(asArray<Voucher>(v)); setRedemptions(asArray<Redemption>(history)); onBalance(r.balance_points)
     } catch { /* Keep the storefront usable when rewards are temporarily unavailable. */ }
   }
   useEffect(() => { void refresh() }, [])
