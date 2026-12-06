@@ -257,3 +257,12 @@ Voucher codes are issued by the platform, but checkout application/validation of
 - `PATCH /api/v1/games/admin/campaigns/{id}/status?is_active=true|false` — activate or deactivate a campaign.
 
 Campaign start/end timestamps are enforced by the backend. If no active campaign exists, scratch/spin use built-in default prize tables and quiz uses the default Bandung question answer; the buyer UI continues to show the existing quiz prompt until it is wired to the campaign metadata endpoint. Admin access is role-protected. This is campaign configuration, not a guarantee of prize value or cash payout.
+
+
+### Checkout voucher redemption
+
+- Buyers can redeem points for a voucher in `POST /api/v1/rewards/vouchers/{id}/redeem`, then submit the issued `RV-...` redemption code as `voucher_redemption_code` to `POST /api/v1/checkout`.
+- Checkout validates ownership, issued status, voucher activity/expiry, and minimum spend on the server. The voucher can be consumed once only.
+- Fixed or percentage discounts reduce the buyer payable total and are allocated proportionally across seller suborders; seller proceeds and marketplace fees are calculated from the discounted seller suborder totals.
+- Orders retain the original merchandise subtotal, discount amount, and payable total. A discount cannot reduce the payable total below Rp1.
+- The voucher redemption status changes to `used` in the same checkout transaction. If checkout fails, the transaction is rolled back and the voucher remains available.
