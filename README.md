@@ -82,6 +82,8 @@ Frontend: lihat `.env.example`. `VITE_API_BASE_URL` adalah URL publik backend ta
 - `PUT /api/v1/seller/legal-profile`, `GET /api/v1/seller/legal-profile`
 - `GET /api/v1/admin/seller-legal-profiles`, `POST /api/v1/admin/seller-legal-profiles/{id}/verify`, `POST /api/v1/admin/seller-legal-profiles/{id}/reject`
 - `GET /api/v1/fee-policy`, `POST /api/v1/fee-policy/preview`, `PUT /api/v1/admin/fee-policy`
+- `POST /api/v1/seller/payout-bank-account`, `GET /api/v1/seller/payout-bank-account`
+- `GET /api/v1/admin/payout-bank-accounts`, `POST /api/v1/admin/payout-bank-accounts/{id}/verify`, `POST /api/v1/admin/payout-bank-accounts/{id}/reject`
 - `POST /api/v1/seller/stores`, `GET /api/v1/stores/{slug}`
 - `GET /api/v1/seller/products`, `POST /api/v1/seller/products`, `PATCH /api/v1/seller/products/{id}/status`
 - `GET /api/v1/cart`, `POST /api/v1/cart/items`, `PATCH /api/v1/cart/items/{product_id}`, `DELETE /api/v1/cart/items/{product_id}`
@@ -89,7 +91,7 @@ Frontend: lihat `.env.example`. `VITE_API_BASE_URL` adalah URL publik backend ta
 - `GET /api/v1/seller/orders`, `PATCH /api/v1/seller/orders/{id}/status`
 - `GET /api/v1/admin/seller-applications`, `POST /api/v1/admin/seller-applications/{id}/approve`, `POST /api/v1/admin/seller-applications/{id}/reject`
 
-Fee policy menyediakan konfigurasi awal 1% (100 basis points), endpoint simulasi biaya, dan minimum penarikan Rp25.000 sebagai parameter kebijakan. Fee belum dipotong dari transaksi karena payment settlement dan seller ledger belum tersedia.\n\nLegal profile saat ini menyimpan nomor NIB, bentuk usaha, kode KBLI, dan alamat. Status `verified` adalah hasil pemeriksaan manual admin setelah pengecekan sumber resmi/OSS; aplikasi belum terhubung ke API OSS dan belum menyediakan unggah dokumen NIB. Jangan menandai data verified hanya berdasarkan format nomor.
+Data rekening pencairan seller disimpan terenkripsi menggunakan Fernet. Set `BANK_ACCOUNT_ENCRYPTION_KEY` di environment backend dari secret manager; jangan commit key. API hanya mengembalikan nomor rekening tersamarkan. Seller hanya dapat mendaftarkan satu rekening; perubahan rekening terverifikasi harus melalui proses support agar tidak terjadi pengambilalihan payout. Status verifikasi admin adalah pemeriksaan operasional manual, bukan konfirmasi otomatis dari bank.\n\nFee policy menyediakan konfigurasi awal 1% (100 basis points), endpoint simulasi biaya, dan minimum penarikan Rp25.000 sebagai parameter kebijakan. Fee belum dipotong dari transaksi karena payment settlement dan seller ledger belum tersedia.\n\nLegal profile saat ini menyimpan nomor NIB, bentuk usaha, kode KBLI, dan alamat. Status `verified` adalah hasil pemeriksaan manual admin setelah pengecekan sumber resmi/OSS; aplikasi belum terhubung ke API OSS dan belum menyediakan unggah dokumen NIB. Jangan menandai data verified hanya berdasarkan format nomor.
 
 ## Belum diaktifkan — jangan dianggap siap transaksi produksi
 
