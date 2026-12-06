@@ -92,8 +92,8 @@ def create_seller_campaign(payload: dict, current_user: User = Depends(get_curre
     return campaign_payload(campaign, slot, product)
 
 @router.get("/admin/ad-campaigns")
-def admin_campaigns(status_filter: str = "all", _admin: User = Depends(lambda current_user=Depends(get_current_user): current_user), db: Session = Depends(get_db)):
-    if _admin.role != "admin":
+def admin_campaigns(status_filter: str = "all", current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if current_user.role != "admin":
         raise HTTPException(status_code=403, detail="Administrator access is required")
     query = select(AdCampaign).order_by(AdCampaign.created_at.desc())
     if status_filter != "all":
