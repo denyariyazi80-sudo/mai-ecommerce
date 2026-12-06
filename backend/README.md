@@ -79,10 +79,16 @@ All moderation endpoints require an authenticated account whose role is already 
 - `POST /api/v1/cart/items` — add a product using `product_id` and `quantity`.
 - `PATCH /api/v1/cart/items/{product_id}` — change item quantity.
 - `DELETE /api/v1/cart/items/{product_id}` — remove an item.
-- `POST /api/v1/checkout` — create a pending, unpaid order from the cart, record `payment_method` (`qris`, `bank_transfer`, `ewallet`, or `cod`), and reserve/decrement available stock.
+- `POST /api/v1/checkout` — create a pending order, record `payment_method` (`qris`, `bank_transfer`, `ewallet`, or `cod`), and reserve/decrement available stock.
+- `POST /api/v1/orders/{order_number}/payment-gateway` — create a Midtrans Snap session for QRIS, e-wallet, or bank transfer and return a hosted `redirect_url`.
+- `POST /api/v1/payments/midtrans/notification` — receive Midtrans payment notifications; the backend verifies the SHA-512 signature and exact order amount before marking a pending order paid.
 - `GET /api/v1/orders` — view the authenticated buyer's order history.
 
-Checkout records the selected payment method and creates an unpaid order. Supported method values are `qris`, `bank_transfer`, `ewallet`, and `cod`. This is selection/storage only: no QRIS code, bank virtual account, e-wallet charge, payment webhook, or COD confirmation is generated. A real payment provider and its sandbox credentials are required before accepting money. Shipping fees, courier booking, and tracking are also not active.
+Online checkout methods use Midtrans Snap when `MIDTRANS_SERVER_KEY` is configured. QRIS is requested as the QRIS channel, e-wallet is restricted to GoPay/ShopeePay, and bank transfer uses the provider's bank-transfer channel alias. The buyer is redirected to the hosted Midtrans payment page. Only a verified webhook can mark an order paid and release the marketplace accounting workflow. Configure the public webhook URL in the Midtrans dashboard as `https://YOUR_API_HOST/api/v1/payments/midtrans/notification`.
+
+COD bypasses the online gateway. The buyer pays the courier on delivery; seller COD remittance reporting and administrator verification remain manual. Do not mark COD orders paid based on a buyer click or a seller-entered tracking number.
+
+Set `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY`, `MIDTRANS_IS_PRODUCTION=false` for Sandbox. Keep keys in environment variables or a managed secret store, never in frontend code or Git. After merchant onboarding and payment-channel activation, set Production credentials and `MIDTRANS_IS_PRODUCTION=true`. The application cannot accept real payments until the merchant account is approved and the webhook is reachable over public HTTPS. Shipping fees, courier booking, and carrier API tracking remain separate integrations.
 
 
 ## Seller order management
