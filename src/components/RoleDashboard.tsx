@@ -20,6 +20,7 @@ type CodRemittance = { id: number; seller_order_id: number; order_number: string
 type PaymentSubmission = { id: number; order_number: string; buyer_user_id: number; amount_idr: number; payer_name: string; transfer_reference: string; status: string; review_note: string; created_at: string; reviewed_at?: string | null }
 type OrderCase = { id: number; order_number: string; buyer_user_id: number; case_type: string; reason: string; evidence_url: string; status: string; seller_response: string; admin_note: string }
 const money = (value: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value)
+const asArray = <T,>(value: unknown): T[] => Array.isArray(value) ? value as T[] : value && typeof value === 'object' && 'items' in value && Array.isArray((value as { items?: unknown }).items) ? (value as { items: T[] }).items : []
 
 export default function RoleDashboard({ role, request, notify }: Props) {
   const [products, setProducts] = useState<Product[]>([])
@@ -64,11 +65,11 @@ export default function RoleDashboard({ role, request, notify }: Props) {
         request('/seller/applications/me').catch(() => null),
         request('/seller/order-cases').catch(() => []),
       ])
-      setStore(storeData); setPayoutBankAccount(bankData); setWallet(walletData); setWalletLedger(ledgerData); setPayoutRequests(payoutData); setSellerApplication(applicationData); setSellerCases(caseRows); if (applicationData) setProgramPreferences({ mall_opt_in: applicationData.mall_opt_in, homepage_ads_opt_in: applicationData.homepage_ads_opt_in, game_promotion_opt_in: applicationData.game_promotion_opt_in, event_interests: applicationData.event_interests ? applicationData.event_interests.split(',').map((v: string) => v.trim()).filter(Boolean) : [] })
+      setStore(storeData); setPayoutBankAccount(bankData); setWallet(walletData); setWalletLedger(asArray<WalletEntry>(ledgerData)); setPayoutRequests(asArray<PayoutRequest>(payoutData)); setSellerApplication(applicationData); setSellerCases(asArray<OrderCase>(caseRows)); if (applicationData) setProgramPreferences({ mall_opt_in: applicationData.mall_opt_in, homepage_ads_opt_in: applicationData.homepage_ads_opt_in, game_promotion_opt_in: applicationData.game_promotion_opt_in, event_interests: applicationData.event_interests ? applicationData.event_interests.split(',').map((v: string) => v.trim()).filter(Boolean) : [] })
       if (storeData) {
         const [p, o] = await Promise.all([request('/seller/products'), request('/seller/orders')])
-        setProducts(p); setSellerOrders(o)
-        const codRows = await Promise.all(o.filter((item: SellerOrder) => item.payment_method === 'cod').map((item: SellerOrder) => request(`/seller/orders/${item.seller_order_id}/cod-remittance`).catch(() => null)))
+        setProducts(asArray<Product>(p)); setSellerOrders(asArray<SellerOrder>(o))
+        const codRows = await Promise.all(asArray<SellerOrder>(o).filter((item: SellerOrder) => item.payment_method === 'cod').map((item: SellerOrder) => request(`/seller/orders/${item.seller_order_id}/cod-remittance`).catch(() => null)))
         setSellerCodRemittances(Object.fromEntries(o.filter((item: SellerOrder) => item.payment_method === 'cod').map((item: SellerOrder, i: number) => [item.seller_order_id, codRows[i]])))
       } else { setProducts([]); setSellerOrders([]) }
     } else if (role === 'admin') {
@@ -85,7 +86,7 @@ export default function RoleDashboard({ role, request, notify }: Props) {
         request('/admin/marketplace-ledger'),
         request('/admin/order-cases?case_status=open'),
       ])
-      setApplications(applicationData); setLegalProfiles(legalData); setPendingBankAccounts(bankData); setPendingPayoutRequests(payoutData); setSellerProgramInterests(programInterestData); setAdminSummary(summaryData); setAdminOrders(orderData); setPaymentSubmissions(paymentData); setCodRemittances(codData); setAccounting(accountingData); setOrderCases(caseData)
+      setApplications(asArray<Application>(applicationData)); setLegalProfiles(asArray<LegalProfile>(legalData)); setPendingBankAccounts(asArray<PayoutBankAccount>(bankData)); setPendingPayoutRequests(asArray<PayoutRequest>(payoutData)); setSellerProgramInterests(asArray<Application>(programInterestData)); setAdminSummary(summaryData); setAdminOrders(asArray<AdminOrder>(orderData)); setPaymentSubmissions(asArray<PaymentSubmission>(paymentData)); setCodRemittances(asArray<CodRemittance>(codData)); setAccounting(accountingData); setOrderCases(asArray<OrderCase>(caseData))
     }
   }, [request, role])
   useEffect(() => { void refresh().catch(e => notify(e instanceof Error ? e.message : 'Gagal memuat dashboard')) }, [refresh, notify])
