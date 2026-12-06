@@ -103,4 +103,7 @@ class SellerOrder(Base):
     store_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
     total_amount_idr: Mapped[int] = mapped_column(Integer, nullable=False)
+    courier_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    tracking_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    shipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
