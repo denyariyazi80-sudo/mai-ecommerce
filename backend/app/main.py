@@ -17,6 +17,7 @@ from app.api.payout_bank import router as payout_bank_router
 from app.api.seller_wallet import router as seller_wallet_router
 from app.api.addresses import router as addresses_router
 from app.api.payments import router as payments_router
+from app.api.cod_remittances import router as cod_remittances_router
 
 app = FastAPI(
     title="MAI E-Commerce API",
@@ -42,6 +43,7 @@ app.include_router(payout_bank_router, prefix="/api/v1")
 app.include_router(seller_wallet_router, prefix="/api/v1")
 app.include_router(addresses_router, prefix="/api/v1")
 app.include_router(payments_router, prefix="/api/v1")
+app.include_router(cod_remittances_router, prefix="/api/v1")
 
 app.add_middleware(
     CORSMiddleware,
