@@ -10,6 +10,8 @@ depends_on = None
 
 
 def upgrade() -> None:
+    if "order_status_history" in set(sa.inspect(op.get_bind()).get_table_names()):
+        return
     op.create_table(
         "order_status_history",
         sa.Column("id", sa.Integer(), primary_key=True),
