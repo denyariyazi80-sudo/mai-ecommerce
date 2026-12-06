@@ -192,3 +192,5 @@ class OrderStatusHistory(Base):
     changed_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     note: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+from app.payment_models import BankTransferSubmission  # noqa: E402,F401
