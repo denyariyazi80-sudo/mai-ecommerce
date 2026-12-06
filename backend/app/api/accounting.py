@@ -33,7 +33,13 @@ def marketplace_ledger_summary(
         func.coalesce(func.sum(MarketplaceLedgerEntry.marketplace_fee_idr), 0),
         func.coalesce(func.sum(MarketplaceLedgerEntry.seller_net_idr), 0),
     )).one()
-    adjustments = db.execute(select(\n        func.coalesce(func.sum(MarketplaceLedgerAdjustment.gross_reversal_idr), 0),\n        func.coalesce(func.sum(MarketplaceLedgerAdjustment.fee_reversal_idr), 0),\n        func.coalesce(func.sum(MarketplaceLedgerAdjustment.seller_net_reversal_idr), 0),\n    )).one()\n    query = select(MarketplaceLedgerEntry)\n    if settlement_status != "all":
+    adjustments = db.execute(select(
+        func.coalesce(func.sum(MarketplaceLedgerAdjustment.gross_reversal_idr), 0),
+        func.coalesce(func.sum(MarketplaceLedgerAdjustment.fee_reversal_idr), 0),
+        func.coalesce(func.sum(MarketplaceLedgerAdjustment.seller_net_reversal_idr), 0),
+    )).one()
+    query = select(MarketplaceLedgerEntry)
+    if settlement_status != "all":
         query = query.where(MarketplaceLedgerEntry.settlement_status == settlement_status)
     entries = db.scalars(query.order_by(MarketplaceLedgerEntry.created_at.desc(), MarketplaceLedgerEntry.id.desc()).limit(limit)).all()
     return {
@@ -41,6 +47,12 @@ def marketplace_ledger_summary(
             "gross_amount_idr": totals[0],
             "marketplace_fee_idr": totals[1],
             "seller_net_idr": totals[2],
+            "gross_reversals_idr": adjustments[0],
+            "fee_reversals_idr": adjustments[1],
+            "seller_net_reversals_idr": adjustments[2],
+            "net_gross_after_refunds_idr": totals[0] + adjustments[0],
+            "net_fees_after_refunds_idr": totals[1] + adjustments[1],
+            "net_seller_proceeds_after_refunds_idr": totals[2] + adjustments[2],
         },
         "entries": [{
             "id": item.id, "order_id": item.order_id,
