@@ -210,10 +210,28 @@ def cancel_my_order(order_number: str, current_user: User = Depends(get_current_
     order = db.scalar(select(Order).where(Order.order_number == order_number, Order.user_id == current_user.id))
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
-    if order.status != "pending" or order.payment_status != "unpaid":
+    # Compare-and-set prevents two simultaneous cancellation requests from restoring stock twice.
+    claimed = db.execute(
+        update(Order)
+        .where(Order.id == order.id, Order.status == "pending", Order.payment_status == "unpaid")
+        .values(status="cancelled")
+        .execution_options(synchronize_session=False)
+    )
+    if claimed.rowcount != 1:
+        db.rollback()
         raise HTTPException(status_code=409, detail="Only unpaid pending orders can be cancelled")
     seller_orders = db.scalars(select(SellerOrder).where(SellerOrder.order_id == order.id)).all()
     if not seller_orders or any(item.status != "pending" for item in seller_orders):
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Order processing has already started")
+    claimed_sellers = db.execute(
+        update(SellerOrder)
+        .where(SellerOrder.order_id == order.id, SellerOrder.status == "pending")
+        .values(status="cancelled")
+        .execution_options(synchronize_session=False)
+    )
+    if claimed_sellers.rowcount != len(seller_orders):
+        db.rollback()
         raise HTTPException(status_code=409, detail="Order processing has already started")
     lines = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
     for line in lines:
