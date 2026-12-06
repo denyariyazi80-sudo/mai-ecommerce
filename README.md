@@ -32,8 +32,9 @@ RAMEIN! adalah marketplace multi-seller dan social-commerce milik MAI Solution H
 - Perubahan status pesanan dengan validasi transisi dan pemulihan stok ketika dibatalkan.
 
 ### Admin
-- API moderasi pengajuan seller.
-- Dashboard admin untuk menyetujui atau menolak pengajuan.
+- API moderasi pengajuan seller dan pemeriksaan NIB/legalitas.
+- Dashboard ringkasan marketplace, order, transfer bank, COD, rekening seller, payout, kasus retur/sengketa, dan akuntansi.
+- Moderasi iklan/slot, kampanye game/reward, affiliate, dan tiket bantuan pelanggan.
 - Tidak ada registrasi admin publik. Admin pertama harus dibuat secara manual melalui prosedur bootstrap yang aman.
 
 ### Infrastruktur aplikasi
@@ -110,7 +111,7 @@ Frontend: lihat `.env.example`. `VITE_API_BASE_URL` adalah URL publik backend ta
 - `GET /api/v1/seller/orders`, `PATCH /api/v1/seller/orders/{id}/status`
 - `GET /api/v1/admin/seller-applications`, `POST /api/v1/admin/seller-applications/{id}/approve`, `POST /api/v1/admin/seller-applications/{id}/reject`
 
-Data rekening pencairan seller disimpan terenkripsi menggunakan Fernet. Set `BANK_ACCOUNT_ENCRYPTION_KEY` di environment backend dari secret manager; jangan commit key. API hanya mengembalikan nomor rekening tersamarkan. Seller hanya dapat mendaftarkan satu rekening; perubahan rekening terverifikasi harus melalui proses support agar tidak terjadi pengambilalihan payout. Status verifikasi admin adalah pemeriksaan operasional manual, bukan konfirmasi otomatis dari bank.\n\nFee policy menyediakan konfigurasi awal 1% (100 basis points), endpoint simulasi biaya, dan minimum penarikan Rp25.000 sebagai parameter kebijakan. Fee belum dipotong dari transaksi karena payment settlement dan seller ledger belum tersedia.\n\nLegal profile saat ini menyimpan nomor NIB, bentuk usaha, kode KBLI, dan alamat. Status `verified` adalah hasil pemeriksaan manual admin setelah pengecekan sumber resmi/OSS; aplikasi belum terhubung ke API OSS dan belum menyediakan unggah dokumen NIB. Jangan menandai data verified hanya berdasarkan format nomor.
+Data rekening pencairan seller disimpan terenkripsi menggunakan Fernet. Set `BANK_ACCOUNT_ENCRYPTION_KEY` di environment backend dari secret manager; jangan commit key. API hanya mengembalikan nomor rekening tersamarkan. Seller hanya dapat mendaftarkan satu rekening; perubahan rekening terverifikasi harus melalui proses support agar tidak terjadi pengambilalihan payout. Status verifikasi admin adalah pemeriksaan operasional manual, bukan konfirmasi otomatis dari bank.\n\nFee policy menyediakan konfigurasi awal 1% (100 basis points), endpoint simulasi biaya, dan minimum penarikan Rp25.000 sebagai parameter kebijakan. Marketplace ledger mencatat pembagian gross, fee, dan seller net saat pembayaran diverifikasi; settlement ke rekening seller tetap mengikuti proses payout manual.\n\nLegal profile saat ini menyimpan nomor NIB, bentuk usaha, kode KBLI, dan alamat. Status `verified` adalah hasil pemeriksaan manual admin setelah pengecekan sumber resmi/OSS; aplikasi belum terhubung ke API OSS dan belum menyediakan unggah dokumen NIB. Jangan menandai data verified hanya berdasarkan format nomor.
 
 ## Status integrasi dan batas operasional
 
