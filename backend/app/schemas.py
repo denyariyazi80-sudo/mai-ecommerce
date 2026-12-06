@@ -264,3 +264,12 @@ class ReferralAttributionResponse(BaseModel):
     referred_user_id: int
     referred_name: str
     created_at: str
+
+
+class ProductUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=180)
+    slug: str | None = Field(default=None, min_length=3, max_length=200, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    description: str | None = Field(default=None, max_length=3000)
+    category_name: str | None = Field(default=None, min_length=2, max_length=100)
+    price_idr: int | None = Field(default=None, gt=0, le=1_000_000_000)
+    stock_quantity: int | None = Field(default=None, ge=0, le=10_000_000)
