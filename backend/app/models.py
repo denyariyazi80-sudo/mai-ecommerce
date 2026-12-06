@@ -128,11 +128,33 @@ class ProductReview(Base):
 
 class WishlistItem(Base):
     __tablename__ = "wishlist_items"
-    __table_args__ = (
-        UniqueConstraint("user_id", "product_id", name="uq_wishlist_user_product"),
-    )
+    __table_args__ = (UniqueConstraint("user_id", "product_id", name="uq_wishlist_user_product"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     user_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
     product_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class ReferralCode(Base):
+    __tablename__ = "referral_codes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(Integer, unique=True, index=True, nullable=False)
+    code: Mapped[str] = mapped_column(String(24), unique=True, index=True, nullable=False)
+    is_active: Mapped[bool] = mapped_column(nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class ReferralAttribution(Base):
+    __tablename__ = "referral_attributions"
+    __table_args__ = (
+        UniqueConstraint("referred_user_id", name="uq_referral_referred_user"),
+        CheckConstraint("referrer_user_id != referred_user_id", name="ck_referral_no_self_referral"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    referrer_user_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    referred_user_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    referral_code: Mapped[str] = mapped_column(String(24), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
