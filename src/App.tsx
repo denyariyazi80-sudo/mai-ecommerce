@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import RoleDashboard from './components/RoleDashboard'
+import { maiLogo } from './maiLogo'
 import { ArrowRight, Heart, Loader2, LogOut, Search, ShoppingBag, Store, Truck, UserRound, X } from 'lucide-react'
 
 const API = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
@@ -13,6 +14,7 @@ const money = (value: number) => new Intl.NumberFormat('id-ID', { style: 'curren
 
 function App() {
   const [products, setProducts] = useState<Product[]>([])
+  const [catalogUnavailable, setCatalogUnavailable] = useState(false)
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
   const [cart, setCart] = useState<Cart>({ items: [], total_quantity: 0, total_amount_idr: 0 })
   const [orders, setOrders] = useState<Order[]>([])
@@ -51,7 +53,12 @@ function App() {
       if (category !== 'Semua') params.set('category', category)
       const data = await request(`/products?${params.toString()}`, { headers: {} })
       setProducts(data)
-    } catch (error) { setNotice(error instanceof Error ? error.message : 'Gagal memuat katalog') }
+      setCatalogUnavailable(false)
+    } catch {
+      setProducts([])
+      setCatalogUnavailable(true)
+      setNotice('')
+    }
   }, [request, query, category])
 
   const loadPrivateData = useCallback(async () => {
@@ -161,8 +168,11 @@ function App() {
     <main className="min-h-screen bg-mai-cream text-slate-900">
       <div className="bg-mai-forest px-4 py-2 text-center text-xs font-medium tracking-wide text-white">Selamat datang di MAI E-Commerce · Temukan produk pilihan Indonesia</div>
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-4 sm:px-6 lg:px-8">
-          <a href="#" className="shrink-0 text-xl font-black tracking-tight text-mai-forest sm:text-2xl">MAI<span className="text-mai-green">.</span><span className="ml-1 text-xs font-semibold tracking-normal text-slate-500">marketplace</span></a>
+        <div className="mx-auto flex max-w-7xl items-center gap-3 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-3 lg:px-8">
+          <a href="#" aria-label="MAI Solution Hub Marketplace" className="flex shrink-0 items-center gap-2">
+            <img src={maiLogo} alt="Logo resmi MAI Solution Hub" className="h-11 w-11 rounded-lg object-contain sm:h-14 sm:w-14" />
+            <span className="leading-tight"><span className="block text-base font-black tracking-tight text-mai-forest sm:text-lg">MAI<span className="text-mai-green">.</span></span><span className="block text-[11px] font-semibold text-slate-500 sm:text-xs">marketplace</span></span>
+          </a>
           <form onSubmit={e => { e.preventDefault(); void loadProducts() }} className="hidden flex-1 items-center rounded-full border border-slate-200 bg-slate-50 px-4 py-2.5 md:flex">
             <Search size={18} className="text-slate-400" /><input aria-label="Cari produk" value={query} onChange={e => setQuery(e.target.value)} placeholder="Cari produk, brand, atau toko..." className="ml-3 w-full bg-transparent text-sm outline-none" />
           </form>
@@ -179,21 +189,21 @@ function App() {
 
       {notice && <div role="status" className="mx-auto mt-4 flex max-w-7xl items-center justify-between rounded-xl border border-mai-green/20 bg-white px-4 py-3 text-sm text-mai-forest shadow-sm"><span>{notice}</span><button onClick={() => setNotice('')} aria-label="Tutup notifikasi"><X size={16}/></button></div>}
 
-      <section className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-[1.1fr_0.9fr] md:items-center md:py-16 lg:px-8">
+      <section className="mx-auto grid max-w-7xl gap-7 px-4 py-8 sm:px-6 sm:py-10 md:grid-cols-[1.05fr_0.95fr] md:items-center md:py-14 lg:px-8">
         <div><span className="inline-flex rounded-full bg-lime-100 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-mai-forest">Belanja · Temukan · Dukung Lokal</span>
-          <h1 className="mt-5 max-w-2xl text-4xl font-black leading-tight tracking-tight text-mai-forest sm:text-5xl lg:text-6xl">Temukan yang kamu suka. <span className="text-mai-green">Dukung usaha lokal.</span></h1>
-          <p className="mt-5 max-w-xl text-base leading-7 text-slate-600 sm:text-lg">Jelajahi produk dari berbagai penjual Indonesia dalam satu tempat. Belanja mudah, dukung usaha lokal, dan tumbuh bersama.</p>
+          <h1 className="mt-4 max-w-2xl text-[2rem] font-black leading-[1.12] tracking-tight text-mai-forest sm:mt-5 sm:text-4xl lg:text-5xl">Temukan yang kamu suka. <span className="text-mai-green">Dukung usaha lokal.</span></h1>
+          <p className="mt-4 max-w-xl text-sm leading-6 text-slate-600 sm:mt-5 sm:text-base sm:leading-7">Jelajahi produk dari berbagai penjual Indonesia dalam satu tempat. Belanja mudah, dukung usaha lokal, dan tumbuh bersama.</p>
           <div className="mt-7 flex flex-wrap gap-3"><a href="#produk" className="inline-flex items-center gap-2 rounded-full bg-mai-forest px-6 py-3.5 text-sm font-bold text-white shadow-lg">Mulai belanja <ArrowRight size={17}/></a><button onClick={() => user ? setSellerOpen(true) : setAuthOpen(true)} className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white px-6 py-3.5 text-sm font-bold text-mai-forest"><Store size={17}/> Mulai berjualan</button></div>
           <div className="mt-9 flex flex-wrap gap-x-6 gap-y-3 text-xs font-medium text-slate-500"><span className="inline-flex items-center gap-2"><Truck size={16}/> Pilihan pengiriman</span><span className="inline-flex items-center gap-2"><Heart size={16}/> Dukung seller lokal</span></div>
         </div>
-        <div className="relative min-h-72 overflow-hidden rounded-[2rem] bg-gradient-to-br from-mai-forest via-mai-green to-emerald-700 p-7 text-white sm:min-h-96 sm:p-10"><div className="absolute -right-16 -top-16 h-64 w-64 rounded-full border-[35px] border-white/10"/><div className="relative flex h-full min-h-60 flex-col justify-between sm:min-h-80"><div className="text-sm font-semibold text-lime-100">EKOSISTEM BELANJA BARU</div><div><div className="mb-4 text-6xl sm:text-7xl">✳</div><p className="max-w-sm text-3xl font-black leading-tight sm:text-4xl">Satu tempat, banyak kemungkinan.</p><p className="mt-3 max-w-sm text-sm leading-6 text-white/75">Belanja dari beragam toko dan temukan produk sesuai kebutuhanmu.</p></div><div className="mt-6 border-t border-white/20 pt-4 text-xs font-semibold text-white/80">MAI E-COMMERCE · INOVASI · KOLABORASI · TRANSFORMASI</div></div></div>
+        <div className="relative flex min-h-[290px] flex-col items-center justify-center gap-3 overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-mai-forest via-mai-green to-emerald-700 p-5 text-center text-white sm:min-h-[360px] sm:rounded-[2rem] sm:p-7"><div className="absolute -right-16 -top-16 h-56 w-56 rounded-full border-[30px] border-white/10"/><div className="relative z-10 w-full max-w-[178px] rounded-2xl bg-white p-2.5 shadow-xl sm:max-w-[205px]"><img src={maiLogo} alt="MAI Solution Hub — Innovation, Collaboration, Transformation" className="block h-auto w-full" /></div><div className="relative z-10"><p className="text-sm font-bold tracking-wide text-lime-100">MARKETPLACE INDONESIA</p><p className="mt-1 text-sm leading-5 text-white/85">Satu tempat untuk menemukan produk dan mendukung usaha lokal.</p></div></div>
       </section>
 
       <section className="border-y border-slate-200 bg-white py-6"><div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8"><div className="mb-4 flex items-center justify-between"><h2 className="font-bold text-mai-forest">Jelajahi kategori</h2><span className="text-xs text-slate-400">Dari katalog aktif</span></div><div className="flex gap-2 overflow-x-auto pb-1">{categories.map(item => <button key={item} onClick={() => setCategory(item)} className={`shrink-0 rounded-full border px-4 py-2.5 text-sm font-medium ${category === item ? 'border-mai-forest bg-mai-forest text-white' : 'border-slate-200 text-slate-600 hover:border-mai-green'}`}>{item}</button>)}</div></div></section>
 
       <section id="produk" className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
         <div className="mb-7 flex items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-widest text-mai-green">Katalog langsung</p><h2 className="mt-2 text-2xl font-black text-mai-forest sm:text-3xl">Temukan produk pilihan</h2><p className="mt-2 text-sm text-slate-500">Produk ditampilkan dari API marketplace MAI.</p></div><button onClick={() => { setCategory('Semua'); setQuery(''); }} className="text-sm font-bold text-mai-green">Reset filter</button></div>
-        {products.length ? <div className="grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-5">{products.map(product => <article key={product.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-1 hover:shadow-lg"><div className="relative flex aspect-[4/3] items-center justify-center bg-gradient-to-br from-lime-100 to-emerald-50"><span className="text-6xl font-light text-mai-green/40">✦</span><span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-bold text-mai-forest">{product.category_name}</span><button aria-label={wishlistIds.includes(product.id) ? "Hapus dari wishlist" : "Simpan produk"} onClick={() => void toggleWishlist(product.id)} className={`absolute right-3 top-3 rounded-full bg-white/90 p-2 ${wishlistIds.includes(product.id) ? "text-rose-600" : "text-slate-500"}`}><Heart size={15} fill={wishlistIds.includes(product.id) ? "currentColor" : "none"}/></button></div><div className="p-3 sm:p-4"><button onClick={() => setSelectedProduct(product)} className="line-clamp-2 min-h-10 text-left text-sm font-bold text-slate-800 hover:text-mai-green">{product.name}</button><p className="mt-2 text-sm font-extrabold text-mai-green">{money(product.price_idr)}</p><p className="mt-1 text-xs text-slate-400">Stok: {product.stock_quantity}</p><button disabled={busy || product.stock_quantity < 1} onClick={() => void addToCart(product.id)} className="mt-3 w-full rounded-full bg-mai-forest px-3 py-2 text-xs font-bold text-white disabled:opacity-40">Tambah ke keranjang</button></div></article>)}</div> : <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center"><ShoppingBag className="mx-auto text-slate-300" size={34}/><p className="mt-3 font-bold text-slate-700">Belum ada produk yang ditampilkan</p><p className="mt-1 text-sm text-slate-500">Katalog akan terisi setelah seller menerbitkan produk aktif.</p></div>}
+        {products.length ? <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4 md:gap-5">{products.map(product => <article key={product.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-1 hover:shadow-lg"><div className="relative flex aspect-[4/3] items-center justify-center bg-gradient-to-br from-lime-100 to-emerald-50"><span className="text-6xl font-light text-mai-green/40">✦</span><span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-bold text-mai-forest">{product.category_name}</span><button aria-label={wishlistIds.includes(product.id) ? "Hapus dari wishlist" : "Simpan produk"} onClick={() => void toggleWishlist(product.id)} className={`absolute right-3 top-3 rounded-full bg-white/90 p-2 ${wishlistIds.includes(product.id) ? "text-rose-600" : "text-slate-500"}`}><Heart size={15} fill={wishlistIds.includes(product.id) ? "currentColor" : "none"}/></button></div><div className="p-3 sm:p-4"><button onClick={() => setSelectedProduct(product)} className="line-clamp-2 min-h-10 text-left text-sm font-bold text-slate-800 hover:text-mai-green">{product.name}</button><p className="mt-2 text-sm font-extrabold text-mai-green">{money(product.price_idr)}</p><p className="mt-1 text-xs text-slate-400">Stok: {product.stock_quantity}</p><button disabled={busy || product.stock_quantity < 1} onClick={() => void addToCart(product.id)} className="mt-3 w-full rounded-full bg-mai-forest px-3 py-2 text-xs font-bold text-white disabled:opacity-40">Tambah ke keranjang</button></div></article>)}</div> : <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center"><ShoppingBag className="mx-auto text-slate-300" size={34}/><p className="mt-3 text-sm font-bold text-slate-700 sm:text-base">{catalogUnavailable ? 'Katalog sedang disiapkan' : 'Belum ada produk yang ditampilkan'}</p><p className="mt-1 text-xs leading-5 text-slate-500 sm:text-sm">{catalogUnavailable ? 'Layanan katalog belum dapat dijangkau. Silakan coba kembali beberapa saat lagi.' : 'Katalog akan terisi setelah seller menerbitkan produk aktif.'}</p>{catalogUnavailable && <button onClick={() => void loadProducts()} className="mt-4 rounded-full bg-mai-forest px-4 py-2 text-xs font-bold text-white">Coba lagi</button>}</div>}
       </section>
 
       <section id="seller" className="bg-lime-100/70"><div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8"><div><p className="text-xs font-bold uppercase tracking-widest text-mai-green">Untuk pelaku usaha</p><h2 className="mt-2 text-2xl font-black text-mai-forest">Punya produk? Tumbuh bersama MAI.</h2><p className="mt-2 max-w-xl text-sm leading-6 text-slate-600">Ajukan akun seller dan kelola toko digital melalui marketplace MAI.</p></div><button onClick={() => user ? setSellerOpen(true) : setAuthOpen(true)} className="inline-flex shrink-0 items-center gap-2 rounded-full bg-mai-forest px-6 py-3.5 text-sm font-bold text-white">Ajukan menjadi seller <ArrowRight size={16}/></button></div></section>
