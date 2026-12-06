@@ -1,0 +1,63 @@
+import { FormEvent, useCallback, useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+
+type Requester = (path: string, options?: RequestInit) => Promise<any>
+type Props = { role: string; request: Requester; notify: (message: string) => void }
+type Product = { id: number; name: string; slug: string; category_name: string; price_idr: number; stock_quantity: number; status: string }
+type SellerOrder = { seller_order_id: number; order_number: string; status: string; total_amount_idr: number; items: { product_name: string; quantity: number }[] }
+type Application = { id: number; business_name: string; contact_phone: string; description: string; status: string }
+const money = (value: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value)
+
+export default function RoleDashboard({ role, request, notify }: Props) {
+  const [products, setProducts] = useState<Product[]>([])
+  const [sellerOrders, setSellerOrders] = useState<SellerOrder[]>([])
+  const [applications, setApplications] = useState<Application[]>([])
+  const [form, setForm] = useState({ name: '', slug: '', description: '', category_name: 'Fashion', price_idr: '', stock_quantity: '' })
+  const [busy, setBusy] = useState(false)
+  const refresh = useCallback(async () => {
+    if (role === 'seller') {
+      const [p, o] = await Promise.all([request('/seller/products'), request('/seller/orders')])
+      setProducts(p); setSellerOrders(o)
+    } else if (role === 'admin') {
+      setApplications(await request('/admin/seller-applications?application_status=pending'))
+    }
+  }, [request, role])
+  useEffect(() => { void refresh().catch(e => notify(e instanceof Error ? e.message : 'Gagal memuat dashboard')) }, [refresh, notify])
+
+  async function createProduct(event: FormEvent) {
+    event.preventDefault(); setBusy(true)
+    try {
+      await request('/seller/products', { method: 'POST', body: JSON.stringify({ ...form, price_idr: Number(form.price_idr), stock_quantity: Number(form.stock_quantity) }) })
+      setForm({ name: '', slug: '', description: '', category_name: 'Fashion', price_idr: '', stock_quantity: '' })
+      notify('Produk disimpan sebagai draft. Terbitkan setelah data siap.')
+      await refresh()
+    } catch (e) { notify(e instanceof Error ? e.message : 'Gagal membuat produk') }
+    finally { setBusy(false) }
+  }
+  async function publish(product: Product, status: 'active' | 'archived') {
+    try { await request(`/seller/products/${product.id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }); await refresh(); notify('Status produk diperbarui.') }
+    catch (e) { notify(e instanceof Error ? e.message : 'Gagal mengubah produk') }
+  }
+  async function changeOrder(order: SellerOrder, status: string) {
+    try { await request(`/seller/orders/${order.seller_order_id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }); await refresh(); notify('Status pesanan diperbarui.') }
+    catch (e) { notify(e instanceof Error ? e.message : 'Gagal memperbarui pesanan') }
+  }
+  async function moderate(application: Application, action: 'approve' | 'reject') {
+    try { await request(`/admin/seller-applications/${application.id}/${action}`, { method: 'POST' }); await refresh(); notify(`Pengajuan seller ${action === 'approve' ? 'disetujui' : 'ditolak'}.`) }
+    catch (e) { notify(e instanceof Error ? e.message : 'Moderasi gagal') }
+  }
+  if (role !== 'seller' && role !== 'admin') return null
+  const panel = (title: string, body: ReactNode) => <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8"><h2 className="mb-4 text-2xl font-black text-mai-forest">{title}</h2>{body}</section>
+
+  if (role === 'admin') return panel('Admin marketplace · Moderasi seller',
+    <div className="rounded-2xl border bg-white p-5">{applications.length ? applications.map(a => <article key={a.id} className="flex flex-col gap-3 border-b py-4 last:border-0 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-bold">{a.business_name}</p><p className="text-sm text-slate-500">{a.contact_phone}</p><p className="text-sm text-slate-500">{a.description}</p></div><div className="flex gap-2"><button onClick={() => void moderate(a, 'approve')} className="rounded-full bg-mai-forest px-4 py-2 text-xs font-bold text-white">Setujui</button><button onClick={() => void moderate(a, 'reject')} className="rounded-full border px-4 py-2 text-xs font-bold">Tolak</button></div></article>) : <p className="text-sm text-slate-500">Tidak ada pengajuan seller yang menunggu.</p>}</div>
+  )
+
+  return panel('Seller Center · Kelola toko',
+    <div className="grid gap-6 lg:grid-cols-2">
+      <div className="rounded-2xl border bg-white p-5"><h3 className="mb-4 font-bold text-mai-forest">Tambah produk</h3><form onSubmit={e => void createProduct(e)} className="space-y-3"><input required minLength={2} value={form.name} onChange={e => setForm({...form,name:e.target.value})} placeholder="Nama produk" className="w-full rounded-xl border px-3 py-2.5 text-sm"/><input required pattern="[a-z0-9]+(-[a-z0-9]+)*" value={form.slug} onChange={e => setForm({...form,slug:e.target.value})} placeholder="slug-produk (huruf kecil, angka, tanda -)" className="w-full rounded-xl border px-3 py-2.5 text-sm"/><input value={form.category_name} onChange={e => setForm({...form,category_name:e.target.value})} placeholder="Kategori" className="w-full rounded-xl border px-3 py-2.5 text-sm"/><textarea value={form.description} onChange={e => setForm({...form,description:e.target.value})} placeholder="Deskripsi produk" className="w-full rounded-xl border px-3 py-2.5 text-sm"/><div className="grid grid-cols-2 gap-3"><input required type="number" min="1" value={form.price_idr} onChange={e => setForm({...form,price_idr:e.target.value})} placeholder="Harga (IDR)" className="w-full rounded-xl border px-3 py-2.5 text-sm"/><input required type="number" min="0" value={form.stock_quantity} onChange={e => setForm({...form,stock_quantity:e.target.value})} placeholder="Stok" className="w-full rounded-xl border px-3 py-2.5 text-sm"/></div><button disabled={busy} className="w-full rounded-full bg-mai-forest py-3 text-sm font-bold text-white">Simpan produk</button></form></div>
+      <div className="rounded-2xl border bg-white p-5"><h3 className="mb-4 font-bold text-mai-forest">Produk saya</h3>{products.length ? products.map(p => <article key={p.id} className="flex items-center justify-between gap-3 border-b py-3 last:border-0"><div><p className="font-semibold">{p.name}</p><p className="text-xs text-slate-500">{money(p.price_idr)} · Stok {p.stock_quantity} · {p.status}</p></div>{p.status === 'active' ? <button onClick={() => void publish(p,'archived')} className="rounded-full border px-3 py-2 text-xs">Arsipkan</button> : <button disabled={p.stock_quantity < 1} onClick={() => void publish(p,'active')} className="rounded-full bg-mai-green px-3 py-2 text-xs font-bold text-white disabled:opacity-40">Terbitkan</button>}</article>) : <p className="text-sm text-slate-500">Belum ada produk.</p>}</div>
+      <div className="rounded-2xl border bg-white p-5 lg:col-span-2"><h3 className="mb-4 font-bold text-mai-forest">Pesanan toko</h3>{sellerOrders.length ? sellerOrders.map(o => <article key={o.seller_order_id} className="flex flex-col gap-3 border-b py-4 last:border-0 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-bold">{o.order_number} · {money(o.total_amount_idr)}</p><p className="text-xs text-slate-500">{o.items.map(i => `${i.product_name} × ${i.quantity}`).join(', ')}</p><p className="mt-1 text-xs font-bold uppercase text-mai-green">{o.status}</p></div><div className="flex flex-wrap gap-2">{o.status === 'pending' && <><button onClick={() => void changeOrder(o,'processing')} className="rounded-full bg-mai-forest px-3 py-2 text-xs font-bold text-white">Proses</button><button onClick={() => void changeOrder(o,'cancelled')} className="rounded-full border px-3 py-2 text-xs">Batalkan</button></>}{o.status === 'processing' && <><button onClick={() => void changeOrder(o,'shipped')} className="rounded-full bg-mai-forest px-3 py-2 text-xs font-bold text-white">Tandai dikirim</button><button onClick={() => void changeOrder(o,'cancelled')} className="rounded-full border px-3 py-2 text-xs">Batalkan</button></>}{o.status === 'shipped' && <button onClick={() => void changeOrder(o,'completed')} className="rounded-full bg-mai-green px-3 py-2 text-xs font-bold text-white">Selesaikan</button>}</div></article>) : <p className="text-sm text-slate-500">Belum ada pesanan untuk toko ini.</p>}</div>
+    </div>
+  )
+}
