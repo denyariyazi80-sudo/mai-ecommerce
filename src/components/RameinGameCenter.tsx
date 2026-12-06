@@ -13,7 +13,7 @@ export default function RameinGameCenter({ request, notify, onBalance }: Props) 
   const [quizQuestion, setQuizQuestion] = useState('Ibu kota Provinsi Jawa Barat adalah?')
   const [busy, setBusy] = useState(false)
   const [answer, setAnswer] = useState('')
-  const refresh = async () => { try { const [data, board, campaigns] = await Promise.all([request('/games/me'), request('/games/leaderboard'), request('/games/campaigns/active')]); setGames(data.games || []); setLeaders(board || []); const quiz = (campaigns as Campaign[]).find(item => item.game_type === 'quiz'); if (quiz?.question) setQuizQuestion(quiz.question) } catch { /* Games remain optional if API is unavailable. */ } }
+  const refresh = async () => { try { const [data, board, campaigns] = await Promise.all([request('/games/me'), request('/games/leaderboard'), request('/games/campaigns/active')]); setGames(asArray<Game>(data?.games)); setLeaders(asArray<Leader>(board)); const quiz = asArray<Campaign>(campaigns).find(item => item.game_type === 'quiz'); if (quiz?.question) setQuizQuestion(quiz.question) } catch { /* Games remain optional if API is unavailable. */ } }
   useEffect(() => { void refresh() }, [])
   const run = async (path: string, options?: RequestInit) => {
     setBusy(true)
