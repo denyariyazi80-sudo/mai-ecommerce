@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.dependencies import get_current_user
-from app.models import CartItem, Order, OrderItem, Product, SellerOrder, Store, User
+from app.models import CartItem, Order, OrderItem, OrderStatusHistory, Product, SellerOrder, Store, User
 from app.schemas import CartItemCreate, CartItemUpdate, CartLineResponse, CartResponse, CheckoutRequest, OrderItemResponse, OrderResponse, OrderShipmentResponse
 
 router = APIRouter(tags=["cart and orders"])
@@ -121,6 +121,7 @@ def checkout(payload: CheckoutRequest, current_user: User = Depends(get_current_
     )
     db.add(order)
     db.flush()
+    db.add(OrderStatusHistory(order_id=order.id, from_status=None, to_status="pending", changed_by_user_id=current_user.id, note="Pesanan dibuat"))
 
     seller_orders = {}
     for cart_item, product in prepared:
@@ -177,3 +178,38 @@ def list_my_orders(current_user: User = Depends(get_current_user), db: Session =
             shipments=build_order_shipments(db, order.id),
         ))
     return results
+
+
+@router.get("/orders/{order_number}/history")
+def get_order_status_history(order_number: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    order = db.scalar(select(Order).where(Order.order_number == order_number, Order.user_id == current_user.id))
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    history = db.scalars(select(OrderStatusHistory).where(OrderStatusHistory.order_id == order.id).order_by(OrderStatusHistory.created_at.asc(), OrderStatusHistory.id.asc())).all()
+    return [{"from_status": item.from_status, "to_status": item.to_status, "note": item.note, "created_at": item.created_at.isoformat()} for item in history]
+
+
+@router.post("/orders/{order_number}/cancel", response_model=OrderResponse)
+def cancel_my_order(order_number: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    order = db.scalar(select(Order).where(Order.order_number == order_number, Order.user_id == current_user.id))
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if order.status != "pending" or order.payment_status != "unpaid":
+        raise HTTPException(status_code=409, detail="Only unpaid pending orders can be cancelled")
+    seller_orders = db.scalars(select(SellerOrder).where(SellerOrder.order_id == order.id)).all()
+    if not seller_orders or any(item.status != "pending" for item in seller_orders):
+        raise HTTPException(status_code=409, detail="Order processing has already started")
+    lines = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
+    for line in lines:
+        restored = db.execute(update(Product).where(Product.id == line.product_id).values(stock_quantity=Product.stock_quantity + line.quantity).execution_options(synchronize_session=False))
+        if restored.rowcount != 1:
+            db.rollback()
+            raise HTTPException(status_code=409, detail="Unable to restore product stock")
+    order.status = "cancelled"
+    for seller_order in seller_orders:
+        seller_order.status = "cancelled"
+    db.add(OrderStatusHistory(order_id=order.id, from_status="pending", to_status="cancelled", changed_by_user_id=current_user.id, note="Dibatalkan oleh pembeli; stok dikembalikan"))
+    db.commit()
+    db.refresh(order)
+    order_lines = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
+    return OrderResponse(order_number=order.order_number, status=order.status, payment_status=order.payment_status, payment_method=order.payment_method, total_amount_idr=order.total_amount_idr, shipping_address=order.shipping_address, items=[OrderItemResponse(product_id=line.product_id, store_id=line.store_id, product_name=line.product_name, unit_price_idr=line.unit_price_idr, quantity=line.quantity) for line in order_lines], shipments=build_order_shipments(db, order.id))
