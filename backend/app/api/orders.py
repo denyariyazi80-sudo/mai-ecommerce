@@ -7,9 +7,23 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import CartItem, Order, OrderItem, Product, SellerOrder, Store, User
-from app.schemas import CartItemCreate, CartItemUpdate, CartLineResponse, CartResponse, CheckoutRequest, OrderItemResponse, OrderResponse
+from app.schemas import CartItemCreate, CartItemUpdate, CartLineResponse, CartResponse, CheckoutRequest, OrderItemResponse, OrderResponse, OrderShipmentResponse
 
 router = APIRouter(tags=["cart and orders"])
+
+
+def build_order_shipments(db: Session, order_id: int) -> list[OrderShipmentResponse]:
+    seller_orders = db.scalars(select(SellerOrder).where(SellerOrder.order_id == order_id).order_by(SellerOrder.id.asc())).all()
+    return [
+        OrderShipmentResponse(
+            store_id=item.store_id,
+            status=item.status,
+            courier_name=item.courier_name,
+            tracking_number=item.tracking_number,
+            shipped_at=item.shipped_at.isoformat() if item.shipped_at else None,
+        )
+        for item in seller_orders
+    ]
 
 
 def build_cart_response(db: Session, user_id: int) -> CartResponse:
@@ -142,6 +156,7 @@ def checkout(payload: CheckoutRequest, current_user: User = Depends(get_current_
             product_id=line.product_id, store_id=line.store_id, product_name=line.product_name,
             unit_price_idr=line.unit_price_idr, quantity=line.quantity,
         ) for line in order_lines],
+        shipments=build_order_shipments(db, order.id),
     )
 
 
@@ -159,5 +174,6 @@ def list_my_orders(current_user: User = Depends(get_current_user), db: Session =
                 product_id=line.product_id, store_id=line.store_id, product_name=line.product_name,
                 unit_price_idr=line.unit_price_idr, quantity=line.quantity,
             ) for line in lines],
+            shipments=build_order_shipments(db, order.id),
         ))
     return results
