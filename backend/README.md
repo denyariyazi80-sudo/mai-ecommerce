@@ -196,3 +196,15 @@ The application never sends money back automatically. Admin must first execute a
 If a paid order is refunded before seller fulfillment begins, its seller orders are cancelled and reserved stock is restored. For orders already processing or shipped, the refund remains an admin-managed return case; physical return, inspection, and courier collection still require operational handling. The refund API currently supports one full-order refund request per order, not partial-item refunds.
 
 The admin marketplace ledger response includes gross/fee/net reversal totals and net totals after refunds. These are internal accounting records, not proof of bank settlement. Real payment-provider refund APIs, webhook reconciliation, and automated courier returns remain external integrations.
+
+
+## Returns and dispute case management
+
+- `POST /api/v1/orders/{order_number}/cases` — buyer opens one return or dispute case after shipment. Body: `{"case_type":"return|dispute","reason":"...","evidence_url":"https://..." }`. Evidence URL is optional.
+- `GET /api/v1/orders/{order_number}/cases` — buyer checks the case for their own order.
+- `GET /api/v1/seller/order-cases` — seller sees cases associated with their store.
+- `POST /api/v1/seller/order-cases/{case_id}/respond` — seller submits a response. Body: `{"response":"..." }`.
+- `GET /api/v1/admin/order-cases?case_status=open` — admin queue. Supported states: `open`, `seller_responded`, `need_more_info`, `resolved`, `rejected`.
+- `POST /api/v1/admin/order-cases/{case_id}/resolve` — admin sets `action` to `resolved`, `rejected`, or `need_more_info` with a note.
+
+One case per order is enforced to avoid duplicate parallel investigations. A case is available after shipment, not while an order is still pending or processing. Admin resolution is an operational decision and does not itself issue a refund or transfer money. Evidence is currently stored as a user-supplied HTTPS URL; file upload, malware scanning, retention policy, and evidence moderation must be added before production.
