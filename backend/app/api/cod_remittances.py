@@ -10,6 +10,7 @@ from app.models import Order, SellerOrder, Store, User
 from app.cod_remittance_models import CodRemittance
 from app.cod_remittance_schemas import CodRemittanceCreate, CodRemittanceReview
 from app.accounting import record_verified_order_payment
+from app.affiliate_commissions import mark_order_commissions_paid
 
 router = APIRouter(tags=["COD remittance"])
 
@@ -143,6 +144,7 @@ def review_cod_remittance(remittance_id: int, payload: CodRemittanceReview, admi
             if unpaid.rowcount != 1:
                 db.rollback()
                 raise HTTPException(status_code=409, detail="COD order payment state has changed")
+            mark_order_commissions_paid(db, order.id)
     db.commit()
     db.refresh(item)
     db.refresh(order)
