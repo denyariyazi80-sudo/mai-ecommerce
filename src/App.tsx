@@ -1,5 +1,6 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Heart, Loader2, LogIn, LogOut, Search, ShoppingBag, Store, Truck, UserRound, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
+import { ArrowRight, Heart, Loader2, LogOut, Search, ShoppingBag, Store, Truck, UserRound, X } from 'lucide-react'
 
 const API = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
 type User = { id: number; email: string; full_name: string; role: string; status: string }
