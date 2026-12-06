@@ -7,7 +7,7 @@ from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import Product, Store, User
 from app.affiliate_models import AffiliateProfile, AffiliateProductLink, AffiliateCommission
-from app.affiliate_schemas import AffiliateApply, AffiliateLinkCreate, AffiliateReview
+from app.affiliate_schemas import AffiliateApply, AffiliateLinkCreate, AffiliateReview, AffiliateCommissionPayoutConfirm
 
 router = APIRouter(tags=["affiliate creator center"])
 
@@ -104,3 +104,71 @@ def review_affiliate_application(profile_id: int, payload: AffiliateReview, admi
     db.commit()
     db.refresh(profile)
     return _profile_data(profile)
+
+
+@router.get("/admin/affiliate-commissions")
+def list_affiliate_commissions(
+    commission_status: str = "payable",
+    _admin_user: User = Depends(_admin),
+    db: Session = Depends(get_db),
+):
+    if commission_status not in {"pending_payment", "pending_delivery", "payable", "paid", "reversed", "void"}:
+        raise HTTPException(status_code=422, detail="Invalid affiliate commission status")
+    rows = db.scalars(
+        select(AffiliateCommission)
+        .where(AffiliateCommission.status == commission_status)
+        .order_by(AffiliateCommission.created_at.asc(), AffiliateCommission.id.asc())
+    ).all()
+    return [{
+        "id": row.id,
+        "order_id": row.order_id,
+        "affiliate_user_id": row.affiliate_user_id,
+        "product_id": row.product_id,
+        "eligible_sales_idr": row.eligible_sales_idr,
+        "commission_amount_idr": row.commission_amount_idr,
+        "status": row.status,
+        "payout_reference": row.payout_reference,
+        "paid_at": row.paid_at.isoformat() if row.paid_at else None,
+    } for row in rows]
+
+
+@router.post("/admin/affiliate-commissions/{commission_id}/confirm-paid")
+def confirm_affiliate_commission_paid(
+    commission_id: int,
+    payload: AffiliateCommissionPayoutConfirm,
+    admin: User = Depends(_admin),
+    db: Session = Depends(get_db),
+):
+    commission = db.get(AffiliateCommission, commission_id)
+    if commission is None:
+        raise HTTPException(status_code=404, detail="Affiliate commission not found")
+    if commission.status != "payable":
+        raise HTTPException(status_code=409, detail="Only payable commissions can be marked as paid")
+    claimed = db.execute(
+        update(AffiliateCommission)
+        .where(
+            AffiliateCommission.id == commission_id,
+            AffiliateCommission.status == "payable",
+        )
+        .values(
+            status="paid",
+            payout_reference=payload.payout_reference.strip(),
+            paid_by_user_id=admin.id,
+            paid_at=datetime.now(timezone.utc),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    if claimed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Commission payout was already processed")
+    db.commit()
+    db.refresh(commission)
+    return {
+        "id": commission.id,
+        "order_id": commission.order_id,
+        "affiliate_user_id": commission.affiliate_user_id,
+        "commission_amount_idr": commission.commission_amount_idr,
+        "status": commission.status,
+        "payout_reference": commission.payout_reference,
+        "paid_at": commission.paid_at.isoformat() if commission.paid_at else None,
+    }
