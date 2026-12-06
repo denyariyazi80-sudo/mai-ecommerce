@@ -16,8 +16,8 @@ export default function BuyerRewardsCenter({ request, notify, onBalance }: Props
   const [busy, setBusy] = useState<number | null>(null)
   const refresh = async () => {
     try {
-      const [m, v, r] = await Promise.all([request('/rewards/missions'), request('/rewards/vouchers'), request('/rewards/me')])
-      setMissions(m); setVouchers(v); onBalance(r.balance_points)
+      const [m, v, r, history] = await Promise.all([request('/rewards/missions'), request('/rewards/vouchers'), request('/rewards/me'), request('/rewards/redemptions')])
+      setMissions(m); setVouchers(v); setRedemptions(history); onBalance(r.balance_points)
     } catch { /* Keep the storefront usable when rewards are temporarily unavailable. */ }
   }
   useEffect(() => { void refresh() }, [])
