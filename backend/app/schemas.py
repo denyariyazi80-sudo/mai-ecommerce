@@ -6,8 +6,8 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 class RegisterRequest(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=2, max_length=120)
-    phone: str = Field(min_length=8, max_length=30, pattern=r"^[+0-9][0-9+ -]{7,29}$")
-    birth_date: date
+    phone: str = Field(default="", max_length=30, pattern=r"^$|^[+0-9][0-9+ -]{7,29}$")
+    birth_date: date | None = None
     gender: str = Field(pattern=r"^(male|female|prefer_not_to_say)$")
     account_type: str = Field(default="buyer", pattern=r"^(buyer|seller)$")
     password: str = Field(min_length=10, max_length=128)
@@ -24,7 +24,7 @@ class RegisterRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_seller_registration(self):
-        if self.birth_date >= date.today():
+        if self.birth_date and self.birth_date >= date.today():
             raise ValueError("Tanggal lahir harus sebelum hari ini")
         if self.account_type == "seller":
             required = {
