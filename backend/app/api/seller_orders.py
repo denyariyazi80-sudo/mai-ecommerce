@@ -108,7 +108,18 @@ def update_seller_order_status(
             detail=f"Cannot change seller order from {seller_order.status} to {payload.status}",
         )
 
+    previous_seller_status = seller_order.status
     if payload.status == "cancelled":
+        # Conditional status transition ensures stock is restored only once.
+        claimed = db.execute(
+            update(SellerOrder)
+            .where(SellerOrder.id == seller_order.id, SellerOrder.store_id == store.id, SellerOrder.status == previous_seller_status)
+            .values(status="cancelled")
+            .execution_options(synchronize_session=False)
+        )
+        if claimed.rowcount != 1:
+            db.rollback()
+            raise HTTPException(status_code=409, detail="Seller order status changed; refresh and try again")
         lines = db.scalars(select(OrderItem).where(OrderItem.seller_order_id == seller_order.id)).all()
         for line in lines:
             restored = db.execute(
@@ -125,6 +136,15 @@ def update_seller_order_status(
             if not seller_order.courier_name or not seller_order.tracking_number:
                 raise HTTPException(status_code=409, detail="Add courier and tracking number before marking the order as shipped")
             seller_order.shipped_at = datetime.now(timezone.utc)
+        claimed = db.execute(
+            update(SellerOrder)
+            .where(SellerOrder.id == seller_order.id, SellerOrder.store_id == store.id, SellerOrder.status == previous_seller_status)
+            .values(status=payload.status)
+            .execution_options(synchronize_session=False)
+        )
+        if claimed.rowcount != 1:
+            db.rollback()
+            raise HTTPException(status_code=409, detail="Seller order status changed; refresh and try again")
         seller_order.status = payload.status
 
     db.flush()
