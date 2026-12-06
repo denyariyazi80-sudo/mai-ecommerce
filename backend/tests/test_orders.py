@@ -250,7 +250,7 @@ def test_buyer_can_confirm_delivery_only_after_seller_ships(client: TestClient):
     assert client.post("/api/v1/cart/items", headers=buyer_headers,
                        json={"product_id": product_id, "quantity": 1}).status_code == 201
     order = client.post("/api/v1/checkout", headers=buyer_headers,
-                        json={"shipping_address": "Jl. Delivery No. 1, Bandung"}).json()
+                        json={"shipping_address": "Jl. Delivery No. 1, Bandung", "payment_method": "cod"}).json()
     seller_order = client.get("/api/v1/seller/orders", headers=seller_headers).json()[0]
     premature = client.post(f"/api/v1/orders/{order['order_number']}/confirm-delivery", headers=buyer_headers)
     assert premature.status_code == 409
