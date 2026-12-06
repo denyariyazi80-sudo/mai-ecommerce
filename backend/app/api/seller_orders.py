@@ -98,7 +98,7 @@ def update_seller_order_status(
     transitions = {
         "pending": {"processing", "cancelled"},
         "processing": {"shipped", "cancelled"},
-        "shipped": {"completed"},
+        "shipped": set(),  # Delivery completion is confirmed by the buyer, not the seller.
         "completed": set(),
         "cancelled": set(),
     }
