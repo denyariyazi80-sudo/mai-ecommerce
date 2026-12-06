@@ -11,6 +11,8 @@ from app.address_models import BuyerAddress
 from app.accounting import release_completed_order_proceeds
 from app.reward_models import BuyerPointLedgerEntry
 from app.reward_campaign_models import BuyerVoucher, BuyerVoucherRedemption
+from app.affiliate_models import AffiliateProfile, AffiliateProductLink, AffiliateCommission
+from app.affiliate_commissions import void_unpaid_order_commissions, release_order_commissions
 from datetime import datetime, timezone
 from app.api.rewards import _expired
 from app.schemas import CartItemCreate, CartItemUpdate, CartLineResponse, CartResponse, CheckoutRequest, OrderItemResponse, OrderResponse, OrderShipmentResponse
@@ -320,6 +322,7 @@ def cancel_my_order(order_number: str, current_user: User = Depends(get_current_
     order.status = "cancelled"
     for seller_order in seller_orders:
         seller_order.status = "cancelled"
+    void_unpaid_order_commissions(db, order.id)
     db.add(OrderStatusHistory(order_id=order.id, from_status="pending", to_status="cancelled", changed_by_user_id=current_user.id, note="Dibatalkan oleh pembeli; stok dikembalikan"))
     db.commit()
     db.refresh(order)
@@ -360,6 +363,8 @@ def confirm_order_delivery(
         if seller_order.status == "shipped":
             seller_order.status = "completed"
     release_completed_order_proceeds(db, order.id)
+    if order.payment_status == "paid":
+        release_order_commissions(db, order.id)
     # Reward points are issued only after delivery confirmation and verified payment.
     # The unique source constraint prevents duplicate awards for the same order.
     if order.payment_status == "paid":
