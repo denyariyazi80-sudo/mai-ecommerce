@@ -139,3 +139,7 @@ class SellerOrderResponse(BaseModel):
     total_amount_idr: int
     shipping_address: str
     items: list[OrderItemResponse]
+
+
+class ProductStatusUpdate(BaseModel):
+    status: str = Field(pattern=r"^(active|archived)$")
