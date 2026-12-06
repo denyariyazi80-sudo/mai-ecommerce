@@ -195,4 +195,4 @@ def test_affiliate_code_must_match_a_product_in_the_cart(client: TestClient):
         "affiliate_code": link["code"],
     })
     assert response.status_code == 409
-    assert response.json()["detail"] == "Cart is empty"
+    assert response.json()["detail"] == "Kode affiliate tidak sesuai dengan produk dalam keranjang"
