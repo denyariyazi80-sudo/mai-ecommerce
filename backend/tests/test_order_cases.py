@@ -72,7 +72,7 @@ def test_unshipped_order_cannot_open_case(client: TestClient):
         gen.close()
     client.post("/api/v1/cart/items", headers=headers, json={"product_id": product_id, "quantity": 1})
     order = client.post("/api/v1/checkout", headers=headers, json={
-        "shipping_address": "Bandung", "payment_method": "bank_transfer",
+        "shipping_address": "Bandung, Jawa Barat", "payment_method": "bank_transfer",
     }).json()
     response = client.post(f"/api/v1/orders/{order['order_number']}/cases", headers=headers,
         json={"case_type": "dispute", "reason": "Saya ingin mengajukan komplain sekarang"})
