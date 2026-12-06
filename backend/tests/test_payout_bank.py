@@ -42,9 +42,10 @@ def test_seller_bank_account_is_encrypted_and_masked(client: TestClient, monkeyp
     token = register(client, "seller-bank@example.com")
     headers = {"Authorization": f"Bearer {token}"}
     from app.db import get_db
+    from app.main import app
     from app.models import User
 
-    db_generator = get_db()
+    db_generator = app.dependency_overrides[get_db]()
     db = next(db_generator)
     user = db.query(User).filter(User.email == "seller-bank@example.com").one()
     user.role = "seller"
@@ -78,7 +79,6 @@ def test_seller_bank_account_is_encrypted_and_masked(client: TestClient, monkeyp
         )
         assert duplicate.status_code == 409
     finally:
-        db.close()
         try:
             next(db_generator)
         except StopIteration:
@@ -89,9 +89,10 @@ def test_missing_encryption_key_fails_closed(client: TestClient, monkeypatch):
     monkeypatch.setattr(settings, "bank_account_encryption_key", None)
     token = register(client, "seller-no-key@example.com")
     from app.db import get_db
+    from app.main import app
     from app.models import User
 
-    db_generator = get_db()
+    db_generator = app.dependency_overrides[get_db]()
     db = next(db_generator)
     user = db.query(User).filter(User.email == "seller-no-key@example.com").one()
     user.role = "seller"
