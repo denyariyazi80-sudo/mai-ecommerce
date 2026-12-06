@@ -6,6 +6,7 @@ from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import Order, OrderItem, OrderStatusHistory, Product, SellerOrder, User
 from app.refund_models import RefundRequest, MarketplaceLedgerAdjustment
+from app.affiliate_commissions import reverse_order_commissions
 from app.refund_schemas import RefundRequestCreate, RefundReview, RefundConfirmation
 from app.marketplace_ledger_models import MarketplaceLedgerEntry
 from app.wallet_models import SellerWalletAccount, SellerWalletLedgerEntry
@@ -143,6 +144,7 @@ def confirm_refunded(request_id: int, payload: RefundConfirmation, admin: User =
             idempotency_key=f"refund-ledger-{item.id}-{entry.id}"))
         entry.settlement_status = "reversed"
     order.payment_status = "refunded"
+    reverse_order_commissions(db, order.id)
     earned_points = db.scalar(select(BuyerPointLedgerEntry).where(
         BuyerPointLedgerEntry.user_id == order.user_id,
         BuyerPointLedgerEntry.source_type == "completed_order",
