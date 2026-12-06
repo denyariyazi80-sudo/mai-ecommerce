@@ -16,7 +16,17 @@ from app.reward_campaign_models import BuyerMission, BuyerVoucher, BuyerVoucherR
 router = APIRouter(prefix="/rewards", tags=["buyer rewards"])
 
 
-def _today_key() -> str:\n    return datetime.now(ZoneInfo("Asia/Jakarta")).date().isoformat()\n\ndef _expired(value: datetime | None, now: datetime) -> bool:\n    if value is None:\n        return False\n    if value.tzinfo is None:\n        value = value.replace(tzinfo=timezone.utc)\n    return value <= now\n\ndef _balance(db: Session, user_id: int) -> int:
+def _today_key() -> str:
+    return datetime.now(ZoneInfo("Asia/Jakarta")).date().isoformat()
+
+def _expired(value: datetime | None, now: datetime) -> bool:
+    if value is None:
+        return False
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value <= now
+
+def _balance(db: Session, user_id: int) -> int:
     return int(db.scalar(select(func.coalesce(func.sum(BuyerPointLedgerEntry.points), 0)).where(BuyerPointLedgerEntry.user_id == user_id)) or 0)
 
 
