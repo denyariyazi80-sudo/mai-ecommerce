@@ -8,7 +8,7 @@ from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import Order, SellerOrder, Store, User
 from app.payment_models import CodRemittance
-from app.payment_schemas import CodRemittanceCreate, CodRemittanceReview
+from app.cod_remittance_schemas import CodRemittanceCreate, CodRemittanceReview
 
 router = APIRouter(tags=["COD remittance"])
 
