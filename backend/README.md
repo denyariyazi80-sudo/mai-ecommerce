@@ -79,10 +79,10 @@ All moderation endpoints require an authenticated account whose role is already 
 - `POST /api/v1/cart/items` — add a product using `product_id` and `quantity`.
 - `PATCH /api/v1/cart/items/{product_id}` — change item quantity.
 - `DELETE /api/v1/cart/items/{product_id}` — remove an item.
-- `POST /api/v1/checkout` — create a pending, unpaid order from the cart and reserve/decrement available stock.
+- `POST /api/v1/checkout` — create a pending, unpaid order from the cart, record `payment_method` (`qris`, `bank_transfer`, `ewallet`, or `cod`), and reserve/decrement available stock.
 - `GET /api/v1/orders` — view the authenticated buyer's order history.
 
-Checkout currently records a shipping address and an unpaid order only. It does not charge a customer, calculate shipping fees, create a courier booking, or confirm COD. Payment and delivery integrations are separate future work.
+Checkout records the selected payment method and creates an unpaid order. Supported method values are `qris`, `bank_transfer`, `ewallet`, and `cod`. This is selection/storage only: no QRIS code, bank virtual account, e-wallet charge, payment webhook, or COD confirmation is generated. A real payment provider and its sandbox credentials are required before accepting money. Shipping fees, courier booking, and tracking are also not active.
 
 
 ## Seller order management
