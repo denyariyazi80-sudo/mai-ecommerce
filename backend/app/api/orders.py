@@ -10,6 +10,9 @@ from app.models import CartItem, Order, OrderItem, OrderStatusHistory, Product, 
 from app.address_models import BuyerAddress
 from app.accounting import release_completed_order_proceeds
 from app.reward_models import BuyerPointLedgerEntry
+from app.reward_campaign_models import BuyerVoucher, BuyerVoucherRedemption
+from datetime import datetime, timezone
+from app.api.rewards import _expired
 from app.schemas import CartItemCreate, CartItemUpdate, CartLineResponse, CartResponse, CheckoutRequest, OrderItemResponse, OrderResponse, OrderShipmentResponse
 
 router = APIRouter(tags=["cart and orders"])
@@ -132,10 +135,31 @@ def checkout(payload: CheckoutRequest, current_user: User = Depends(get_current_
     else:
         shipping_address = payload.shipping_address.strip()
 
+    redemption = None
+    voucher = None
+    discount = 0
+    if payload.voucher_redemption_code:
+        redemption = db.scalar(select(BuyerVoucherRedemption).where(
+            BuyerVoucherRedemption.redemption_code == payload.voucher_redemption_code,
+            BuyerVoucherRedemption.user_id == current_user.id,
+            BuyerVoucherRedemption.status == "issued",
+        ))
+        if redemption is None:
+            raise HTTPException(status_code=404, detail="Kode voucher tidak ditemukan atau sudah digunakan")
+        voucher = db.get(BuyerVoucher, redemption.voucher_id)
+        if voucher is None or not voucher.is_active or _expired(voucher.expires_at, datetime.now(timezone.utc)):
+            raise HTTPException(status_code=409, detail="Voucher sudah tidak berlaku")
+        if total < voucher.min_spend_idr:
+            raise HTTPException(status_code=409, detail=f"Minimum belanja voucher adalah Rp{voucher.min_spend_idr:,}")
+        discount = total * voucher.discount_value // 100 if voucher.discount_type == "percent" else voucher.discount_value
+        discount = min(discount, total - 1)
+    payable = total - discount
+
     order = Order(
         user_id=current_user.id, order_number=f"MAI-{uuid4().hex[:12].upper()}",
         status="pending", payment_status="unpaid", payment_method=payload.payment_method,
-        total_amount_idr=total, shipping_address=shipping_address,
+        total_amount_idr=payable, subtotal_amount_idr=total, discount_amount_idr=discount,
+        voucher_redemption_id=redemption.id if redemption else None, shipping_address=shipping_address,
     )
     db.add(order)
     db.flush()
@@ -163,6 +187,16 @@ def checkout(payload: CheckoutRequest, current_user: User = Depends(get_current_
             unit_price_idr=product.price_idr, quantity=cart_item.quantity,
         ))
         db.delete(cart_item)
+
+    if discount and seller_orders:
+        remaining = discount
+        seller_rows = list(seller_orders.values())
+        for index, seller_order in enumerate(seller_rows):
+            share = remaining if index == len(seller_rows) - 1 else discount * seller_order.total_amount_idr // total
+            seller_order.total_amount_idr -= share
+            remaining -= share
+    if redemption is not None:
+        redemption.status = "used"
 
     db.commit()
     db.refresh(order)
