@@ -155,3 +155,12 @@ Wishlist records are private to their owner. Products that are inactive or belon
 - A referred account can be attributed only once; self-referrals and duplicate attribution are blocked by database constraints.
 
 This release records signup attribution only. It does not calculate commissions, award points, or process payouts. Commission rates and eligibility must be approved as commercial policy, and a trusted payment confirmation/webhook is required before any order-based commission can be earned.
+
+## Manual bank transfer confirmation and review
+
+- `GET /api/v1/orders/{order_number}/payment-submission` — buyer views their own transfer confirmation, if submitted.
+- `POST /api/v1/orders/{order_number}/payment-submission` — buyer submits the exact order amount, payer name, and bank transfer reference for a `bank_transfer` order.
+- `GET /api/v1/admin/payment-submissions?submission_status=pending_review` — administrators review the pending queue.
+- `POST /api/v1/admin/payment-submissions/{submission_id}/review` — administrator verifies or rejects a submission with a review note.
+
+A buyer submission never marks an order as paid. Only an authenticated administrator can approve it, and the administrator must independently match the amount, sender, reference, and actual bank statement before approving. Review transitions are conditional to prevent duplicate or concurrent approval. Rejected submissions may be corrected and resubmitted. This is a manual internal workflow only: it does not connect to a bank, collect funds, validate a transfer reference with a bank, or replace a payment gateway. QRIS, e-wallet, virtual-account, payment webhook, refund, and settlement integrations remain separate work.
