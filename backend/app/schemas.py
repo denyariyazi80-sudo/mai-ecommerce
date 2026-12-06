@@ -115,6 +115,14 @@ class OrderItemResponse(BaseModel):
     quantity: int
 
 
+class OrderShipmentResponse(BaseModel):
+    store_id: int
+    status: str
+    courier_name: str | None = None
+    tracking_number: str | None = None
+    shipped_at: str | None = None
+
+
 class OrderResponse(BaseModel):
     order_number: str
     status: str
@@ -123,6 +131,7 @@ class OrderResponse(BaseModel):
     total_amount_idr: int
     shipping_address: str
     items: list[OrderItemResponse]
+    shipments: list[OrderShipmentResponse] = []
 
 
 class SellerOrderStatusUpdate(BaseModel):
