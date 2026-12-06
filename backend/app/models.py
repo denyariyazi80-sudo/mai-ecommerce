@@ -194,3 +194,5 @@ class OrderStatusHistory(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
 from app.payment_models import BankTransferSubmission  # noqa: E402,F401
+
+from app.cod_remittance_models import CodRemittance  # noqa: E402,F401
