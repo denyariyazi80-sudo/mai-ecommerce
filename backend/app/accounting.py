@@ -36,11 +36,10 @@ def record_verified_order_payment(db: Session, order: Order) -> None:
             wallet = SellerWalletAccount(user_id=store.owner_user_id)
             db.add(wallet)
             db.flush()
-        wallet.pending_balance_idr += net
-        now_key = f"sale-pending-{seller_order.id}"
+        recovery_offset = min(wallet.recovery_due_balance_idr, net)\n        wallet.recovery_due_balance_idr -= recovery_offset\n        wallet.pending_balance_idr += net - recovery_offset\n        now_key = f"sale-pending-{seller_order.id}"
         db.add(SellerWalletLedgerEntry(
             wallet_account_id=wallet.id, seller_user_id=store.owner_user_id,
-            entry_type="sale_pending", balance_bucket="pending", amount_idr=seller_order.total_amount_idr,
+            entry_type="sale_pending", balance_bucket="pending", amount_idr=seller_order.total_amount_idr - recovery_offset,
             source_type="seller_order", source_id=str(seller_order.id),
             idempotency_key=now_key, description="Hasil penjualan bersih ditahan sampai pesanan selesai",
         ))
