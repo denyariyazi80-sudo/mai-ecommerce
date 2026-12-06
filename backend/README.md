@@ -135,3 +135,12 @@ Reviews require a matching completed seller sub-order containing the product and
 ### Production configuration guard
 
 The settings validator fails application startup when `APP_ENV=production` is combined with the development/default JWT secret, a JWT secret shorter than 32 characters, wildcard CORS, or an access-token lifetime outside 5–60 minutes. This is a guardrail, not a complete production security review. Use HTTPS, a managed secret store, rate limiting, verified email, password recovery, session revocation, and security monitoring before launch.
+
+
+## Buyer wishlist
+
+- `GET /api/v1/wishlist` — list the authenticated buyer's saved active products.
+- `POST /api/v1/wishlist/{product_id}` — save an active product.
+- `DELETE /api/v1/wishlist/{product_id}` — remove a saved product.
+
+Wishlist records are private to their owner. Products that are inactive or belong to inactive stores cannot be newly saved and are excluded from the returned list. A database uniqueness constraint prevents duplicate product entries per buyer.
