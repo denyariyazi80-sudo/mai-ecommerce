@@ -20,7 +20,9 @@ RAMEIN! adalah marketplace multi-seller dan social-commerce milik MAI Solution H
 - Katalog produk aktif, pencarian, dan filter kategori.
 - Keranjang belanja dan penghapusan item.
 - Checkout yang membuat pesanan multi-seller dan mengurangi stok secara kondisional.
-- Riwayat pesanan.
+- Riwayat pesanan, rincian pengiriman per toko, dan riwayat perubahan status.
+- Pembatalan pesanan yang masih pending dan belum dibayar; stok dipulihkan secara aman.
+- Buku alamat buyer (tambah, ubah, hapus, dan alamat utama).
 
 ### Seller
 - Pengajuan menjadi seller dengan data NIB 13 digit, bentuk usaha, KBLI, dan alamat kegiatan usaha.
@@ -113,7 +115,7 @@ Data rekening pencairan seller disimpan terenkripsi menggunakan Fernet. Set `BAN
 - Ongkir real-time, booking kurir, label, pickup, dan tracking ekspedisi.
 - Affiliate attribution, komisi, voucher, loyalty points, missions/games. Payout request dan ledger dasar tersedia, tetapi belum ada sumber kredit saldo otomatis atau integrasi disbursement bank/PJP.
 - Upload media produk, email/WhatsApp notification, rate limiting, refresh-token/session management, audit log lengkap, observability, dan backup/restore.
-- PWA installability dan native Android/iOS.
+- Native Android/iOS dan push notification belum tersedia. PWA web app-shell, manifest, ikon, dan service worker sudah disiapkan; perlu validasi installability lintas perangkat/browser sebelum dinyatakan siap rilis. Cache offline tidak mencakup API atau transaksi.
 
 Checkout saat ini hanya membuat pesanan berstatus `unpaid`; tidak ada pembayaran uang sungguhan yang diproses. Status `shipped` saat ini adalah perubahan manual seller, bukan bukti pengiriman dari kurir.
 
