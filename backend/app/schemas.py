@@ -175,3 +175,12 @@ class ProductReviewResponse(BaseModel):
     title: str
     comment: str
     created_at: str
+
+
+class WishlistItemResponse(BaseModel):
+    product_id: int
+    product_name: str
+    slug: str
+    price_idr: int
+    stock_quantity: int
+    created_at: str
