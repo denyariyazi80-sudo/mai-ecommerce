@@ -14,24 +14,25 @@ def upgrade() -> None:
     inspector = sa.inspect(bind)
     user_columns = {c["name"] for c in inspector.get_columns("users")}
     if "phone" not in user_columns:
-        op.add_column("users", sa.Column("phone", sa.String(length=30), nullable=False, server_default=""))
+        op.add_column("users", sa.Column("phone", sa.String(length=30), nullable=False, server_default=sa.text("''")))
     if "birth_date" not in user_columns:
         op.add_column("users", sa.Column("birth_date", sa.Date(), nullable=True))
     if "gender" not in user_columns:
-        op.add_column("users", sa.Column("gender", sa.String(length=20), nullable=False, server_default="prefer_not_to_say"))
+        op.add_column("users", sa.Column("gender", sa.String(length=20), nullable=False, server_default=sa.text("'prefer_not_to_say'")))
 
     seller_columns = {c["name"] for c in inspector.get_columns("seller_applications")}
-    additions = [
-        ("store_name", sa.String(length=160), ""),
-        ("product_categories", sa.String(length=500), ""),
-        ("mall_opt_in", sa.Boolean(), False),
-        ("homepage_ads_opt_in", sa.Boolean(), False),
-        ("game_promotion_opt_in", sa.Boolean(), False),
-        ("event_interests", sa.String(length=500), ""),
-    ]
-    for name, column_type, default in additions:
-        if name not in seller_columns:
-            op.add_column("seller_applications", sa.Column(name, column_type, nullable=False, server_default=sa.text("false") if isinstance(column_type, sa.Boolean) else str(default) if default else ""))
+    if "store_name" not in seller_columns:
+        op.add_column("seller_applications", sa.Column("store_name", sa.String(length=160), nullable=False, server_default=sa.text("''")))
+    if "product_categories" not in seller_columns:
+        op.add_column("seller_applications", sa.Column("product_categories", sa.String(length=500), nullable=False, server_default=sa.text("''")))
+    if "mall_opt_in" not in seller_columns:
+        op.add_column("seller_applications", sa.Column("mall_opt_in", sa.Boolean(), nullable=False, server_default=sa.false()))
+    if "homepage_ads_opt_in" not in seller_columns:
+        op.add_column("seller_applications", sa.Column("homepage_ads_opt_in", sa.Boolean(), nullable=False, server_default=sa.false()))
+    if "game_promotion_opt_in" not in seller_columns:
+        op.add_column("seller_applications", sa.Column("game_promotion_opt_in", sa.Boolean(), nullable=False, server_default=sa.false()))
+    if "event_interests" not in seller_columns:
+        op.add_column("seller_applications", sa.Column("event_interests", sa.String(length=500), nullable=False, server_default=sa.text("''")))
 
 
 def downgrade() -> None:
