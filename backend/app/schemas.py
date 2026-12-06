@@ -96,6 +96,13 @@ class SellerApplicationResponse(BaseModel):
     event_interests: str = ""
 
 
+class SellerProgramPreferencesUpdate(BaseModel):
+    mall_opt_in: bool = False
+    homepage_ads_opt_in: bool = False
+    game_promotion_opt_in: bool = False
+    event_interests: list[str] = Field(default_factory=list, max_length=20)
+
+
 class StoreCreate(BaseModel):
     name: str = Field(min_length=2, max_length=160)
     slug: str = Field(min_length=3, max_length=180, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
