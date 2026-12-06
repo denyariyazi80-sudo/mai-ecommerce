@@ -9,11 +9,17 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column(
-        "orders",
-        sa.Column("payment_method", sa.String(length=30), nullable=False, server_default="bank_transfer"),
-    )
+    # The initial baseline creates the current ORM metadata on a fresh DB.
+    # Keep this revision compatible with both that schema and older databases.
+    columns = {column["name"] for column in sa.inspect(op.get_bind()).get_columns("orders")}
+    if "payment_method" not in columns:
+        op.add_column(
+            "orders",
+            sa.Column("payment_method", sa.String(length=30), nullable=False, server_default="bank_transfer"),
+        )
 
 
 def downgrade() -> None:
-    op.drop_column("orders", "payment_method")
+    columns = {column["name"] for column in sa.inspect(op.get_bind()).get_columns("orders")}
+    if "payment_method" in columns:
+        op.drop_column("orders", "payment_method")
