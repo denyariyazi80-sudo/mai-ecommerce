@@ -3,12 +3,14 @@ import { Gamepad2, RotateCw, Sparkles, Trophy } from 'lucide-react'
 
 type Requester = (path: string, options?: RequestInit) => Promise<any>
 type Game = { game_type: string; played_today: boolean }
-type Leader = { rank: number; display_name: string; points: number; is_me: boolean }\ntype Campaign = { game_type: string; question: string; title: string }
+type Leader = { rank: number; display_name: string; points: number; is_me: boolean }
+type Campaign = { game_type: string; question: string; title: string }
 type Props = { request: Requester; notify: (message: string) => void; onBalance: (points: number) => void }
 
 export default function RameinGameCenter({ request, notify, onBalance }: Props) {
   const [games, setGames] = useState<Game[]>([])
-  const [leaders, setLeaders] = useState<Leader[]>([])\n  const [quizQuestion, setQuizQuestion] = useState('Ibu kota Provinsi Jawa Barat adalah?')
+  const [leaders, setLeaders] = useState<Leader[]>([])
+  const [quizQuestion, setQuizQuestion] = useState('Ibu kota Provinsi Jawa Barat adalah?')
   const [busy, setBusy] = useState(false)
   const [answer, setAnswer] = useState('')
   const refresh = async () => { try { const [data, board, campaigns] = await Promise.all([request('/games/me'), request('/games/leaderboard'), request('/games/campaigns/active')]); setGames(data.games || []); setLeaders(board || []); const quiz = (campaigns as Campaign[]).find(item => item.game_type === 'quiz'); if (quiz?.question) setQuizQuestion(quiz.question) } catch { /* Games remain optional if API is unavailable. */ } }
