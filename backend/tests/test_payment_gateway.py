@@ -76,3 +76,13 @@ def test_expired_payment_cancels_order_and_restores_stock_once():
     finally:
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
+
+def test_midtrans_notification_rejects_malformed_json(client):
+    response = client.post(
+        "/api/v1/payments/midtrans/notification",
+        content="{not-json",
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid JSON payment notification body"
