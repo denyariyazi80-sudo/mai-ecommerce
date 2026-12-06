@@ -169,3 +169,49 @@ def test_buyer_cannot_cancel_order_after_processing_started(client: TestClient):
 
     response = client.post(f"/api/v1/orders/{order['order_number']}/cancel", headers=headers)
     assert response.status_code == 409
+
+
+def test_checkout_uses_only_buyers_own_saved_address(client: TestClient):
+    registered = client.post("/api/v1/auth/register", json={
+        "email": "saved-address-checkout@example.com", "full_name": "Address Buyer",
+        "password": "strong-password-123",
+    })
+    token = registered.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    address = client.post("/api/v1/addresses", headers=headers, json={
+        "recipient_name": "Penerima Uji", "phone": "081234567890",
+        "label": "Rumah", "province": "Jawa Barat", "city": "Bandung",
+        "district": "Coblong", "postal_code": "40132",
+        "address_line": "Jl. Dago No. 10",
+    })
+    assert address.status_code == 201
+    assert address.json()["is_default"] is True
+
+    invalid = client.post("/api/v1/checkout", headers=headers, json={"address_id": 99999})
+    assert invalid.status_code == 409  # Cart is empty before address resolution.
+
+    from app.db import get_db
+    from app.models import Product, Store
+    db_generator = app.dependency_overrides[get_db]()
+    db = next(db_generator)
+    try:
+        store = Store(owner_user_id=registered.json()["user"]["id"], name="Toko Alamat", slug="toko-alamat-checkout", status="active")
+        db.add(store)
+        db.flush()
+        product = Product(store_id=store.id, name="Produk Alamat", slug="produk-alamat-checkout", price_idr=30000, stock_quantity=4, status="active")
+        db.add(product)
+        db.commit()
+        product_id = product.id
+    finally:
+        db_generator.close()
+
+    assert client.post("/api/v1/cart/items", headers=headers, json={"product_id": product_id, "quantity": 1}).status_code == 201
+    checkout = client.post("/api/v1/checkout", headers=headers, json={"address_id": address.json()["id"]})
+    assert checkout.status_code == 201
+    shipping = checkout.json()["shipping_address"]
+    assert "Penerima Uji" in shipping and "Jl. Dago No. 10" in shipping and "40132" in shipping
+
+
+def test_checkout_requires_saved_or_manual_address(client: TestClient):
+    response = client.post("/api/v1/checkout", json={})
+    assert response.status_code == 401
