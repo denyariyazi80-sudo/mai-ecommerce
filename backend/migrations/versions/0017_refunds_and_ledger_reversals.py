@@ -53,6 +53,7 @@ def upgrade() -> None:
         op.create_check_constraint("ck_wallet_recovery_due_nonnegative", "seller_wallet_accounts", "recovery_due_balance_idr >= 0")
 
 def downgrade() -> None:
+    op.drop_constraint("ck_wallet_recovery_due_nonnegative", "seller_wallet_accounts", type_="check")
     op.drop_column("seller_wallet_accounts", "recovery_due_balance_idr")
     for col in ("seller_user_id", "order_id", "refund_request_id", "ledger_entry_id", "id"):
         op.drop_index(f"ix_marketplace_ledger_adjustments_{col}", table_name="marketplace_ledger_adjustments")
