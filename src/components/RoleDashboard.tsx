@@ -13,6 +13,8 @@ type PayoutBankAccount = { id: number; bank_code: string; bank_name: string; acc
 type WalletData = { available_balance_idr: number; pending_balance_idr: number; reserved_balance_idr: number; withdrawal_minimum_idr: number; payout_available: boolean }
 type WalletEntry = { id: number; entry_type: string; balance_bucket: string; amount_idr: number; source_type: string; source_id: string; description: string; created_at: string }
 type PayoutRequest = { id: number; amount_idr: number; status: string; bank_name: string; masked_account_number: string; seller_note?: string | null; admin_note?: string | null; created_at: string }
+type AdminSummary = { users_total: number; buyers_total: number; sellers_total: number; seller_applications_pending: number; stores_active: number; products_total: number; products_active: number; orders_total: number; orders_pending: number; orders_cancelled: number; gross_order_value_idr: number }
+type AdminOrder = { order_number: string; user_id: number; status: string; payment_status: string; payment_method: string; total_amount_idr: number; created_at: string; seller_orders: { store_id: number; status: string; total_amount_idr: number }[] }
 const money = (value: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value)
 
 export default function RoleDashboard({ role, request, notify }: Props) {
@@ -32,6 +34,9 @@ export default function RoleDashboard({ role, request, notify }: Props) {
   const [walletLedger, setWalletLedger] = useState<WalletEntry[]>([])
   const [payoutRequests, setPayoutRequests] = useState<PayoutRequest[]>([])
   const [pendingPayoutRequests, setPendingPayoutRequests] = useState<PayoutRequest[]>([])
+  const [adminSummary, setAdminSummary] = useState<AdminSummary | null>(null)
+  const [adminOrders, setAdminOrders] = useState<AdminOrder[]>([])
+  const [adminOrderFilter, setAdminOrderFilter] = useState('all')
   const [payoutAmount, setPayoutAmount] = useState('')
   const [bankForm, setBankForm] = useState({ bank_code: 'BCA', bank_name: 'Bank Central Asia', account_holder_name: '', account_number: '' })
   const [form, setForm] = useState({ name: '', slug: '', description: '', category_name: 'Fashion', price_idr: '', stock_quantity: '' })
@@ -52,14 +57,16 @@ export default function RoleDashboard({ role, request, notify }: Props) {
         setProducts(p); setSellerOrders(o)
       } else { setProducts([]); setSellerOrders([]) }
     } else if (role === 'admin') {
-      const [applicationData, legalData, bankData, payoutData, programInterestData] = await Promise.all([
+      const [applicationData, legalData, bankData, payoutData, programInterestData, summaryData, orderData] = await Promise.all([
         request('/admin/seller-applications?application_status=pending'),
         request('/admin/seller-legal-profiles?legal_status=pending_review'),
         request('/admin/payout-bank-accounts?verification_status=pending_review'),
         request('/admin/payout-requests?request_status=pending_review'),
         request('/admin/seller-program-interests'),
+        request('/admin/dashboard/summary'),
+        request('/admin/orders?limit=100'),
       ])
-      setApplications(applicationData); setLegalProfiles(legalData); setPendingBankAccounts(bankData); setPendingPayoutRequests(payoutData); setSellerProgramInterests(programInterestData)
+      setApplications(applicationData); setLegalProfiles(legalData); setPendingBankAccounts(bankData); setPendingPayoutRequests(payoutData); setSellerProgramInterests(programInterestData); setAdminSummary(summaryData); setAdminOrders(orderData)
     }
   }, [request, role])
   useEffect(() => { void refresh().catch(e => notify(e instanceof Error ? e.message : 'Gagal memuat dashboard')) }, [refresh, notify])
@@ -167,6 +174,22 @@ export default function RoleDashboard({ role, request, notify }: Props) {
 
   if (role === 'admin') return panel('Admin marketplace · Legalitas & moderasi seller',
     <div className="space-y-6">
+      <section className="rounded-3xl border border-orange-100 bg-gradient-to-br from-orange-50 to-amber-50 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-black text-slate-900">Ringkasan marketplace</h3><p className="text-xs text-slate-500">Data operasional terbaru dari database MAI E-Commerce</p></div><button onClick={() => void refresh()} className="rounded-full bg-orange-500 px-4 py-2 text-xs font-bold text-white">Muat ulang</button></div>
+        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+          {[
+            ['Total pengguna', adminSummary?.users_total ?? 0], ['Pembeli', adminSummary?.buyers_total ?? 0],
+            ['Seller', adminSummary?.sellers_total ?? 0], ['Toko aktif', adminSummary?.stores_active ?? 0],
+            ['Produk aktif', adminSummary?.products_active ?? 0], ['Total pesanan', adminSummary?.orders_total ?? 0],
+            ['Pesanan pending', adminSummary?.orders_pending ?? 0], ['Pesanan batal', adminSummary?.orders_cancelled ?? 0],
+          ].map(([label,value]) => <div key={String(label)} className="rounded-2xl border border-white bg-white/90 p-3"><p className="text-[11px] font-semibold text-slate-500">{label}</p><p className="mt-1 text-xl font-black text-slate-900">{Number(value).toLocaleString('id-ID')}</p></div>)}
+        </div>
+        <div className="mt-3 rounded-2xl bg-white p-4"><p className="text-xs text-slate-500">Nilai bruto pesanan tercatat (bukan pendapatan bersih / dana diterima)</p><p className="mt-1 text-2xl font-black text-orange-600">{money(adminSummary?.gross_order_value_idr || 0)}</p></div>
+      </section>
+      <section className="rounded-2xl border bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold text-mai-forest">Manajemen pesanan</h3><p className="text-xs text-slate-500">Pantau pembayaran dan pemenuhan per toko. Pembayaran belum diverifikasi gateway.</p></div><select value={adminOrderFilter} onChange={e => setAdminOrderFilter(e.target.value)} className="rounded-xl border px-3 py-2 text-sm"><option value="all">Semua status</option><option value="pending">Pending</option><option value="processing">Diproses</option><option value="shipped">Dikirim</option><option value="completed">Selesai</option><option value="cancelled">Dibatalkan</option></select></div>
+        <div className="mt-3 space-y-3">{adminOrders.filter(o => adminOrderFilter === 'all' || o.status === adminOrderFilter).length ? adminOrders.filter(o => adminOrderFilter === 'all' || o.status === adminOrderFilter).map(o => <article key={o.order_number} className="rounded-2xl border border-slate-100 bg-slate-50 p-4"><div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-bold text-slate-900">{o.order_number}</p><p className="text-xs text-slate-500">Pembeli #{o.user_id} · {new Date(o.created_at).toLocaleString('id-ID')}</p></div><span className="rounded-full bg-white px-3 py-1 text-xs font-bold uppercase text-slate-700">{o.status}</span></div><div className="mt-3 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-amber-100 px-2 py-1 font-semibold text-amber-800">Pembayaran: {o.payment_status}</span><span className="rounded-full bg-white px-2 py-1 text-slate-600">Metode: {o.payment_method}</span></div><div className="mt-3 flex flex-wrap items-center justify-between gap-2"><div className="text-xs text-slate-500">{o.seller_orders.map((so,i) => <span key={so.store_id}>Toko #{so.store_id}: {so.status}{i < o.seller_orders.length-1 ? ' · ' : ''}</span>)}</div><strong className="text-sm text-slate-900">{money(o.total_amount_idr)}</strong></div></article>) : <p className="py-5 text-center text-sm text-slate-500">Tidak ada pesanan untuk filter ini.</p>}</div>
+      </section>
       <section className="rounded-2xl border bg-white p-5"><h3 className="mb-3 font-bold text-mai-forest">Pemeriksaan NIB</h3><p className="mb-4 text-xs text-slate-500">Periksa nomor dan data usaha melalui OSS atau sumber resmi sebelum menandai terverifikasi. Tombol ini mencatat hasil pemeriksaan manual admin, bukan verifikasi otomatis pemerintah.</p>{legalProfiles.length ? legalProfiles.map(p => <article key={p.id} className="flex flex-col gap-3 border-b py-4 last:border-0 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-bold">NIB {p.nib_number}</p><p className="text-sm text-slate-500">{p.business_entity_type.toUpperCase()} · KBLI {p.kbli_code}</p><p className="text-sm text-slate-500">{p.business_address}</p></div><div className="flex gap-2"><button onClick={() => void verifyLegalProfile(p)} className="rounded-full bg-mai-forest px-4 py-2 text-xs font-bold text-white">Tandai terverifikasi</button><button onClick={() => void rejectLegalProfile(p)} className="rounded-full border px-4 py-2 text-xs font-bold">Perlu perbaikan</button></div></article>) : <p className="text-sm text-slate-500">Tidak ada NIB yang menunggu pemeriksaan.</p>}</section>
       <section className="rounded-2xl border bg-white p-5"><h3 className="mb-3 font-bold text-mai-forest">Permintaan pencairan seller</h3><p className="mb-3 text-xs text-slate-500">Persetujuan admin hanya menandai permintaan siap diteruskan ke mitra pembayaran. Tidak ada transfer otomatis yang dilakukan saat ini.</p>{pendingPayoutRequests.length ? pendingPayoutRequests.map(p => <article key={p.id} className="flex flex-col gap-3 border-b py-4 last:border-0 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-bold">{money(p.amount_idr)} · {p.bank_name}</p><p className="text-sm text-slate-500">{p.masked_account_number} · Permintaan #{p.id}</p></div><div className="flex gap-2"><button onClick={() => void reviewPayoutRequest(p,'approve')} className="rounded-full bg-mai-forest px-4 py-2 text-xs font-bold text-white">Setujui</button><button onClick={() => void reviewPayoutRequest(p,'reject')} className="rounded-full border px-4 py-2 text-xs font-bold">Tolak & kembalikan saldo</button></div></article>) : <p className="text-sm text-slate-500">Belum ada permintaan pencairan.</p>}</section>
       <section className="rounded-2xl border bg-white p-5"><h3 className="mb-3 font-bold text-mai-forest">Verifikasi rekening pencairan seller</h3><p className="mb-3 text-xs text-slate-500">Periksa kesesuaian nama pemilik dan rekening melalui prosedur resmi. Nomor rekening ditampilkan tersamarkan; aplikasi tidak melakukan verifikasi otomatis ke bank.</p>{pendingBankAccounts.length ? pendingBankAccounts.map(a => <article key={a.id} className="flex flex-col gap-3 border-b py-4 last:border-0 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-bold">{a.bank_name} ({a.bank_code}) · {a.masked_account_number}</p><p className="text-sm text-slate-500">{a.account_holder_name}</p></div><div className="flex gap-2"><button onClick={() => void reviewPayoutBank(a,'verify')} className="rounded-full bg-mai-forest px-4 py-2 text-xs font-bold text-white">Tandai valid</button><button onClick={() => void reviewPayoutBank(a,'reject')} className="rounded-full border px-4 py-2 text-xs font-bold">Tolak</button></div></article>) : <p className="text-sm text-slate-500">Tidak ada rekening yang menunggu pemeriksaan.</p>}</section>
