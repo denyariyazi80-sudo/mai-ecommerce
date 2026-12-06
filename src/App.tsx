@@ -80,7 +80,7 @@ function App() {
     event.preventDefault(); setBusy(true); setNotice('')
     try {
       const endpoint = authMode === 'login' ? '/auth/login' : '/auth/register'
-      const payload = authMode === 'login' ? { email: authForm.email, password: authForm.password } : authForm
+      const payload = authMode === 'login' ? { email: authForm.email, password: authForm.password } : { ...authForm, referral_code: authForm.referral_code.trim() || undefined }
       const data = await request(endpoint, { method: 'POST', body: JSON.stringify(payload) }) as AuthResponse
       localStorage.setItem('mai_access_token', data.access_token)
       localStorage.setItem('mai_user', JSON.stringify(data.user))
