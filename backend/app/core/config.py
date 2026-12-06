@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     jwt_secret_key: str = "development-only-change-this-secret"
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
+    bank_account_encryption_key: str | None = None
 
     @model_validator(mode="after")
     def validate_production_security(self):
