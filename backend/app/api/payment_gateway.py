@@ -11,7 +11,7 @@ from app.accounting import record_verified_order_payment
 from app.core.config import settings
 from app.db import get_db
 from app.dependencies import get_current_user
-from app.models import Order, User
+from app.models import Order, OrderItem, OrderStatusHistory, Product, SellerOrder, User
 
 router = APIRouter(tags=["payment gateway"])
 
@@ -102,6 +102,53 @@ async def create_payment_gateway_session(
     }
 
 
+def _expire_unpaid_order(db: Session, order: Order) -> bool:
+    """Cancel an expired unpaid order once and release its reserved inventory."""
+    claimed = db.execute(
+        update(Order)
+        .where(Order.id == order.id, Order.status == "pending", Order.payment_status == "unpaid")
+        .values(status="cancelled")
+        .execution_options(synchronize_session=False)
+    )
+    if claimed.rowcount != 1:
+        return False
+
+    seller_orders = db.scalars(select(SellerOrder).where(SellerOrder.order_id == order.id)).all()
+    if not seller_orders or any(item.status != "pending" for item in seller_orders):
+        db.rollback()
+        return False
+    claimed_sellers = db.execute(
+        update(SellerOrder)
+        .where(SellerOrder.order_id == order.id, SellerOrder.status == "pending")
+        .values(status="cancelled")
+        .execution_options(synchronize_session=False)
+    )
+    if claimed_sellers.rowcount != len(seller_orders):
+        db.rollback()
+        return False
+
+    lines = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
+    for line in lines:
+        restored = db.execute(
+            update(Product)
+            .where(Product.id == line.product_id)
+            .values(stock_quantity=Product.stock_quantity + line.quantity)
+            .execution_options(synchronize_session=False)
+        )
+        if restored.rowcount != 1:
+            db.rollback()
+            return False
+
+    db.add(OrderStatusHistory(
+        order_id=order.id,
+        from_status="pending",
+        to_status="cancelled",
+        changed_by_user_id=None,
+        note="Pembayaran online kedaluwarsa/dibatalkan; stok dikembalikan",
+    ))
+    db.commit()
+    return True
+
 @router.post("/payments/midtrans/notification", include_in_schema=True)
 async def midtrans_notification(request: Request, db: Session = Depends(get_db)):
     payload = await request.json()
@@ -120,7 +167,9 @@ async def midtrans_notification(request: Request, db: Session = Depends(get_db))
         raise HTTPException(status_code=409, detail="Notification amount does not match order total")
     transaction_status = str(payload.get("transaction_status", "")).lower()
     fraud_status = str(payload.get("fraud_status", "")).lower()
-    if transaction_status in {"settlement", "capture"} and (transaction_status == "settlement" or fraud_status == "accept"):
+    if transaction_status in {"expire", "cancel"}:
+        _expire_unpaid_order(db, order)
+    elif transaction_status in {"settlement", "capture"} and (transaction_status == "settlement" or fraud_status == "accept"):
         claimed = db.execute(
             update(Order)
             .where(Order.id == order.id, Order.payment_status == "unpaid", Order.status.in_(["pending", "processing"]), Order.payment_method.in_(PAYMENT_CHANNELS))
