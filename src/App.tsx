@@ -15,6 +15,7 @@ function App() {
   const [products, setProducts] = useState<Product[]>([])
   const [cart, setCart] = useState<Cart>({ items: [], total_quantity: 0, total_amount_idr: 0 })
   const [orders, setOrders] = useState<Order[]>([])
+  const [wishlistIds, setWishlistIds] = useState<number[]>([])
   const [user, setUser] = useState<User | null>(null)
   const [token, setToken] = useState(() => localStorage.getItem('mai_access_token') || '')
   const [query, setQuery] = useState('')
@@ -52,11 +53,12 @@ function App() {
   }, [request, query, category])
 
   const loadPrivateData = useCallback(async () => {
-    if (!token) { setUser(null); setCart({ items: [], total_quantity: 0, total_amount_idr: 0 }); return }
+    if (!token) { setUser(null); setCart({ items: [], total_quantity: 0, total_amount_idr: 0 }); setWishlistIds([]); return }
     try {
-      const [cartData, orderData, profile] = await Promise.all([request('/cart'), request('/orders'), request('/auth/me')])
+      const [cartData, orderData, profile, wishlistData] = await Promise.all([request('/cart'), request('/orders'), request('/auth/me'), request('/wishlist')])
       setCart(cartData)
       setOrders(orderData)
+      setWishlistIds((wishlistData as { product_id: number }[]).map(item => item.product_id))
       setUser(profile as User)
       localStorage.setItem('mai_user', JSON.stringify(profile))
     } catch {
@@ -94,6 +96,21 @@ function App() {
       setCart(data); setNotice('Produk berhasil ditambahkan ke keranjang.')
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Gagal menambahkan produk') }
     finally { setBusy(false) }
+  }
+
+  async function toggleWishlist(productId: number) {
+    if (!token) { setAuthMode('login'); setAuthOpen(true); setNotice('Masuk untuk menyimpan produk favorit.'); return }
+    try {
+      if (wishlistIds.includes(productId)) {
+        await request(`/wishlist/${productId}`, { method: 'DELETE' })
+        setWishlistIds(ids => ids.filter(id => id !== productId))
+        setNotice('Produk dihapus dari wishlist.')
+      } else {
+        await request(`/wishlist/${productId}`, { method: 'POST' })
+        setWishlistIds(ids => [...ids, productId])
+        setNotice('Produk disimpan ke wishlist.')
+      }
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Wishlist gagal diperbarui') }
   }
 
   async function checkout(event: FormEvent) {
@@ -163,7 +180,7 @@ function App() {
 
       <section id="produk" className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
         <div className="mb-7 flex items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-widest text-mai-green">Katalog langsung</p><h2 className="mt-2 text-2xl font-black text-mai-forest sm:text-3xl">Temukan produk pilihan</h2><p className="mt-2 text-sm text-slate-500">Produk ditampilkan dari API marketplace MAI.</p></div><button onClick={() => { setCategory('Semua'); setQuery(''); }} className="text-sm font-bold text-mai-green">Reset filter</button></div>
-        {products.length ? <div className="grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-5">{products.map(product => <article key={product.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-1 hover:shadow-lg"><div className="relative flex aspect-[4/3] items-center justify-center bg-gradient-to-br from-lime-100 to-emerald-50"><span className="text-6xl font-light text-mai-green/40">✦</span><span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-bold text-mai-forest">{product.category_name}</span><button aria-label="Simpan produk" className="absolute right-3 top-3 rounded-full bg-white/90 p-2 text-slate-500"><Heart size={15}/></button></div><div className="p-3 sm:p-4"><h3 className="line-clamp-2 min-h-10 text-sm font-bold text-slate-800">{product.name}</h3><p className="mt-2 text-sm font-extrabold text-mai-green">{money(product.price_idr)}</p><p className="mt-1 text-xs text-slate-400">Stok: {product.stock_quantity}</p><button disabled={busy || product.stock_quantity < 1} onClick={() => void addToCart(product.id)} className="mt-3 w-full rounded-full bg-mai-forest px-3 py-2 text-xs font-bold text-white disabled:opacity-40">Tambah ke keranjang</button></div></article>)}</div> : <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center"><ShoppingBag className="mx-auto text-slate-300" size={34}/><p className="mt-3 font-bold text-slate-700">Belum ada produk yang ditampilkan</p><p className="mt-1 text-sm text-slate-500">Katalog akan terisi setelah seller menerbitkan produk aktif.</p></div>}
+        {products.length ? <div className="grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-5">{products.map(product => <article key={product.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-1 hover:shadow-lg"><div className="relative flex aspect-[4/3] items-center justify-center bg-gradient-to-br from-lime-100 to-emerald-50"><span className="text-6xl font-light text-mai-green/40">✦</span><span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-bold text-mai-forest">{product.category_name}</span><button aria-label={wishlistIds.includes(product.id) ? "Hapus dari wishlist" : "Simpan produk"} onClick={() => void toggleWishlist(product.id)} className={`absolute right-3 top-3 rounded-full bg-white/90 p-2 ${wishlistIds.includes(product.id) ? "text-rose-600" : "text-slate-500"}`}><Heart size={15} fill={wishlistIds.includes(product.id) ? "currentColor" : "none"}/></button></div><div className="p-3 sm:p-4"><h3 className="line-clamp-2 min-h-10 text-sm font-bold text-slate-800">{product.name}</h3><p className="mt-2 text-sm font-extrabold text-mai-green">{money(product.price_idr)}</p><p className="mt-1 text-xs text-slate-400">Stok: {product.stock_quantity}</p><button disabled={busy || product.stock_quantity < 1} onClick={() => void addToCart(product.id)} className="mt-3 w-full rounded-full bg-mai-forest px-3 py-2 text-xs font-bold text-white disabled:opacity-40">Tambah ke keranjang</button></div></article>)}</div> : <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center"><ShoppingBag className="mx-auto text-slate-300" size={34}/><p className="mt-3 font-bold text-slate-700">Belum ada produk yang ditampilkan</p><p className="mt-1 text-sm text-slate-500">Katalog akan terisi setelah seller menerbitkan produk aktif.</p></div>}
       </section>
 
       <section id="seller" className="bg-lime-100/70"><div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8"><div><p className="text-xs font-bold uppercase tracking-widest text-mai-green">Untuk pelaku usaha</p><h2 className="mt-2 text-2xl font-black text-mai-forest">Punya produk? Tumbuh bersama MAI.</h2><p className="mt-2 max-w-xl text-sm leading-6 text-slate-600">Ajukan akun seller dan kelola toko digital melalui marketplace MAI.</p></div><button onClick={() => user ? setSellerOpen(true) : setAuthOpen(true)} className="inline-flex shrink-0 items-center gap-2 rounded-full bg-mai-forest px-6 py-3.5 text-sm font-bold text-white">Ajukan menjadi seller <ArrowRight size={16}/></button></div></section>
