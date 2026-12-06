@@ -27,7 +27,7 @@ export default function AffiliateCenter({ request, products, notify }: Props) {
     try { const result = await request('/affiliates/links', { method: 'POST', body: JSON.stringify({ product_id: Number(selectedProduct) }) }); await refresh(); await navigator.clipboard?.writeText(location.origin + result.share_path); notify('Tautan affiliate dibuat dan disalin.') }
     catch (err) { notify(err instanceof Error ? err.message : 'Tautan gagal dibuat') } finally { setBusy(false) }
   }
-  const loadApplications = async () => { try { setApplications(await request('/admin/affiliate-applications?status=pending_review')) } catch { setApplications([]) } }
+  const loadApplications = async () => { try { setApplications(asArray< any >(await request('/admin/affiliate-applications?status=pending_review'))) } catch { setApplications([]) } }
   const review = async (id: number, action: 'approve'|'reject') => {
     try { await request(`/admin/affiliate-applications/${id}/review`, { method: 'POST', body: JSON.stringify({ action, commission_rate_bps: 500 }) }); await loadApplications(); notify('Pengajuan affiliate diperbarui.') }
     catch (err) { notify(err instanceof Error ? err.message : 'Gagal memproses') }
