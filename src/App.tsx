@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import RoleDashboard from './components/RoleDashboard'
-import { maiLogo } from './maiLogo'
 import { RameinBrand, RameinMark } from './RameinBrand'
 import { ArrowRight, Heart, Loader2, LogOut, Search, ShoppingBag, Store, Truck, UserRound, X } from 'lucide-react'
 
