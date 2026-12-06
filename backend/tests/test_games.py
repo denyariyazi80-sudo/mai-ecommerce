@@ -35,3 +35,19 @@ def test_leaderboard_returns_masked_names_and_points(client: TestClient):
     assert board.json()[0]["is_me"] is True
     assert board.json()[0]["points"] == 15
     assert "•••" in board.json()[0]["display_name"]
+
+
+def test_game_campaign_admin_routes_are_protected(client: TestClient):
+    headers = _buyer(client)
+    assert client.get("/api/v1/games/admin/campaigns", headers=headers).status_code == 403
+    assert client.post("/api/v1/games/admin/campaigns", headers=headers, json={
+        "title": "Quiz Mingguan", "game_type": "quiz",
+        "question": "Ibu kota Jawa Barat?", "answer": "Bandung",
+    }).status_code == 403
+
+def test_active_campaign_endpoint_never_exposes_quiz_answer(client: TestClient):
+    headers = _buyer(client)
+    response = client.get("/api/v1/games/campaigns/active", headers=headers)
+    assert response.status_code == 200
+    assert isinstance(response.json(), list)
+    assert all("answer" not in item for item in response.json())
