@@ -105,3 +105,17 @@ def get_public_store(slug: str, db: Session = Depends(get_db)):
     if store is None:
         raise HTTPException(status_code=404, detail="Store not found")
     return store
+
+
+
+@router.get("/seller/stores/me", response_model=StoreResponse)
+def get_my_store(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role != "seller":
+        raise HTTPException(status_code=403, detail="Approved seller access is required")
+    store = db.scalar(select(Store).where(Store.owner_user_id == current_user.id))
+    if store is None:
+        raise HTTPException(status_code=404, detail="Seller store not found")
+    return store
