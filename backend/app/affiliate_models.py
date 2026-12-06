@@ -22,3 +22,19 @@ class AffiliateProductLink(Base):
     code: Mapped[str] = mapped_column(String(32), nullable=False)
     click_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class AffiliateCommission(Base):
+    __tablename__ = "affiliate_commissions"
+    __table_args__ = (UniqueConstraint("order_id", name="uq_affiliate_commission_order"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    order_id: Mapped[int] = mapped_column(Integer, ForeignKey("orders.id"), index=True, nullable=False)
+    affiliate_user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), index=True, nullable=False)
+    affiliate_link_id: Mapped[int] = mapped_column(Integer, ForeignKey("affiliate_product_links.id"), nullable=False)
+    product_id: Mapped[int] = mapped_column(Integer, ForeignKey("products.id"), nullable=False)
+    eligible_sales_idr: Mapped[int] = mapped_column(Integer, nullable=False)
+    commission_rate_bps: Mapped[int] = mapped_column(Integer, nullable=False)
+    commission_amount_idr: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending_payment")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))

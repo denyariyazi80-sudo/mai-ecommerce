@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import Product, Store, User
-from app.affiliate_models import AffiliateProfile, AffiliateProductLink
+from app.affiliate_models import AffiliateProfile, AffiliateProductLink, AffiliateCommission
 from app.affiliate_schemas import AffiliateApply, AffiliateLinkCreate, AffiliateReview
 
 router = APIRouter(tags=["affiliate creator center"])
@@ -36,7 +36,21 @@ def my_affiliate_profile(user: User = Depends(get_current_user), db: Session = D
     if not profile:
         return None
     links = db.scalars(select(AffiliateProductLink).where(AffiliateProductLink.affiliate_user_id == user.id).order_by(AffiliateProductLink.created_at.desc())).all()
-    return _profile_data(profile) | {"links": [{"id": x.id, "product_id": x.product_id, "code": x.code, "click_count": x.click_count} for x in links]}
+    commissions = db.scalars(select(AffiliateCommission).where(
+        AffiliateCommission.affiliate_user_id == user.id
+    ).order_by(AffiliateCommission.created_at.desc())).all()
+    return _profile_data(profile) | {
+        "links": [{"id": x.id, "product_id": x.product_id, "code": x.code, "click_count": x.click_count} for x in links],
+        "commissions": [{
+            "order_id": x.order_id,
+            "product_id": x.product_id,
+            "eligible_sales_idr": x.eligible_sales_idr,
+            "commission_rate_bps": x.commission_rate_bps,
+            "commission_amount_idr": x.commission_amount_idr,
+            "status": x.status,
+            "created_at": x.created_at.isoformat(),
+        } for x in commissions],
+    }
 
 @router.post("/affiliates/links", status_code=201)
 def create_product_link(payload: AffiliateLinkCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):

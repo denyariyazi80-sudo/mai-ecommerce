@@ -8,6 +8,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.accounting import record_verified_order_payment
+from app.affiliate_commissions import mark_order_commissions_paid
 from app.core.config import settings
 from app.db import get_db
 from app.dependencies import get_current_user
@@ -181,6 +182,7 @@ async def midtrans_notification(request: Request, db: Session = Depends(get_db))
         )
         if claimed.rowcount == 1:
             record_verified_order_payment(db, order)
+            mark_order_commissions_paid(db, order.id)
             db.commit()
         else:
             db.rollback()

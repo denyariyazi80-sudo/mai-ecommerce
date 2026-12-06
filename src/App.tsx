@@ -30,6 +30,7 @@ function App() {
   const [products, setProducts] = useState<Product[]>([])
   const [catalogUnavailable, setCatalogUnavailable] = useState(false)
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
+  const [affiliateCode, setAffiliateCode] = useState<string>(() => window.sessionStorage.getItem("ramein_affiliate_code") || "")
   const [cart, setCart] = useState<Cart>({ items: [], total_quantity: 0, total_amount_idr: 0 })
   const [orders, setOrders] = useState<Order[]>([])
   const [orderHistory, setOrderHistory] = useState<Record<string, OrderHistory[]>>({})
@@ -148,10 +149,12 @@ function App() {
     let active = true
     void (async () => {
       try {
-        const attribution = await request(`/r/${encodeURIComponent(code)}`, { headers: {} }) as { product_slug: string }
+        const attribution = await request(`/r/${encodeURIComponent(code)}`, { headers: {} }) as { product_slug: string; affiliate_code: string }
         const product = await request(`/products/${encodeURIComponent(attribution.product_slug)}`, { headers: {} }) as Product
         if (!active) return
         setSelectedProduct(product)
+        setAffiliateCode(attribution.affiliate_code)
+        window.sessionStorage.setItem("ramein_affiliate_code", attribution.affiliate_code)
         window.history.replaceState({}, '', '/')
       } catch (error) {
         if (!active) return
@@ -237,9 +240,9 @@ function App() {
   async function checkout(event: FormEvent) {
     event.preventDefault(); setBusy(true)
     try {
-      const createdOrder = await request('/checkout', { method: 'POST', body: JSON.stringify({ ...(selectedAddressId ? { address_id: Number(selectedAddressId) } : { shipping_address: address }), payment_method: paymentMethod, ...(voucherRedemptionCode.trim() ? { voucher_redemption_code: voucherRedemptionCode.trim() } : {}) }) }) as Order
+      const createdOrder = await request('/checkout', { method: 'POST', body: JSON.stringify({ ...(selectedAddressId ? { address_id: Number(selectedAddressId) } : { shipping_address: address }), payment_method: paymentMethod, ...(voucherRedemptionCode.trim() ? { voucher_redemption_code: voucherRedemptionCode.trim() } : {}), ...(affiliateCode ? { affiliate_code: affiliateCode } : {}) }) }) as Order
       const [cartData, orderData] = await Promise.all([request('/cart'), request('/orders')])
-      setCart(cartData); setOrders(orderData); setAddress(''); setVoucherRedemptionCode(''); setPaymentMethod('bank_transfer'); setCartOpen(false); setOrdersOpen(true)
+      setCart(cartData); setOrders(orderData); setAddress(''); setVoucherRedemptionCode(''); if (affiliateCode) { window.sessionStorage.removeItem('ramein_affiliate_code'); setAffiliateCode(''); } setPaymentMethod('bank_transfer'); setCartOpen(false); setOrdersOpen(true)
       if (createdOrder.payment_method !== 'cod') {
         try {
           const payment = await request(`/orders/${encodeURIComponent(createdOrder.order_number)}/payment-gateway`, { method: 'POST' }) as { redirect_url: string }

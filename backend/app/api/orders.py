@@ -11,6 +11,8 @@ from app.address_models import BuyerAddress
 from app.accounting import release_completed_order_proceeds
 from app.reward_models import BuyerPointLedgerEntry
 from app.reward_campaign_models import BuyerVoucher, BuyerVoucherRedemption
+from app.affiliate_models import AffiliateProfile, AffiliateProductLink, AffiliateCommission
+from app.affiliate_commissions import void_unpaid_order_commissions, release_order_commissions
 from datetime import datetime, timezone
 from app.api.rewards import _expired
 from app.schemas import CartItemCreate, CartItemUpdate, CartLineResponse, CartResponse, CheckoutRequest, OrderItemResponse, OrderResponse, OrderShipmentResponse
@@ -155,6 +157,28 @@ def checkout(payload: CheckoutRequest, current_user: User = Depends(get_current_
         discount = min(discount, total - 1)
     payable = total - discount
 
+    affiliate_link = None
+    affiliate_profile = None
+    affiliate_product = None
+    eligible_sales = 0
+    if payload.affiliate_code:
+        affiliate_link = db.scalar(select(AffiliateProductLink).where(AffiliateProductLink.code == payload.affiliate_code.upper()))
+        if affiliate_link is None:
+            raise HTTPException(status_code=404, detail="Kode affiliate tidak ditemukan")
+        affiliate_profile = db.scalar(select(AffiliateProfile).where(
+            AffiliateProfile.user_id == affiliate_link.affiliate_user_id,
+            AffiliateProfile.status == "approved",
+        ))
+        affiliate_product = next((product for _, product in prepared if product.id == affiliate_link.product_id), None)
+        if affiliate_profile is None or affiliate_product is None:
+            raise HTTPException(status_code=409, detail="Kode affiliate tidak sesuai dengan produk dalam keranjang")
+        affiliate_store = db.get(Store, affiliate_product.store_id)
+        if affiliate_profile.user_id == current_user.id or (affiliate_store and affiliate_store.owner_user_id == affiliate_profile.user_id):
+            raise HTTPException(status_code=409, detail="Komisi tidak berlaku untuk pembelian sendiri")
+        gross_eligible = affiliate_product.price_idr * next(item.quantity for item, product in prepared if product.id == affiliate_product.id)
+        allocated_discount = (discount * gross_eligible // total) if total else 0
+        eligible_sales = max(0, gross_eligible - allocated_discount)
+
     order = Order(
         user_id=current_user.id, order_number=f"MAI-{uuid4().hex[:12].upper()}",
         status="pending", payment_status="unpaid", payment_method=payload.payment_method,
@@ -204,6 +228,19 @@ def checkout(payload: CheckoutRequest, current_user: User = Depends(get_current_
         if claimed_voucher.rowcount != 1:
             db.rollback()
             raise HTTPException(status_code=409, detail="Voucher sudah digunakan pada checkout lain")
+
+    if affiliate_link and affiliate_profile and eligible_sales > 0:
+        rate = affiliate_profile.commission_rate_bps
+        db.add(AffiliateCommission(
+            order_id=order.id,
+            affiliate_user_id=affiliate_profile.user_id,
+            affiliate_link_id=affiliate_link.id,
+            product_id=affiliate_link.product_id,
+            eligible_sales_idr=eligible_sales,
+            commission_rate_bps=rate,
+            commission_amount_idr=eligible_sales * rate // 10000,
+            status="pending_payment",
+        ))
 
     db.commit()
     db.refresh(order)
@@ -285,6 +322,7 @@ def cancel_my_order(order_number: str, current_user: User = Depends(get_current_
     order.status = "cancelled"
     for seller_order in seller_orders:
         seller_order.status = "cancelled"
+    void_unpaid_order_commissions(db, order.id)
     db.add(OrderStatusHistory(order_id=order.id, from_status="pending", to_status="cancelled", changed_by_user_id=current_user.id, note="Dibatalkan oleh pembeli; stok dikembalikan"))
     db.commit()
     db.refresh(order)
@@ -325,6 +363,8 @@ def confirm_order_delivery(
         if seller_order.status == "shipped":
             seller_order.status = "completed"
     release_completed_order_proceeds(db, order.id)
+    if order.payment_status == "paid":
+        release_order_commissions(db, order.id)
     # Reward points are issued only after delivery confirmation and verified payment.
     # The unique source constraint prevents duplicate awards for the same order.
     if order.payment_status == "paid":

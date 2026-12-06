@@ -10,6 +10,7 @@ from app.models import Order, User
 from app.payment_models import BankTransferSubmission
 from app.payment_schemas import BankTransferReview, BankTransferSubmissionCreate
 from app.accounting import record_verified_order_payment
+from app.affiliate_commissions import mark_order_commissions_paid
 
 router = APIRouter(tags=["bank transfer review"])
 
@@ -124,6 +125,7 @@ def review_bank_transfer_submission(submission_id: int, payload: BankTransferRev
             raise HTTPException(status_code=409, detail="Order payment is no longer awaiting verification")
     if payload.action == "verify":
         record_verified_order_payment(db, order)
+        mark_order_commissions_paid(db, order.id)
     db.commit()
     db.refresh(item)
     db.refresh(order)

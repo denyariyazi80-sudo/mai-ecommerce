@@ -121,3 +121,78 @@ def test_non_admin_cannot_review_affiliate_application(client: TestClient):
                            headers=auth(other["access_token"]),
                            json={"action": "approve", "commission_rate_bps": 500})
     assert response.status_code == 403
+
+
+def test_affiliate_checkout_records_commission_for_promoted_cart_product(client: TestClient):
+    creator = register(client, "affiliate-attribution-creator@example.com")
+    buyer = register(client, "affiliate-attribution-buyer@example.com")
+    product_id = make_product(creator["user"]["id"] + 1000, "affiliate-attribution-product")
+    creator_headers = auth(creator["access_token"])
+    buyer_headers = auth(buyer["access_token"])
+
+    applied = client.post("/api/v1/affiliates/apply", headers=creator_headers, json={
+        "display_name": "Attribution Creator",
+        "channel_url": "https://example.com/attribution-creator",
+    })
+    assert applied.status_code == 201
+    generator, db = session()
+    try:
+        profile = db.get(__import__("app.affiliate_models", fromlist=["AffiliateProfile"]).AffiliateProfile, applied.json()["id"])
+        profile.status = "approved"
+        profile.commission_rate_bps = 750
+        db.commit()
+    finally:
+        generator.close()
+
+    created_link = client.post("/api/v1/affiliates/links", headers=creator_headers,
+                               json={"product_id": product_id})
+    assert created_link.status_code == 201
+    code = created_link.json()["code"]
+
+    added = client.post("/api/v1/cart/items", headers=buyer_headers,
+                        json={"product_id": product_id, "quantity": 2})
+    assert added.status_code == 201
+    checkout = client.post("/api/v1/checkout", headers=buyer_headers, json={
+        "shipping_address": "Jl. Affiliate No. 10, Bandung",
+        "affiliate_code": code,
+    })
+    assert checkout.status_code == 201
+
+    profile_data = client.get("/api/v1/affiliates/me", headers=creator_headers).json()
+    assert len(profile_data["commissions"]) == 1
+    commission = profile_data["commissions"][0]
+    assert commission["eligible_sales_idr"] == 150000
+    assert commission["commission_rate_bps"] == 750
+    assert commission["commission_amount_idr"] == 11250
+    assert commission["status"] == "pending_payment"
+
+
+def test_affiliate_code_must_match_a_product_in_the_cart(client: TestClient):
+    creator = register(client, "affiliate-mismatch-creator@example.com")
+    buyer = register(client, "affiliate-mismatch-buyer@example.com")
+    product_id = make_product(creator["user"]["id"] + 1000, "affiliate-mismatch-product")
+    other_product_id = make_product(creator["user"]["id"] + 1001, "affiliate-mismatch-other-product")
+    creator_headers = auth(creator["access_token"])
+    applied = client.post("/api/v1/affiliates/apply", headers=creator_headers, json={
+        "display_name": "Mismatch Creator",
+        "channel_url": "https://example.com/mismatch-creator",
+    })
+    generator, db = session()
+    try:
+        from app.affiliate_models import AffiliateProfile
+        profile = db.get(AffiliateProfile, applied.json()["id"])
+        profile.status = "approved"
+        db.commit()
+    finally:
+        generator.close()
+    link = client.post("/api/v1/affiliates/links", headers=creator_headers,
+                       json={"product_id": product_id}).json()
+    buyer_headers = auth(buyer["access_token"])
+    added = client.post("/api/v1/cart/items", headers=buyer_headers, json={"product_id": other_product_id, "quantity": 1})
+    assert added.status_code == 201
+    response = client.post("/api/v1/checkout", headers=buyer_headers, json={
+        "shipping_address": "Jl. Affiliate No. 10, Bandung",
+        "affiliate_code": link["code"],
+    })
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Kode affiliate tidak sesuai dengan produk dalam keranjang"

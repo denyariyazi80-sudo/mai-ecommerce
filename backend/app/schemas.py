@@ -170,6 +170,7 @@ class CheckoutRequest(BaseModel):
     address_id: int | None = Field(default=None, gt=0)
     payment_method: str = Field(default="bank_transfer", pattern=r"^(qris|bank_transfer|ewallet|cod)$")
     voucher_redemption_code: str | None = Field(default=None, min_length=8, max_length=40, pattern=r"^RV-[A-Fa-f0-9]{12}$")
+    affiliate_code: str | None = Field(default=None, min_length=6, max_length=32, pattern=r"^[A-Za-z0-9]+$")
 
     @model_validator(mode="after")
     def require_delivery_address(self):
