@@ -155,13 +155,15 @@ def my_redemptions(user: User = Depends(get_current_user), db: Session = Depends
 def redeem_voucher(voucher_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     voucher = db.get(BuyerVoucher, voucher_id)
     now = datetime.now(timezone.utc)
-    if voucher is None or not voucher.is_active or voucher.stock_quantity <= 0 or _expired(voucher.expires_at, now):
+    if voucher is None:
         raise HTTPException(status_code=404, detail="Voucher is unavailable")
     existing = db.scalar(select(BuyerVoucherRedemption).where(
         BuyerVoucherRedemption.user_id == user.id, BuyerVoucherRedemption.voucher_id == voucher.id,
     ))
     if existing:
         raise HTTPException(status_code=409, detail="You have already redeemed this voucher")
+    if not voucher.is_active or voucher.stock_quantity <= 0 or _expired(voucher.expires_at, now):
+        raise HTTPException(status_code=404, detail="Voucher is unavailable")
     balance = _balance(db, user.id)
     if balance < voucher.points_cost:
         raise HTTPException(status_code=409, detail="Insufficient reward points")
