@@ -208,3 +208,15 @@ The admin marketplace ledger response includes gross/fee/net reversal totals and
 - `POST /api/v1/admin/order-cases/{case_id}/resolve` — admin sets `action` to `resolved`, `rejected`, or `need_more_info` with a note.
 
 One case per order is enforced to avoid duplicate parallel investigations. A case is available after shipment, not while an order is still pending or processing. Admin resolution is an operational decision and does not itself issue a refund or transfer money. Evidence is currently stored as a user-supplied HTTPS URL; file upload, malware scanning, retention policy, and evidence moderation must be added before production.
+
+
+## Affiliate & Creator Center (foundation)
+
+- `POST /api/v1/affiliates/apply` — apply as creator/affiliate with a public channel URL.
+- `GET /api/v1/affiliates/me` — view application status, commission rate and product links.
+- `POST /api/v1/affiliates/links` — create/reuse a tracked link for an active product after approval.
+- `GET /api/v1/r/{code}` — validate a tracked link, increment its click counter and return the product slug.
+- `GET /api/v1/admin/affiliate-applications?status=pending_review` — admin review queue.
+- `POST /api/v1/admin/affiliate-applications/{id}/review` — approve/reject and set the commission rate in basis points (maximum 30%).
+
+Affiliate applications are separate from signup referral codes. Self-promotion of products from the affiliate's own store is blocked. This foundation tracks approved profiles, product links and clicks only. Checkout attribution, conversion reporting, commission accrual/ledger and affiliate payouts are not yet active; no commission is payable until those controls are implemented and verified. The migration is `0019_affiliate_creator_center.py`.
