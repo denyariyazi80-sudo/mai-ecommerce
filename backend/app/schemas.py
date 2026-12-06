@@ -158,3 +158,20 @@ class SellerOrderResponse(BaseModel):
 
 class ProductStatusUpdate(BaseModel):
     status: str = Field(pattern=r"^(active|archived)$")
+
+
+class ProductReviewCreate(BaseModel):
+    order_number: str = Field(min_length=8, max_length=40)
+    rating: int = Field(ge=1, le=5)
+    title: str = Field(default="", max_length=120)
+    comment: str = Field(default="", max_length=2000)
+
+
+class ProductReviewResponse(BaseModel):
+    id: int
+    product_id: int
+    user_id: int
+    rating: int
+    title: str
+    comment: str
+    created_at: str
