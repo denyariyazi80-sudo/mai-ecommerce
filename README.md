@@ -71,6 +71,10 @@ npm run dev
 
 Frontend default berjalan di http://localhost:5173. Jika backend berada di host berbeda, isi `VITE_API_BASE_URL` pada file `.env` frontend, misalnya `http://127.0.0.1:8000`.
 
+## Deployment Docker
+
+Panduan deployment frontend, backend, PostgreSQL, HTTPS reverse proxy, secret, media persisten, dan bootstrap admin: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Contoh konfigurasi tersedia di `docker-compose.yml` dan `.env.deploy.example`.
+
 ## Membuat admin pertama
 
 Jalankan setelah migrasi database. Gunakan environment variables di terminal server, jangan commit kredensial:
