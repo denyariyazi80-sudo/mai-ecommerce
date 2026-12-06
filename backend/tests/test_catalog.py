@@ -33,3 +33,32 @@ def test_buyer_cannot_create_seller_product(client: TestClient):
         },
     )
     assert response.status_code == 403
+
+
+def test_buyer_cannot_update_seller_product(client: TestClient):
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "catalog-update-buyer@example.com",
+            "full_name": "Catalog Update Buyer",
+            "password": "strong-password-123",
+        },
+    )
+    token = registered.json()["access_token"]
+    response = client.patch(
+        "/api/v1/seller/products/1",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"price_idr": 100000},
+    )
+    assert response.status_code == 403
+
+
+def test_product_update_rejects_invalid_values():
+    from app.schemas import ProductUpdate
+    import pytest
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        ProductUpdate(price_idr=0)
+    with pytest.raises(ValidationError):
+        ProductUpdate(stock_quantity=-1)
