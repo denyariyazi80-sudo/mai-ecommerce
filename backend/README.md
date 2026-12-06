@@ -3,7 +3,8 @@
 ## Current implementation
 
 - FastAPI application and versioned API.
-- Health endpoint: `GET /health`.
+- Process health endpoint: `GET /health`.
+- Database readiness endpoint: `GET /ready` (returns HTTP 503 when the database cannot be reached).
 - Buyer registration: `POST /api/v1/auth/register`.
 - Buyer login: `POST /api/v1/auth/login`.
 - SQLAlchemy user model and database session foundation.
@@ -37,10 +38,12 @@ pytest -q
 ## Important production prerequisites
 
 - Set a long, randomly generated `JWT_SECRET_KEY` outside source control.
-- Configure a managed PostgreSQL database and `DATABASE_URL`.
+- Configure a managed PostgreSQL database and `DATABASE_URL` using `postgresql+psycopg://...`.
+- Set `BANK_ACCOUNT_ENCRYPTION_KEY` to a valid Fernet key and keep it in a managed secret store; production startup rejects a missing or invalid key.
+- Set `PAYMENT_FINISH_URL` to the HTTPS frontend payment-return URL and configure explicit HTTPS `CORS_ORIGINS`.
 - Apply reviewed Alembic migrations before production traffic; never use the test schema fixture for production.
 - Add rate limiting, email verification, password reset, refresh-token/session revocation, and abuse monitoring before public account registration.
-- Configure trusted CORS origins for the actual frontend domain. Production startup rejects wildcard CORS and the development JWT secret; use a unique JWT secret of at least 32 characters and an access-token lifetime between 5 and 60 minutes.
+- Configure trusted CORS origins for the actual frontend domain. Production startup rejects wildcard or non-HTTPS CORS, SQLite, HTTP payment return URLs, a missing/invalid bank encryption key, and the development JWT secret; use a unique JWT secret of at least 32 characters and an access-token lifetime between 5 and 60 minutes.
 - Do not deploy this API publicly until security review and production configuration are complete.
 
 
@@ -61,7 +64,7 @@ Seller applications begin in `pending` status. Approval and role assignment are 
 - `POST /api/v1/seller/products` — create a draft product for an approved seller's active store.
 - `GET /api/v1/seller/products` — list products belonging to the authenticated seller's own store.
 
-New products are created as `draft` and are not publicly visible until a future moderation/publishing workflow activates them. Product prices are stored as integer IDR amounts.
+New products are created as `draft` and are not publicly visible until an approved seller publishes them. Product prices are stored as integer IDR amounts. Sellers can attach a public HTTPS `image_url`; the field is optional and image hosting/storage remains the seller deployment responsibility.
 
 
 ## Admin seller moderation
