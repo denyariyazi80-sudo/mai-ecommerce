@@ -30,7 +30,7 @@ def _order(client: TestClient, email: str):
         gen.close()
     client.post("/api/v1/cart/items", headers=headers, json={"product_id": product_id, "quantity": 1})
     order = client.post("/api/v1/checkout", headers=headers, json={
-        "shipping_address": "Bandung", "payment_method": "bank_transfer",
+        "shipping_address": "Bandung, Jawa Barat", "payment_method": "bank_transfer",
     }).json()
     return headers, order
 
