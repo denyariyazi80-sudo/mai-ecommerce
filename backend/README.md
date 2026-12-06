@@ -38,9 +38,9 @@ pytest -q
 
 - Set a long, randomly generated `JWT_SECRET_KEY` outside source control.
 - Configure a managed PostgreSQL database and `DATABASE_URL`.
-- Add Alembic migrations before production data is created.
+- Apply reviewed Alembic migrations before production traffic; never use the test schema fixture for production.
 - Add rate limiting, email verification, password reset, refresh-token/session revocation, and abuse monitoring before public account registration.
-- Configure trusted CORS origins for the actual frontend domain.
+- Configure trusted CORS origins for the actual frontend domain. Production startup rejects wildcard CORS and the development JWT secret; use a unique JWT secret of at least 32 characters and an access-token lifetime between 5 and 60 minutes.
 - Do not deploy this API publicly until security review and production configuration are complete.
 
 
@@ -130,3 +130,8 @@ The buyer order list `GET /api/v1/orders` includes a `shipments` array with one 
 - `POST /api/v1/products/{product_id}/reviews` — authenticated buyer review with `order_number`, rating (1–5), optional title, and comment.
 
 Reviews require a matching completed seller sub-order containing the product and belonging to the authenticated buyer. A buyer can submit one review per product. Rating validation and a database uniqueness constraint provide additional protection. Review moderation, seller replies, image attachments, and aggregate rating display are not implemented yet.
+
+
+### Production configuration guard
+
+The settings validator fails application startup when `APP_ENV=production` is combined with the development/default JWT secret, a JWT secret shorter than 32 characters, wildcard CORS, or an access-token lifetime outside 5–60 minutes. This is a guardrail, not a complete production security review. Use HTTPS, a managed secret store, rate limiting, verified email, password recovery, session revocation, and security monitoring before launch.
