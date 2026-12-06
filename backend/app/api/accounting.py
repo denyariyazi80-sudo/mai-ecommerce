@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.accounting import MarketplaceLedgerEntry
+from app.marketplace_ledger_models import MarketplaceLedgerEntry
+from app.refund_models import MarketplaceLedgerAdjustment
 from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import User
@@ -25,15 +26,14 @@ def marketplace_ledger_summary(
 ):
     if limit < 1 or limit > 500:
         raise HTTPException(status_code=422, detail="Limit must be between 1 and 500")
-    if settlement_status not in {"all", "held", "released"}:
+    if settlement_status not in {"all", "held", "released", "reversed"}:
         raise HTTPException(status_code=422, detail="Invalid settlement status")
     totals = db.execute(select(
         func.coalesce(func.sum(MarketplaceLedgerEntry.gross_amount_idr), 0),
         func.coalesce(func.sum(MarketplaceLedgerEntry.marketplace_fee_idr), 0),
         func.coalesce(func.sum(MarketplaceLedgerEntry.seller_net_idr), 0),
     )).one()
-    query = select(MarketplaceLedgerEntry)
-    if settlement_status != "all":
+    adjustments = db.execute(select(\n        func.coalesce(func.sum(MarketplaceLedgerAdjustment.gross_reversal_idr), 0),\n        func.coalesce(func.sum(MarketplaceLedgerAdjustment.fee_reversal_idr), 0),\n        func.coalesce(func.sum(MarketplaceLedgerAdjustment.seller_net_reversal_idr), 0),\n    )).one()\n    query = select(MarketplaceLedgerEntry)\n    if settlement_status != "all":
         query = query.where(MarketplaceLedgerEntry.settlement_status == settlement_status)
     entries = db.scalars(query.order_by(MarketplaceLedgerEntry.created_at.desc(), MarketplaceLedgerEntry.id.desc()).limit(limit)).all()
     return {
