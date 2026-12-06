@@ -147,7 +147,9 @@ def confirm_refunded(request_id: int, payload: RefundConfirmation, admin: User =
         for seller_order in seller_orders:
             seller_order.status = "cancelled"
         for line in db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all():
-            db.execute(update(Product).where(Product.id == line.product_id).values(\n                stock_quantity=Product.stock_quantity + line.quantity\n            ))
+            db.execute(update(Product).where(Product.id == line.product_id).values(
+                stock_quantity=Product.stock_quantity + line.quantity
+            ))
         order.status = "cancelled"
     db.add(OrderStatusHistory(order_id=order.id, from_status=previous_order_status, to_status="refunded",
         changed_by_user_id=admin.id, note="Refund dikonfirmasi manual; referensi: " + payload.refund_reference))
