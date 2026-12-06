@@ -129,6 +129,11 @@ class SellerOrderStatusUpdate(BaseModel):
     status: str = Field(pattern=r"^(processing|shipped|completed|cancelled)$")
 
 
+class SellerShipmentUpdate(BaseModel):
+    courier_name: str = Field(min_length=2, max_length=80)
+    tracking_number: str = Field(min_length=3, max_length=100)
+
+
 class SellerOrderResponse(BaseModel):
     seller_order_id: int
     order_number: str
@@ -136,6 +141,9 @@ class SellerOrderResponse(BaseModel):
     status: str
     total_amount_idr: int
     shipping_address: str
+    courier_name: str | None = None
+    tracking_number: str | None = None
+    shipped_at: str | None = None
     items: list[OrderItemResponse]
 
 
