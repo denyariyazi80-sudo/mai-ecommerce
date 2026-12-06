@@ -93,6 +93,26 @@ function App() {
 
   useEffect(() => { void loadProducts() }, [loadProducts])
   useEffect(() => { void loadPrivateData() }, [loadPrivateData])
+  useEffect(() => {
+    const match = window.location.pathname.match(/^\\/r\\/([A-Za-z0-9]+)\\/?$/)
+    if (!match) return
+    const code = match[1]
+    let active = true
+    void (async () => {
+      try {
+        const attribution = await request(`/r/${encodeURIComponent(code)}`, { headers: {} }) as { product_slug: string }
+        const product = await request(`/products/${encodeURIComponent(attribution.product_slug)}`, { headers: {} }) as Product
+        if (!active) return
+        setSelectedProduct(product)
+        window.history.replaceState({}, '', '/')
+      } catch (error) {
+        if (!active) return
+        setNotice(error instanceof Error ? error.message : 'Tautan affiliate tidak tersedia.')
+        window.history.replaceState({}, '', '/')
+      }
+    })()
+    return () => { active = false }
+  }, [request])
 
   const categories = useMemo(() => ['Semua', ...Array.from(new Set(products.map(p => p.category_name))).sort()], [products])
 
