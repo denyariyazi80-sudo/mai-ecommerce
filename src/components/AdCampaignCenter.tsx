@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 
 type Requester = (path: string, options?: RequestInit) => Promise<any>
 type Ad = { id:number; title:string; product_id:number; product_name:string; product_slug:string; image_url?:string|null; price_idr:number; category_name:string; slot_id:number; slot_name:string; placement:string; start_date:string; end_date:string; budget_idr:number; status:string; admin_note:string; impressions:number; clicks:number }
@@ -31,7 +32,7 @@ export default function AdCampaignCenter({role,request,notify}:{role:string;requ
   setSlotDraft(Object.fromEntries((Array.isArray(slotRows)?slotRows:[]).map((s:Slot)=>[s.id,{daily_price_idr:String(s.daily_price_idr),max_active_campaigns:String(s.max_active_campaigns)}])))
  }
  useEffect(()=>{void refresh().catch(e=>notify(e instanceof Error?e.message:'Gagal memuat iklan'))},[role])
- async function submit(e:React.FormEvent){e.preventDefault();setBusy(true);try{await request('/seller/ad-campaigns',{method:'POST',body:JSON.stringify({...form,product_id:Number(form.product_id),slot_id:Number(form.slot_id),budget_idr:Number(form.budget_idr)})});notify('Permohonan iklan dikirim untuk ditinjau admin. Penayangan menunggu persetujuan.');await refresh()}catch(e){notify(e instanceof Error?e.message:'Gagal membuat campaign')}finally{setBusy(false)}}
+ async function submit(e:FormEvent){e.preventDefault();setBusy(true);try{await request('/seller/ad-campaigns',{method:'POST',body:JSON.stringify({...form,product_id:Number(form.product_id),slot_id:Number(form.slot_id),budget_idr:Number(form.budget_idr)})});notify('Permohonan iklan dikirim untuk ditinjau admin. Penayangan menunggu persetujuan.');await refresh()}catch(e){notify(e instanceof Error?e.message:'Gagal membuat campaign')}finally{setBusy(false)}}
  async function review(ad:Ad,action:'approve'|'reject'|'pause'){try{await request('/admin/ad-campaigns/'+ad.id+'/review',{method:'POST',body:JSON.stringify({action})});await refresh();notify('Status campaign diperbarui.')}catch(e){notify(e instanceof Error?e.message:'Gagal meninjau campaign')}}
  async function saveSlot(slot:Slot){const draft=slotDraft[slot.id];try{await request('/admin/ad-slots/'+slot.id,{method:'PATCH',body:JSON.stringify({daily_price_idr:Number(draft.daily_price_idr),max_active_campaigns:Number(draft.max_active_campaigns)})});await refresh();notify('Pengaturan slot disimpan.')}catch(e){notify(e instanceof Error?e.message:'Gagal menyimpan slot')}}
  const selectedSlot=slots.find(s=>String(s.id)===form.slot_id)
