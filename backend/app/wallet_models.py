@@ -21,6 +21,7 @@ class SellerWalletAccount(Base):
         CheckConstraint("available_balance_idr >= 0", name="ck_wallet_available_nonnegative"),
         CheckConstraint("pending_balance_idr >= 0", name="ck_wallet_pending_nonnegative"),
         CheckConstraint("reserved_balance_idr >= 0", name="ck_wallet_reserved_nonnegative"),
+        CheckConstraint("recovery_due_balance_idr >= 0", name="ck_wallet_recovery_due_nonnegative"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
