@@ -53,3 +53,31 @@ def test_authenticated_buyer_can_view_empty_cart(client: TestClient):
         "total_quantity": 0,
         "total_amount_idr": 0,
     }
+
+
+def test_checkout_rejects_unsupported_payment_method(client: TestClient):
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "invalid-payment@example.com",
+            "full_name": "Payment Method Buyer",
+            "password": "strong-password-123",
+        },
+    )
+    token = registered.json()["access_token"]
+    response = client.post(
+        "/api/v1/checkout",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "shipping_address": "Jl. Contoh No. 10, Bandung",
+            "payment_method": "crypto",
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_checkout_defaults_to_bank_transfer(client: TestClient):
+    from app.schemas import CheckoutRequest
+
+    payload = CheckoutRequest(shipping_address="Jl. Contoh No. 10, Bandung")
+    assert payload.payment_method == "bank_transfer"
