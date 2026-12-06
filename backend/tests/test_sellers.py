@@ -53,3 +53,21 @@ def test_buyer_cannot_create_store_without_approval(client: TestClient):
         json={"name": "Toko Contoh", "slug": "toko-contoh"},
     )
     assert response.status_code == 403
+
+
+
+def test_buyer_cannot_read_seller_store_profile(client: TestClient):
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "seller-store-profile@example.com",
+            "full_name": "Regular Buyer",
+            "password": "strong-password-123",
+        },
+    )
+    token = registered.json()["access_token"]
+    response = client.get(
+        "/api/v1/seller/stores/me",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 403
