@@ -198,6 +198,8 @@ class OrderResponse(BaseModel):
     payment_status: str
     payment_method: str
     total_amount_idr: int
+    subtotal_amount_idr: int = 0
+    discount_amount_idr: int = 0
     shipping_address: str
     items: list[OrderItemResponse]
     shipments: list[OrderShipmentResponse] = Field(default_factory=list)
