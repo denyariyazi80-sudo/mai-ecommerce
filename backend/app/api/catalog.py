@@ -68,6 +68,7 @@ def create_seller_product(
         name=payload.name.strip(),
         slug=payload.slug,
         description=payload.description.strip(),
+        image_url=payload.image_url,
         category_name=payload.category_name.strip(),
         price_idr=payload.price_idr,
         stock_quantity=payload.stock_quantity,
