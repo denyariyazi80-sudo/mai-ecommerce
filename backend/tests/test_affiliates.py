@@ -171,6 +171,7 @@ def test_affiliate_code_must_match_a_product_in_the_cart(client: TestClient):
     creator = register(client, "affiliate-mismatch-creator@example.com")
     buyer = register(client, "affiliate-mismatch-buyer@example.com")
     product_id = make_product(creator["user"]["id"] + 1000, "affiliate-mismatch-product")
+    other_product_id = make_product(creator["user"]["id"] + 1001, "affiliate-mismatch-other-product")
     creator_headers = auth(creator["access_token"])
     applied = client.post("/api/v1/affiliates/apply", headers=creator_headers, json={
         "display_name": "Mismatch Creator",
@@ -186,7 +187,10 @@ def test_affiliate_code_must_match_a_product_in_the_cart(client: TestClient):
         generator.close()
     link = client.post("/api/v1/affiliates/links", headers=creator_headers,
                        json={"product_id": product_id}).json()
-    response = client.post("/api/v1/checkout", headers=auth(buyer["access_token"]), json={
+    buyer_headers = auth(buyer["access_token"])
+    added = client.post("/api/v1/cart/items", headers=buyer_headers, json={"product_id": other_product_id, "quantity": 1})
+    assert added.status_code == 201
+    response = client.post("/api/v1/checkout", headers=buyer_headers, json={
         "shipping_address": "Jl. Affiliate No. 10, Bandung",
         "affiliate_code": link["code"],
     })
