@@ -41,9 +41,12 @@ def update_address(address_id: int, payload: BuyerAddressUpdate, current_user: U
     address = db.scalar(select(BuyerAddress).where(BuyerAddress.id == address_id, BuyerAddress.user_id == current_user.id))
     if address is None:
         raise HTTPException(status_code=404, detail="Address not found")
+    keep_default = payload.is_default or address.is_default
     if payload.is_default:
         _clear_default(db, current_user.id)
-    for key, value in payload.model_dump().items():
+    data = payload.model_dump()
+    data["is_default"] = keep_default
+    for key, value in data.items():
         setattr(address, key, value)
     db.commit()
     db.refresh(address)
