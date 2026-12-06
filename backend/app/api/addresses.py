@@ -27,7 +27,9 @@ def create_address(payload: BuyerAddressCreate, current_user: User = Depends(get
         raise HTTPException(status_code=409, detail="Maximum 20 saved addresses")
     if payload.is_default or count == 0:
         _clear_default(db, current_user.id)
-    address = BuyerAddress(user_id=current_user.id, **payload.model_dump(), is_default=payload.is_default or count == 0)
+    data = payload.model_dump()
+    data["is_default"] = payload.is_default or count == 0
+    address = BuyerAddress(user_id=current_user.id, **data)
     db.add(address)
     db.commit()
     db.refresh(address)
