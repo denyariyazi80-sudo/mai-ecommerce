@@ -83,3 +83,23 @@ def test_login_rejects_wrong_password(client: TestClient):
         json={"email": "buyer@example.com", "password": "wrong-password"},
     )
     assert response.status_code == 401
+
+
+
+def test_authenticated_user_can_read_own_profile(client: TestClient):
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "profile-check@example.com",
+            "full_name": "Profile Buyer",
+            "password": "strong-password-123",
+        },
+    )
+    token = registered.json()["access_token"]
+    response = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 200
+    assert response.json()["email"] == "profile-check@example.com"
+    assert response.json()["role"] == "buyer"
