@@ -70,7 +70,7 @@ export default function RoleDashboard({ role, request, notify }: Props) {
         const [p, o] = await Promise.all([request('/seller/products'), request('/seller/orders')])
         setProducts(asArray<Product>(p)); setSellerOrders(asArray<SellerOrder>(o))
         const codRows = await Promise.all(asArray<SellerOrder>(o).filter((item: SellerOrder) => item.payment_method === 'cod').map((item: SellerOrder) => request(`/seller/orders/${item.seller_order_id}/cod-remittance`).catch(() => null)))
-        setSellerCodRemittances(Object.fromEntries(o.filter((item: SellerOrder) => item.payment_method === 'cod').map((item: SellerOrder, i: number) => [item.seller_order_id, codRows[i]])))
+        setSellerCodRemittances(Object.fromEntries(asArray<SellerOrder>(o).filter((item: SellerOrder) => item.payment_method === 'cod').map((item: SellerOrder, i: number) => [item.seller_order_id, codRows[i]])))
       } else { setProducts([]); setSellerOrders([]) }
     } else if (role === 'admin') {
       const [applicationData, legalData, bankData, payoutData, programInterestData, summaryData, orderData, paymentData, codData, accountingData, caseData] = await Promise.all([
