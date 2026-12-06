@@ -96,6 +96,21 @@ def review_bank_transfer_submission(submission_id: int, payload: BankTransferRev
     order = db.get(Order, item.order_id)
     if order is None or order.payment_method != "bank_transfer":
         raise HTTPException(status_code=409, detail="Associated bank transfer order is unavailable")
+    next_status = "verified" if payload.action == "verify" else "rejected"
+    claimed = db.execute(
+        update(BankTransferSubmission)
+        .where(BankTransferSubmission.id == item.id, BankTransferSubmission.status == "pending_review")
+        .values(
+            status=next_status,
+            reviewed_by_user_id=admin.id,
+            review_note=payload.note.strip(),
+            reviewed_at=datetime.now(timezone.utc),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    if claimed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Payment submission has already been reviewed")
     if payload.action == "verify":
         paid = db.execute(
             update(Order).where(
@@ -106,12 +121,6 @@ def review_bank_transfer_submission(submission_id: int, payload: BankTransferRev
         if paid.rowcount != 1:
             db.rollback()
             raise HTTPException(status_code=409, detail="Order payment is no longer awaiting verification")
-        item.status = "verified"
-    else:
-        item.status = "rejected"
-    item.reviewed_by_user_id = admin.id
-    item.review_note = payload.note.strip()
-    item.reviewed_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(item)
     db.refresh(order)
