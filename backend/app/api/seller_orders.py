@@ -33,6 +33,8 @@ def serialize_seller_order(db: Session, seller_order: SellerOrder) -> SellerOrde
         status=seller_order.status,
         total_amount_idr=seller_order.total_amount_idr,
         shipping_address=order.shipping_address,
+        payment_method=order.payment_method,
+        payment_status=order.payment_status,
         courier_name=seller_order.courier_name,
         tracking_number=seller_order.tracking_number,
         shipped_at=seller_order.shipped_at.isoformat() if seller_order.shipped_at else None,
