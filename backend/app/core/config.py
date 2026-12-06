@@ -10,6 +10,10 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
     bank_account_encryption_key: str | None = None
+    midtrans_server_key: str | None = None
+    midtrans_client_key: str | None = None
+    midtrans_is_production: bool = False
+    payment_finish_url: str = "http://localhost:5173/pesanan"
 
     @model_validator(mode="after")
     def validate_production_security(self):
