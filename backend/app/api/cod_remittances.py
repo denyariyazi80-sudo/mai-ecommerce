@@ -9,6 +9,7 @@ from app.dependencies import get_current_user
 from app.models import Order, SellerOrder, Store, User
 from app.payment_models import CodRemittance
 from app.cod_remittance_schemas import CodRemittanceCreate, CodRemittanceReview
+from app.accounting import record_verified_order_payment
 
 router = APIRouter(tags=["COD remittance"])
 
@@ -130,6 +131,7 @@ def review_cod_remittance(remittance_id: int, payload: CodRemittanceReview, admi
                 all_remitted = False
                 break
         if all_remitted:
+            record_verified_order_payment(db, order)
             unpaid = db.execute(
                 update(Order).where(
                     Order.id == order.id, Order.payment_method == "cod",
