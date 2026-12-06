@@ -17,6 +17,28 @@ def require_admin(current_user: User = Depends(get_current_user)) -> User:
     return current_user
 
 
+@router.get("/seller-program-interests", response_model=list[SellerApplicationResponse])
+def list_seller_program_interests(
+    _admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    return list(
+        db.scalars(
+            select(SellerApplication)
+            .where(
+                SellerApplication.status == "approved",
+                (
+                    SellerApplication.mall_opt_in.is_(True)
+                    | SellerApplication.homepage_ads_opt_in.is_(True)
+                    | SellerApplication.game_promotion_opt_in.is_(True)
+                    | (SellerApplication.event_interests != "")
+                ),
+            )
+            .order_by(SellerApplication.created_at.desc())
+        ).all()
+    )
+
+
 @router.get("/seller-applications", response_model=list[SellerApplicationResponse])
 def list_seller_applications(
     application_status: str = "pending",
