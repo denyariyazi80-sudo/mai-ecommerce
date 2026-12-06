@@ -122,6 +122,7 @@ class ProductCreate(BaseModel):
     name: str = Field(min_length=2, max_length=180)
     slug: str = Field(min_length=3, max_length=200, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
     description: str = Field(default="", max_length=3000)
+    image_url: str | None = Field(default=None, max_length=1000, pattern=r"^https://[^\s]+$")
     category_name: str = Field(default="Umum", min_length=2, max_length=100)
     price_idr: int = Field(gt=0, le=1_000_000_000)
     stock_quantity: int = Field(ge=0, le=10_000_000)
@@ -134,6 +135,7 @@ class ProductResponse(BaseModel):
     name: str
     slug: str
     description: str
+    image_url: str | None = None
     category_name: str
     price_idr: int
     stock_quantity: int
@@ -273,6 +275,7 @@ class ProductUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=180)
     slug: str | None = Field(default=None, min_length=3, max_length=200, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
     description: str | None = Field(default=None, max_length=3000)
+    image_url: str | None = Field(default=None, max_length=1000, pattern=r"^https://[^\s]+$")
     category_name: str | None = Field(default=None, min_length=2, max_length=100)
     price_idr: int | None = Field(default=None, gt=0, le=1_000_000_000)
     stock_quantity: int | None = Field(default=None, ge=0, le=10_000_000)
