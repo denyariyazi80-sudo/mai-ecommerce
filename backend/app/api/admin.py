@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.dependencies import get_current_user
-from app.models import SellerApplication, User
+from app.models import Order, Product, SellerApplication, SellerOrder, Store, User
 from app.seller_legal_models import SellerLegalProfile
 from app.schemas import SellerApplicationResponse
 
@@ -104,3 +104,57 @@ def reject_seller_application(
     db.commit()
     db.refresh(application)
     return application
+
+
+
+@router.get("/dashboard/summary")
+def admin_dashboard_summary(
+    _admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    return {
+        "users_total": db.scalar(select(func.count(User.id))) or 0,
+        "buyers_total": db.scalar(select(func.count(User.id)).where(User.role == "buyer")) or 0,
+        "sellers_total": db.scalar(select(func.count(User.id)).where(User.role == "seller")) or 0,
+        "seller_applications_pending": db.scalar(select(func.count(SellerApplication.id)).where(SellerApplication.status == "pending")) or 0,
+        "stores_active": db.scalar(select(func.count(Store.id)).where(Store.status == "active")) or 0,
+        "products_total": db.scalar(select(func.count(Product.id))) or 0,
+        "products_active": db.scalar(select(func.count(Product.id)).where(Product.status == "active")) or 0,
+        "orders_total": db.scalar(select(func.count(Order.id))) or 0,
+        "orders_pending": db.scalar(select(func.count(Order.id)).where(Order.status == "pending")) or 0,
+        "orders_cancelled": db.scalar(select(func.count(Order.id)).where(Order.status == "cancelled")) or 0,
+        "gross_order_value_idr": db.scalar(select(func.coalesce(func.sum(Order.total_amount_idr), 0)).where(Order.status != "cancelled")) or 0,
+    }
+
+
+@router.get("/orders")
+def admin_list_orders(
+    order_status: str | None = None,
+    limit: int = 50,
+    _admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    if order_status and order_status not in {"pending", "processing", "shipped", "completed", "cancelled"}:
+        raise HTTPException(status_code=422, detail="Invalid order status")
+    if limit < 1 or limit > 100:
+        raise HTTPException(status_code=422, detail="Limit must be between 1 and 100")
+    query = select(Order).order_by(Order.created_at.desc()).limit(limit)
+    if order_status:
+        query = select(Order).where(Order.status == order_status).order_by(Order.created_at.desc()).limit(limit)
+    orders = db.scalars(query).all()
+    return [
+        {
+            "order_number": order.order_number,
+            "user_id": order.user_id,
+            "status": order.status,
+            "payment_status": order.payment_status,
+            "payment_method": order.payment_method,
+            "total_amount_idr": order.total_amount_idr,
+            "created_at": order.created_at.isoformat(),
+            "seller_orders": [
+                {"store_id": item.store_id, "status": item.status, "total_amount_idr": item.total_amount_idr}
+                for item in db.scalars(select(SellerOrder).where(SellerOrder.order_id == order.id)).all()
+            ],
+        }
+        for order in orders
+    ]
