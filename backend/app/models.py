@@ -210,3 +210,5 @@ from app.reward_models import BuyerPointLedgerEntry  # noqa: E402,F401
 from app.reward_campaign_models import BuyerMission, BuyerVoucher, BuyerVoucherRedemption  # noqa: E402,F401
 
 from app.game_models import BuyerGamePlay  # noqa: E402,F401
+
+from app.game_campaign_models import BuyerGameCampaign  # noqa: E402,F401
