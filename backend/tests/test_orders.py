@@ -376,3 +376,18 @@ def test_checkout_rejects_voucher_below_minimum_spend(client: TestClient):
         "voucher_redemption_code": "RV-ABCDEF123456",
     })
     assert response.status_code == 409
+
+
+def test_checkout_rejects_whitespace_only_manual_address(client: TestClient):
+    registered = client.post("/api/v1/auth/register", json={
+        "email": "blank-address@example.com",
+        "full_name": "Blank Address Buyer",
+        "password": "strong-password-123",
+    })
+    token = registered.json()["access_token"]
+    response = client.post(
+        "/api/v1/checkout",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"shipping_address": "           "},
+    )
+    assert response.status_code == 422
