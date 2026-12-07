@@ -322,8 +322,13 @@ def cancel_my_order(order_number: str, current_user: User = Depends(get_current_
     order.status = "cancelled"
     for seller_order in seller_orders:
         seller_order.status = "cancelled"
+    if order.voucher_redemption_id is not None:
+        db.execute(update(BuyerVoucherRedemption).where(
+            BuyerVoucherRedemption.id == order.voucher_redemption_id,
+            BuyerVoucherRedemption.status == "used",
+        ).values(status="issued").execution_options(synchronize_session=False))
     void_unpaid_order_commissions(db, order.id)
-    db.add(OrderStatusHistory(order_id=order.id, from_status="pending", to_status="cancelled", changed_by_user_id=current_user.id, note="Dibatalkan oleh pembeli; stok dikembalikan"))
+    db.add(OrderStatusHistory(order_id=order.id, from_status="pending", to_status="cancelled", changed_by_user_id=current_user.id, note="Dibatalkan oleh pembeli; stok dan voucher dikembalikan"))
     db.commit()
     db.refresh(order)
     order_lines = db.scalars(select(OrderItem).where(OrderItem.order_id == order.id)).all()
