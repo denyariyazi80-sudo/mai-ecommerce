@@ -13,7 +13,7 @@ from app.models import User
 from app.reward_models import BuyerPointLedgerEntry
 from app.reward_campaign_models import BuyerMission, BuyerVoucher, BuyerVoucherRedemption
 from app.reward_cashout_models import BuyerRewardCashout
-from app.payout_bank_security import BankAccountEncryptionError, encrypt_account_number
+from app.payout_bank_security import BankAccountEncryptionError, decrypt_account_number, encrypt_account_number
 
 router = APIRouter(prefix="/rewards", tags=["buyer rewards"])
 
@@ -301,6 +301,11 @@ def _cashout_dict(row: BuyerRewardCashout, user: User | None = None) -> dict:
 def request_cashout(payload: CashoutCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if user.role != "buyer":
         raise HTTPException(status_code=403, detail="Cashout is available to buyer accounts only")
+    # Serialize requests for the same buyer on databases that support row locks.
+    # This prevents two concurrent cashout requests from both reserving the same points.
+    locked_user = db.scalar(select(User).where(User.id == user.id).with_for_update())
+    if locked_user is None:
+        raise HTTPException(status_code=401, detail="Account is no longer available")
     if _balance(db, user.id) < CASHOUT_MIN_POINTS:
         raise HTTPException(status_code=409, detail="Minimal pencairan adalah 120.000 poin (nilai bruto Rp12.000)")
     try:
@@ -325,9 +330,10 @@ def request_cashout(payload: CashoutCreate, user: User = Depends(get_current_use
         status="pending", created_at=now, updated_at=now,
     )
     db.add(row)
+    db.flush()
     db.add(BuyerPointLedgerEntry(
         user_id=user.id, points=-CASHOUT_MIN_POINTS, entry_type="redeemed",
-        source_type="reward_cashout", source_id=f"pending:{uuid4().hex}",
+        source_type="reward_cashout", source_id=str(row.id),
         description="Reservasi poin untuk pencairan reward RAMEIN",
     ))
     try:
@@ -427,6 +433,26 @@ def reject_cashout(cashout_id: int, payload: CashoutReview, admin: User = Depend
     ))
     db.commit()
     return _cashout_dict(row, db.get(User, row.user_id))
+
+
+@router.get("/admin/cashouts/{cashout_id}/bank-account")
+def reveal_cashout_bank_account(cashout_id: int, _admin_user: User = Depends(_admin), db: Session = Depends(get_db)):
+    """Reveal bank details only to an authenticated administrator for an approved payout."""
+    row = db.get(BuyerRewardCashout, cashout_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Cashout not found")
+    if row.status != "approved":
+        raise HTTPException(status_code=409, detail="Bank details are available only for approved cashouts")
+    try:
+        account_number = decrypt_account_number(row.account_number_encrypted)
+    except BankAccountEncryptionError as exc:
+        raise HTTPException(status_code=503, detail="Stored bank details cannot be decrypted") from exc
+    return {
+        "cashout_id": row.id,
+        "bank_name": row.bank_name,
+        "account_holder_name": row.account_holder_name,
+        "account_number": account_number,
+    }
 
 
 @router.post("/admin/cashouts/{cashout_id}/mark-paid")
