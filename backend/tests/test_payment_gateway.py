@@ -46,6 +46,7 @@ def test_expired_payment_cancels_order_and_restores_stock_once():
     from app.api.payment_gateway import _expire_unpaid_order
     from app.db import Base
     from app.models import Order, OrderItem, Product, SellerOrder
+    from app.reward_campaign_models import BuyerVoucher, BuyerVoucherRedemption
 
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(bind=engine)
@@ -54,7 +55,13 @@ def test_expired_payment_cancels_order_and_restores_stock_once():
             product = Product(store_id=1, name="Produk", slug="produk-uji", price_idr=50000, stock_quantity=7, status="active")
             db.add(product)
             db.flush()
-            order = Order(user_id=1, order_number="MAI-EXPIRE-001", status="pending", payment_status="unpaid", payment_method="bank_transfer", total_amount_idr=100000, shipping_address="Alamat uji lengkap")
+            voucher = BuyerVoucher(code="EXPIRE10", title="Voucher uji", points_cost=10, discount_type="fixed", discount_value=10000, min_spend_idr=0, stock_quantity=1, is_active=True)
+            db.add(voucher)
+            db.flush()
+            redemption = BuyerVoucherRedemption(user_id=1, voucher_id=voucher.id, redemption_code="RV-EXPIRE123456", points_spent=10, status="used")
+            db.add(redemption)
+            db.flush()
+            order = Order(user_id=1, order_number="MAI-EXPIRE-001", status="pending", payment_status="unpaid", payment_method="bank_transfer", total_amount_idr=100000, shipping_address="Alamat uji lengkap", voucher_redemption_id=redemption.id)
             db.add(order)
             db.flush()
             seller_order = SellerOrder(order_id=order.id, store_id=1, status="pending", total_amount_idr=100000)
@@ -70,6 +77,8 @@ def test_expired_payment_cancels_order_and_restores_stock_once():
             assert order.status == "cancelled"
             assert seller_order.status == "cancelled"
             assert product.stock_quantity == 9
+            db.refresh(redemption)
+            assert redemption.status == "issued"
             assert _expire_unpaid_order(db, order) is False
             db.refresh(product)
             assert product.stock_quantity == 9
