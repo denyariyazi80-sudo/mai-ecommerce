@@ -2,7 +2,7 @@ from fastapi.testclient import TestClient
 
 def _buyer(client: TestClient):
     response = client.post("/api/v1/auth/register", json={
-        "email": "game-player@example.com", "full_name": "Game Player",
+        "username": "game_player", "email": "game-player@example.com", "full_name": "Game Player",
         "password": "strong-password-123",
     })
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
@@ -51,3 +51,19 @@ def test_active_campaign_endpoint_never_exposes_quiz_answer(client: TestClient):
     assert response.status_code == 200
     assert isinstance(response.json(), list)
     assert all("answer" not in item for item in response.json())
+
+def test_missions_endpoint_returns_daily_and_weekly_progress(client: TestClient):
+    headers = _buyer(client)
+    response = client.get("/api/v1/games/missions", headers=headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["daily"]["progress"] == 0
+    assert data["daily"]["target"] == 3
+    assert data["weekly"]["progress"] == 0
+    assert data["weekly"]["target"] == 7
+
+
+def test_word_and_memory_challenges_require_active_campaign(client: TestClient):
+    headers = _buyer(client)
+    assert client.post("/api/v1/games/word/answer", headers=headers, json={"answer": "MAI"}).status_code == 404
+    assert client.post("/api/v1/games/memory/answer", headers=headers, json={"answer": "A-B"}).status_code == 404
