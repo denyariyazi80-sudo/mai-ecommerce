@@ -391,3 +391,50 @@ def test_checkout_rejects_whitespace_only_manual_address(client: TestClient):
         json={"shipping_address": "           "},
     )
     assert response.status_code == 422
+
+
+def test_repeated_checkout_does_not_create_a_second_order(client: TestClient):
+    from app.db import get_db
+    from app.models import Order, Product, Store
+
+    registered = client.post("/api/v1/auth/register", json={
+        "email": "repeat-checkout@example.com",
+        "full_name": "Repeat Checkout Buyer",
+        "password": "strong-password-123",
+    }).json()
+    headers = {"Authorization": f"Bearer {registered['access_token']}"}
+
+    generator = app.dependency_overrides[get_db]()
+    db = next(generator)
+    try:
+        store = Store(owner_user_id=registered["user"]["id"], name="Toko Repeat",
+                      slug="toko-repeat-checkout", status="active")
+        db.add(store)
+        db.flush()
+        product = Product(store_id=store.id, name="Produk Repeat",
+                          slug="produk-repeat-checkout", price_idr=25000,
+                          stock_quantity=5, status="active")
+        db.add(product)
+        db.commit()
+        product_id = product.id
+    finally:
+        generator.close()
+
+    assert client.post("/api/v1/cart/items", headers=headers,
+                       json={"product_id": product_id, "quantity": 1}).status_code == 201
+    first = client.post("/api/v1/checkout", headers=headers,
+                        json={"shipping_address": "Jl. Repeat No. 1, Bandung"})
+    assert first.status_code == 201
+
+    second = client.post("/api/v1/checkout", headers=headers,
+                         json={"shipping_address": "Jl. Repeat No. 1, Bandung"})
+    assert second.status_code == 409
+    assert second.json()["detail"] == "Cart is empty"
+
+    generator = app.dependency_overrides[get_db]()
+    db = next(generator)
+    try:
+        assert db.query(Order).filter_by(user_id=registered["user"]["id"]).count() == 1
+        assert db.get(Product, product_id).stock_quantity == 4
+    finally:
+        generator.close()
