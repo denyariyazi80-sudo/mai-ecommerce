@@ -12,6 +12,8 @@ from app.dependencies import get_current_user
 from app.models import User
 from app.reward_models import BuyerPointLedgerEntry
 from app.reward_campaign_models import BuyerMission, BuyerVoucher, BuyerVoucherRedemption
+from app.reward_cashout_models import BuyerRewardCashout
+from app.payout_bank_security import BankAccountEncryptionError, encrypt_account_number
 
 router = APIRouter(prefix="/rewards", tags=["buyer rewards"])
 
@@ -253,3 +255,191 @@ def create_voucher(payload: VoucherCreate, _admin_user: User = Depends(_admin), 
     db.commit()
     db.refresh(voucher)
     return {"id": voucher.id, "code": voucher.code, "title": voucher.title, "stock_quantity": voucher.stock_quantity}
+
+
+# RAMEIN point conversion: 10 points = Rp1. Cashout threshold is 120,000 points.
+POINT_VALUE_NUMERATOR = 1
+POINT_VALUE_DENOMINATOR = 10
+CASHOUT_MIN_POINTS = 120_000
+CASHOUT_TRANSFER_FEE_IDR = 2_000
+
+
+class CashoutCreate(BaseModel):
+    bank_name: str = Field(min_length=2, max_length=100)
+    account_holder_name: str = Field(min_length=2, max_length=120)
+    account_number: str = Field(min_length=6, max_length=34, pattern="^[0-9]+$")
+
+
+class CashoutReview(BaseModel):
+    note: str = Field(default="", max_length=500)
+
+
+class CashoutPaid(BaseModel):
+    transfer_reference: str = Field(min_length=3, max_length=120)
+    note: str = Field(default="", max_length=500)
+
+
+def _cashout_dict(row: BuyerRewardCashout, user: User | None = None) -> dict:
+    return {
+        "id": row.id, "user_id": row.user_id,
+        "username": user.username if user else None,
+        "full_name": user.full_name if user else None,
+        "points_spent": row.points_spent,
+        "gross_amount_idr": row.gross_amount_idr,
+        "transfer_fee_idr": row.transfer_fee_idr,
+        "net_amount_idr": row.net_amount_idr,
+        "bank_name": row.bank_name,
+        "account_holder_name": row.account_holder_name,
+        "masked_account_number": f"••••{row.account_number_last4}",
+        "status": row.status, "admin_note": row.admin_note,
+        "transfer_reference": row.transfer_reference,
+        "created_at": row.created_at.isoformat(),
+    }
+
+
+@router.post("/cashouts", status_code=201)
+def request_cashout(payload: CashoutCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if user.role != "buyer":
+        raise HTTPException(status_code=403, detail="Cashout is available to buyer accounts only")
+    if _balance(db, user.id) < CASHOUT_MIN_POINTS:
+        raise HTTPException(status_code=409, detail="Minimal pencairan adalah 120.000 poin (nilai bruto Rp12.000)")
+    try:
+        encrypted = encrypt_account_number(payload.account_number)
+    except BankAccountEncryptionError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    existing = db.scalar(select(BuyerRewardCashout.id).where(
+        BuyerRewardCashout.user_id == user.id,
+        BuyerRewardCashout.status.in_(["pending", "approved"]),
+    ))
+    if existing:
+        raise HTTPException(status_code=409, detail="Masih ada pengajuan pencairan yang belum selesai")
+
+    now = datetime.now(timezone.utc)
+    row = BuyerRewardCashout(
+        user_id=user.id, points_spent=CASHOUT_MIN_POINTS,
+        gross_amount_idr=12_000, transfer_fee_idr=CASHOUT_TRANSFER_FEE_IDR,
+        net_amount_idr=10_000, bank_name=payload.bank_name.strip(),
+        account_holder_name=payload.account_holder_name.strip(),
+        account_number_encrypted=encrypted, account_number_last4=payload.account_number[-4:],
+        status="pending", created_at=now, updated_at=now,
+    )
+    db.add(row)
+    db.add(BuyerPointLedgerEntry(
+        user_id=user.id, points=-CASHOUT_MIN_POINTS, entry_type="redeemed",
+        source_type="reward_cashout", source_id=f"pending:{uuid4().hex}",
+        description="Reservasi poin untuk pencairan reward RAMEIN",
+    ))
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Pengajuan gagal diproses; saldo mungkin berubah")
+    db.refresh(row)
+    return _cashout_dict(row)
+
+
+@router.get("/cashouts/me")
+def my_cashouts(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rows = db.scalars(select(BuyerRewardCashout).where(
+        BuyerRewardCashout.user_id == user.id
+    ).order_by(BuyerRewardCashout.created_at.desc())).all()
+    return [_cashout_dict(row) for row in rows]
+
+
+@router.get("/admin/overview")
+def admin_reward_overview(_admin_user: User = Depends(_admin), db: Session = Depends(get_db)):
+    from app.models import User as Account
+    balances = db.execute(
+        select(Account.id, Account.username, Account.full_name,
+               func.coalesce(func.sum(BuyerPointLedgerEntry.points), 0).label("balance"))
+        .outerjoin(BuyerPointLedgerEntry, BuyerPointLedgerEntry.user_id == Account.id)
+        .where(Account.role == "buyer")
+        .group_by(Account.id, Account.username, Account.full_name)
+        .order_by(Account.id.desc())
+    ).all()
+    total_points = sum(int(row.balance or 0) for row in balances)
+    pending = db.scalars(select(BuyerRewardCashout).where(
+        BuyerRewardCashout.status.in_(["pending", "approved"])
+    )).all()
+    return {
+        "point_value": "10 poin = Rp1",
+        "cashout_min_points": CASHOUT_MIN_POINTS,
+        "cashout_gross_idr": 12_000,
+        "transfer_fee_idr": CASHOUT_TRANSFER_FEE_IDR,
+        "cashout_net_idr": 10_000,
+        "buyer_count": len(balances),
+        "total_points_outstanding": total_points,
+        "estimated_point_liability_idr": total_points // 10,
+        "pending_cashout_count": len(pending),
+        "pending_cashout_gross_idr": sum(row.gross_amount_idr for row in pending),
+        "pending_cashout_net_idr": sum(row.net_amount_idr for row in pending),
+        "users": [{"user_id": row.id, "username": row.username, "full_name": row.full_name,
+                   "balance_points": int(row.balance or 0),
+                   "estimated_value_idr": int(row.balance or 0) // 10} for row in balances],
+    }
+
+
+@router.get("/admin/cashouts")
+def admin_list_cashouts(status_filter: str = "pending", _admin_user: User = Depends(_admin), db: Session = Depends(get_db)):
+    allowed = {"pending", "approved", "paid", "rejected", "all"}
+    if status_filter not in allowed:
+        raise HTTPException(status_code=422, detail="Invalid cashout status")
+    query = select(BuyerRewardCashout).order_by(BuyerRewardCashout.created_at.asc())
+    if status_filter != "all":
+        query = query.where(BuyerRewardCashout.status == status_filter)
+    rows = db.scalars(query).all()
+    return [_cashout_dict(row, db.get(User, row.user_id)) for row in rows]
+
+
+@router.post("/admin/cashouts/{cashout_id}/approve")
+def approve_cashout(cashout_id: int, payload: CashoutReview, admin: User = Depends(_admin), db: Session = Depends(get_db)):
+    row = db.get(BuyerRewardCashout, cashout_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Cashout not found")
+    if row.status != "pending":
+        raise HTTPException(status_code=409, detail="Only pending requests can be approved")
+    row.status = "approved"
+    row.admin_note = payload.note
+    row.reviewed_by_user_id = admin.id
+    row.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return _cashout_dict(row, db.get(User, row.user_id))
+
+
+@router.post("/admin/cashouts/{cashout_id}/reject")
+def reject_cashout(cashout_id: int, payload: CashoutReview, admin: User = Depends(_admin), db: Session = Depends(get_db)):
+    row = db.get(BuyerRewardCashout, cashout_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Cashout not found")
+    if row.status not in {"pending", "approved"}:
+        raise HTTPException(status_code=409, detail="Cashout can no longer be rejected")
+    if not payload.note.strip():
+        raise HTTPException(status_code=422, detail="Alasan penolakan wajib diisi")
+    row.status = "rejected"
+    row.admin_note = payload.note.strip()
+    row.reviewed_by_user_id = admin.id
+    row.updated_at = datetime.now(timezone.utc)
+    db.add(BuyerPointLedgerEntry(
+        user_id=row.user_id, points=row.points_spent, entry_type="adjustment",
+        source_type="cashout_refund", source_id=str(row.id),
+        description=f"Pengembalian poin pencairan ditolak: {row.admin_note}",
+    ))
+    db.commit()
+    return _cashout_dict(row, db.get(User, row.user_id))
+
+
+@router.post("/admin/cashouts/{cashout_id}/mark-paid")
+def mark_cashout_paid(cashout_id: int, payload: CashoutPaid, admin: User = Depends(_admin), db: Session = Depends(get_db)):
+    row = db.get(BuyerRewardCashout, cashout_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Cashout not found")
+    if row.status != "approved":
+        raise HTTPException(status_code=409, detail="Only approved cashouts can be marked paid")
+    row.status = "paid"
+    row.transfer_reference = payload.transfer_reference.strip()
+    row.admin_note = payload.note
+    row.reviewed_by_user_id = admin.id
+    row.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return _cashout_dict(row, db.get(User, row.user_id))
