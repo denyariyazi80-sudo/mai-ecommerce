@@ -75,18 +75,37 @@ def my_rewards(user: User = Depends(get_current_user), db: Session = Depends(get
 
 @router.get("/missions")
 def list_missions(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    missions = db.scalars(select(BuyerMission).where(BuyerMission.is_active.is_(True)).order_by(BuyerMission.id)).all()
+    # Daily check-in is one platform-wide action, not one claim per mission row.
+    # Older databases may contain duplicate active daily_checkin records; expose
+    # only one deterministic mission until admins clean up the legacy records.
+    mission = db.scalar(
+        select(BuyerMission)
+        .where(
+            BuyerMission.is_active.is_(True),
+            BuyerMission.mission_type == "daily_checkin",
+        )
+        .order_by(BuyerMission.id.asc())
+        .limit(1)
+    )
+    if mission is None:
+        return []
+
     today = _today_key()
-    claimed = set(db.scalars(select(BuyerPointLedgerEntry.source_id).where(
+    claimed = db.scalar(select(BuyerPointLedgerEntry.id).where(
         BuyerPointLedgerEntry.user_id == user.id,
         BuyerPointLedgerEntry.source_type == "mission_daily",
         BuyerPointLedgerEntry.entry_type == "earned",
-    )).all())
+        # Match both the new global key and legacy per-mission keys.
+        BuyerPointLedgerEntry.source_id.in_([f"daily:{today}", f"{mission.id}:{today}"]),
+    ))
     return [{
-        "id": item.id, "title": item.title, "description": item.description,
-        "mission_type": item.mission_type, "reward_points": item.reward_points,
-        "claimed_today": f"{item.id}:{today}" in claimed,
-    } for item in missions]
+        "id": mission.id,
+        "title": mission.title,
+        "description": mission.description,
+        "mission_type": mission.mission_type,
+        "reward_points": mission.reward_points,
+        "claimed_today": bool(claimed),
+    }]
 
 
 @router.post("/missions/{mission_id}/claim")
@@ -96,23 +115,40 @@ def claim_mission(mission_id: int, user: User = Depends(get_current_user), db: S
         raise HTTPException(status_code=404, detail="Mission is unavailable")
     if mission.mission_type != "daily_checkin":
         raise HTTPException(status_code=409, detail="This mission is not claimable through daily check-in")
-    source_id = f"{mission.id}:{_today_key()}"
-    existing = db.scalar(select(BuyerPointLedgerEntry).where(
+
+    today = _today_key()
+    # Enforce one daily check-in reward per user across ALL daily mission rows.
+    # The LIKE condition also recognizes claims made by the previous
+    # per-mission implementation (source_id="<mission_id>:<date>").
+    existing = db.scalar(select(BuyerPointLedgerEntry.id).where(
         BuyerPointLedgerEntry.user_id == user.id,
         BuyerPointLedgerEntry.source_type == "mission_daily",
-        BuyerPointLedgerEntry.source_id == source_id,
         BuyerPointLedgerEntry.entry_type == "earned",
+        BuyerPointLedgerEntry.source_id.like(f"%:{today}"),
     ))
     if existing:
-        raise HTTPException(status_code=409, detail="Mission already claimed today")
+        raise HTTPException(status_code=409, detail="Misi harian sudah diklaim hari ini")
+
+    source_id = f"daily:{today}"
     db.add(BuyerPointLedgerEntry(
-        user_id=user.id, points=mission.reward_points, entry_type="earned",
-        source_type="mission_daily", source_id=source_id,
+        user_id=user.id,
+        points=mission.reward_points,
+        entry_type="earned",
+        source_type="mission_daily",
+        source_id=source_id,
         description=f"Misi harian: {mission.title}",
     ))
-    db.commit()
-    return {"mission_id": mission.id, "points_awarded": mission.reward_points, "balance_points": _balance(db, user.id)}
-
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        # A concurrent duplicate request must never award the check-in twice.
+        raise HTTPException(status_code=409, detail="Misi harian sudah diklaim hari ini")
+    return {
+        "mission_id": mission.id,
+        "points_awarded": mission.reward_points,
+        "balance_points": _balance(db, user.id),
+    }
 
 @router.get("/vouchers")
 def list_vouchers(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
