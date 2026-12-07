@@ -61,6 +61,8 @@ def test_missions_endpoint_returns_daily_and_weekly_progress(client: TestClient)
     assert data["daily"]["target"] == 3
     assert data["weekly"]["progress"] == 0
     assert data["weekly"]["target"] == 7
+    assert data["daily"]["claimed"] is False
+    assert client.post("/api/v1/games/missions/daily/claim", headers=headers).status_code == 409
 
 
 def test_word_and_memory_challenges_require_active_campaign(client: TestClient):
