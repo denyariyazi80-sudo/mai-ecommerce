@@ -104,7 +104,15 @@ def remove_cart_item(product_id: int, current_user: User = Depends(get_current_u
 
 @router.post("/checkout", response_model=OrderResponse, status_code=status.HTTP_201_CREATED)
 def checkout(payload: CheckoutRequest, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    cart_items = db.scalars(select(CartItem).where(CartItem.user_id == current_user.id).order_by(CartItem.id.asc())).all()
+    # Lock this buyer's cart rows for the duration of checkout. On PostgreSQL,
+    # concurrent checkout requests wait for the first transaction; after it commits
+    # and removes the cart rows, the waiting request sees an empty cart.
+    cart_items = db.scalars(
+        select(CartItem)
+        .where(CartItem.user_id == current_user.id)
+        .order_by(CartItem.id.asc())
+        .with_for_update()
+    ).all()
     if not cart_items:
         raise HTTPException(status_code=409, detail="Cart is empty")
 
