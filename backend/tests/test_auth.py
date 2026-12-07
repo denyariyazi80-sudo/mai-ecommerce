@@ -36,6 +36,7 @@ def client():
 
 def test_register_and_login_buyer(client: TestClient):
     payload = {
+        "username": "buyer_example",
         "email": "Buyer@Example.com",
         "full_name": "Buyer Example",
         "password": "strong-password-123",
@@ -46,13 +47,14 @@ def test_register_and_login_buyer(client: TestClient):
     data = registered.json()
     assert data["token_type"] == "bearer"
     assert data["user"]["email"] == "buyer@example.com"
+    assert data["user"]["username"] == "buyer_example"
     assert data["user"]["role"] == "buyer"
     assert "password" not in data["user"]
     assert data["access_token"]
 
     logged_in = client.post(
         "/api/v1/auth/login",
-        json={"email": "buyer@example.com", "password": "strong-password-123"},
+        json={"username": "buyer_example", "password": "strong-password-123"},
     )
     assert logged_in.status_code == 200
     assert logged_in.json()["user"]["id"] == data["user"]["id"]
@@ -60,6 +62,7 @@ def test_register_and_login_buyer(client: TestClient):
 
 def test_register_rejects_duplicate_email(client: TestClient):
     payload = {
+        "username": "same_buyer",
         "email": "same@example.com",
         "full_name": "First Buyer",
         "password": "strong-password-123",
@@ -69,10 +72,29 @@ def test_register_rejects_duplicate_email(client: TestClient):
     assert duplicate.status_code == 409
 
 
+
+def test_register_rejects_duplicate_username(client: TestClient):
+    first = client.post("/api/v1/auth/register", json={
+        "username": "same_name",
+        "email": "first@example.com",
+        "full_name": "First User",
+        "password": "strong-password-123",
+    })
+    assert first.status_code == 201
+    duplicate = client.post("/api/v1/auth/register", json={
+        "username": "same_name",
+        "email": "second@example.com",
+        "full_name": "Second User",
+        "password": "strong-password-123",
+    })
+    assert duplicate.status_code == 409
+
+
 def test_login_rejects_wrong_password(client: TestClient):
     client.post(
         "/api/v1/auth/register",
         json={
+            "username": "buyer_example",
             "email": "buyer@example.com",
             "full_name": "Buyer Example",
             "password": "strong-password-123",
@@ -80,7 +102,7 @@ def test_login_rejects_wrong_password(client: TestClient):
     )
     response = client.post(
         "/api/v1/auth/login",
-        json={"email": "buyer@example.com", "password": "wrong-password"},
+        json={"username": "buyer_example", "password": "wrong-password"},
     )
     assert response.status_code == 401
 
@@ -90,6 +112,7 @@ def test_authenticated_user_can_read_own_profile(client: TestClient):
     registered = client.post(
         "/api/v1/auth/register",
         json={
+            "username": "profile_check",
             "email": "profile-check@example.com",
             "full_name": "Profile Buyer",
             "password": "strong-password-123",
@@ -107,6 +130,7 @@ def test_authenticated_user_can_read_own_profile(client: TestClient):
 
 def test_seller_registration_creates_pending_application_and_legal_profile(client: TestClient):
     payload = {
+        "username": "seller_example",
         "email": "seller@example.com",
         "full_name": "Seller Example",
         "password": "strong-password-123",
@@ -150,6 +174,7 @@ def test_seller_registration_rejects_incomplete_legal_data(client: TestClient):
     response = client.post(
         "/api/v1/auth/register",
         json={
+            "username": "incomplete_seller",
             "email": "incomplete-seller@example.com",
             "full_name": "Incomplete Seller",
             "password": "strong-password-123",

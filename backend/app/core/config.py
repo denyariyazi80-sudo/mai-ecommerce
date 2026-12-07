@@ -16,6 +16,11 @@ class Settings(BaseSettings):
     midtrans_client_key: str | None = None
     midtrans_is_production: bool = False
     payment_finish_url: str = "http://localhost:5173/"
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from_email: str | None = None
 
     @model_validator(mode="after")
     def validate_production_security(self):

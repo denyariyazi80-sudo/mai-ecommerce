@@ -47,13 +47,21 @@ def list_seller_applications(
 ):
     if application_status not in {"pending", "approved", "rejected"}:
         raise HTTPException(status_code=422, detail="Invalid application status")
-    return list(
-        db.scalars(
-            select(SellerApplication)
-            .where(SellerApplication.status == application_status)
-            .order_by(SellerApplication.created_at.asc())
-        ).all()
-    )
+    applications = db.scalars(
+        select(SellerApplication)
+        .where(SellerApplication.status == application_status)
+        .order_by(SellerApplication.created_at.asc())
+    ).all()
+    results = []
+    for application in applications:
+        legal_profile = db.scalar(
+            select(SellerLegalProfile).where(SellerLegalProfile.user_id == application.user_id)
+        )
+        item = SellerApplicationResponse.model_validate(application).model_dump()
+        item["legal_status"] = legal_profile.legal_status if legal_profile else "missing"
+        item["nib_number"] = legal_profile.nib_number if legal_profile else None
+        results.append(item)
+    return results
 
 
 @router.post("/seller-applications/{application_id}/approve", response_model=SellerApplicationResponse)

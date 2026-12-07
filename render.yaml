@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: mai-ecommerce-api
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: feature/password-reset-flow
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /ready
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: BANK_ACCOUNT_ENCRYPTION_KEY
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: '["https://mai-ecommerce-murex.vercel.app"]'
+      - key: PAYMENT_FINISH_URL
+        value: https://mai-ecommerce-murex.vercel.app/
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "30"
+      - key: MIDTRANS_IS_PRODUCTION
+        value: "false"

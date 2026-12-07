@@ -74,7 +74,7 @@ Frontend default berjalan di http://localhost:5173. Jika backend berada di host 
 
 ## Deployment Docker
 
-Panduan deployment frontend, backend, PostgreSQL, HTTPS reverse proxy, secret, media persisten, dan bootstrap admin: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Contoh konfigurasi tersedia di `docker-compose.yml` dan `.env.deploy.example`.
+Panduan deployment frontend, backend, PostgreSQL, HTTPS reverse proxy, secret, media persisten, dan bootstrap admin: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Contoh konfigurasi tersedia di `docker-compose.yml` dan `.env.deploy.example`. Untuk demo backend free-tier Render + Neon (bukan produksi transaksi), ikuti [docs/DEPLOYMENT_RENDER_NEON.md](docs/DEPLOYMENT_RENDER_NEON.md) dan konfigurasi [render.yaml](render.yaml).
 
 ## Membuat admin pertama
 

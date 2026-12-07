@@ -12,6 +12,10 @@ type Props = { request: Requester; notify: (message: string) => void; onBalance:
 export default function RameinGameCenter({ request, notify, onBalance }: Props) {
   const [games, setGames] = useState<Game[]>([])
   const [leaders, setLeaders] = useState<Leader[]>([])
+  const [campaigns, setCampaigns] = useState<Campaign[]>([])
+  const [missions, setMissions] = useState<any>(null)
+  const [wordAnswer, setWordAnswer] = useState('')
+  const [memoryAnswer, setMemoryAnswer] = useState('')
   const [quizQuestion, setQuizQuestion] = useState('Ibu kota Provinsi Jawa Barat adalah?')
   const [busy, setBusy] = useState(false)
   const [answer, setAnswer] = useState('')
@@ -24,10 +28,12 @@ export default function RameinGameCenter({ request, notify, onBalance }: Props) 
 
   const refresh = async () => {
     try {
-      const [data, board, campaigns] = await Promise.all([request('/games/me'), request('/games/leaderboard'), request('/games/campaigns/active')])
+      const [data, board, active, missionData] = await Promise.all([request('/games/me'), request('/games/leaderboard'), request('/games/campaigns/active'), request('/games/missions')])
       setGames(asArray<Game>(data?.games))
       setLeaders(asArray<Leader>(board))
-      const quiz = asArray<Campaign>(campaigns).find(item => item.game_type === 'quiz')
+      setCampaigns(asArray<Campaign>(active))
+      setMissions(missionData)
+      const quiz = asArray<Campaign>(active).find(item => item.game_type === 'quiz')
       if (quiz?.question) setQuizQuestion(quiz.question)
     } catch { /* The game area remains usable when the leaderboard is temporarily unavailable. */ }
   }
@@ -36,7 +42,7 @@ export default function RameinGameCenter({ request, notify, onBalance }: Props) 
   const play = async (path: string): Promise<Result | null> => {
     setBusy(true)
     try {
-      const result = await request(path, { method: 'POST', ...(path.includes('quiz') ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer }) } : {}) }) as Result
+      const result = await request(path, { method: 'POST', ...(path.endsWith('/answer') ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer: path.includes('/word/') ? wordAnswer : path.includes('/memory/') ? memoryAnswer : answer }) } : {}) }) as Result
       onBalance(result.balance_points)
       notify(`Kamu mendapat ${result.points_awarded} poin · ${result.outcome}`)
       await refresh()
@@ -60,6 +66,18 @@ export default function RameinGameCenter({ request, notify, onBalance }: Props) 
       setWheelRotation(value => value + 1440 + (result.points_awarded * 17 + 31) % 360)
       setSpinResult(result)
     }
+  }
+  const claimMission = async (period: 'daily' | 'weekly') => {
+    setBusy(true)
+    try {
+      const result = await request(`/games/missions/${period}/claim`, { method: 'POST' }) as { points_awarded: number; balance_points: number }
+      onBalance(result.balance_points)
+      notify(`Hadiah misi diklaim: +${result.points_awarded} poin`)
+      await refresh()
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Hadiah misi belum dapat diklaim')
+      await refresh()
+    } finally { setBusy(false) }
   }
   const used = (type: string) => games.find(game => game.game_type === type)?.played_today ?? false
   const scratchMove = () => {
@@ -89,6 +107,33 @@ export default function RameinGameCenter({ request, notify, onBalance }: Props) 
       </article>
       <article className="rounded-xl border bg-white p-4"><Trophy className="mb-2 text-emerald-600"/><h4 className="font-bold">Quiz Harian</h4><p className="my-2 text-xs text-slate-500">{quizQuestion}</p><form onSubmit={e=>{e.preventDefault();if(!busy&&!used('quiz'))void play('/games/quiz/answer')}} className="space-y-2"><input value={answer} onChange={e=>setAnswer(e.target.value)} placeholder="Tulis jawabanmu" className="w-full rounded-lg border px-3 py-2 text-sm" disabled={busy || used('quiz')}/><button disabled={busy || used('quiz') || !answer.trim()} className="w-full rounded-full bg-emerald-600 px-3 py-2 text-sm font-bold text-white disabled:bg-slate-300">{used('quiz')?'Sudah dijawab':'Kirim jawaban'}</button></form></article>
     </div>
+
+    <div className="mt-4 grid gap-3 md:grid-cols-2">
+      <article className="rounded-xl border border-sky-200 bg-white p-4">
+        <h4 className="font-bold text-sky-800">🧩 Cocokkan Kartu</h4>
+        <p className="my-2 text-xs text-slate-600">{campaigns.find(item => item.game_type === 'memory')?.question || 'Tantangan pasangan kartu belum dijadwalkan admin.'}</p>
+        <input value={memoryAnswer} onChange={e=>setMemoryAnswer(e.target.value)} placeholder="Masukkan pasangan kartu" className="w-full rounded-lg border px-3 py-2 text-sm" disabled={busy || used('memory')}/>
+        <button type="button" disabled={busy || used('memory') || !memoryAnswer.trim() || !campaigns.some(item=>item.game_type==='memory')} onClick={()=>void play('/games/memory/answer')} className="mt-2 w-full rounded-full bg-sky-600 px-3 py-2 text-sm font-bold text-white disabled:bg-slate-300">{used('memory')?'Sudah dimainkan hari ini':'Periksa pasangan'}</button>
+      </article>
+      <article className="rounded-xl border border-amber-200 bg-white p-4">
+        <h4 className="font-bold text-amber-800">🔤 Tebak Kata</h4>
+        <p className="my-2 text-xs text-slate-600">{campaigns.find(item => item.game_type === 'word')?.question || 'Tantangan kata belum dijadwalkan admin.'}</p>
+        <input value={wordAnswer} onChange={e=>setWordAnswer(e.target.value)} placeholder="Tulis kata jawaban" className="w-full rounded-lg border px-3 py-2 text-sm" disabled={busy || used('word')}/>
+        <button type="button" disabled={busy || used('word') || !wordAnswer.trim() || !campaigns.some(item=>item.game_type==='word')} onClick={()=>void play('/games/word/answer')} className="mt-2 w-full rounded-full bg-amber-500 px-3 py-2 text-sm font-bold text-white disabled:bg-slate-300">{used('word')?'Sudah dimainkan hari ini':'Tebak kata'}</button>
+      </article>
+    </div>
+    {missions && <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      {(['daily','weekly'] as const).map(key => {
+        const mission = missions[key]
+        return <article key={key} className="rounded-xl border bg-white p-3">
+          <div className="flex items-center justify-between"><strong className="text-sm">{key==='daily'?'🎯 Misi Harian':'🏅 Misi Mingguan'}</strong><span className="text-xs font-bold text-violet-700">{mission.progress}/{mission.target}</span></div>
+          <p className="my-1 text-xs text-slate-600">{mission.description}</p>
+          <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-500" style={{width:`${mission.progress/mission.target*100}%`}}/></div>
+          <p className="mt-1 text-[11px] text-slate-500">{mission.claimed?'Hadiah sudah diklaim':mission.completed?'Target tercapai · hadiah '+mission.reward_points+' poin':'Hadiah misi: '+mission.reward_points+' poin'}</p>
+          <button type="button" disabled={busy || !mission.completed || mission.claimed} onClick={()=>void claimMission(key)} className="mt-2 w-full rounded-full bg-violet-600 px-3 py-1.5 text-xs font-bold text-white disabled:bg-slate-300">{mission.claimed?'Sudah diklaim':mission.completed?'Klaim hadiah':'Selesaikan misi untuk klaim'}</button>
+        </article>
+      })}
+    </div>}
     <div className="mt-4 rounded-xl border bg-white p-3"><h4 className="mb-2 font-bold text-mai-forest">🏆 Papan Poin RAMEIN</h4>{leaders.length ? <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{leaders.map(item=><li key={item.rank} className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm ${item.is_me?'bg-violet-100 font-bold':'bg-slate-50'}`}><span>#{item.rank} {item.display_name}{item.is_me?' (Kamu)':''}</span><strong>{item.points.toLocaleString('id-ID')} poin</strong></li>)}</ol> : <p className="text-xs text-slate-500">Belum ada peringkat. Jadilah pemain pertama!</p>}</div>
     <p className="mt-3 text-[11px] text-slate-500">Setiap game gratis dan maksimal satu kali per hari. Hasil hadiah ditentukan server dan poin dicatat ke ledger akun.</p>
   </section>

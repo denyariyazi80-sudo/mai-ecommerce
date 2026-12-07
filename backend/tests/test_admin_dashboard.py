@@ -31,8 +31,8 @@ def test_admin_can_read_dashboard_summary_and_order_monitor(client: TestClient):
     try:
         admin_user = db.get(User, admin["user"]["id"])
         admin_user.role = "admin"
-        buyer = User(email="dashboard-order-buyer@example.com", full_name="Order Buyer",
-                     password_hash="not-used", role="buyer", status="active")
+        buyer = User(email="dashboard-order-buyer@example.com", username="dashboard_order_buyer",
+                     full_name="Order Buyer", password_hash="not-used", role="buyer", status="active")
         db.add(buyer)
         db.flush()
         order = Order(user_id=buyer.id, order_number="MAI-ADMIN-TEST01", status="pending",
