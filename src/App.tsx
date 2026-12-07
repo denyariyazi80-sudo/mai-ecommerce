@@ -333,18 +333,28 @@ function App() {
         kbli_code: sellerForm.kbli_code,
         business_address: sellerForm.business_address,
       }) })
-      const data = await request('/seller/applications', { method: 'POST', body: JSON.stringify({
-        business_name: sellerForm.business_name,
-        store_name: sellerForm.store_name || sellerForm.business_name,
-        contact_phone: sellerForm.contact_phone,
-        description: sellerForm.description,
-        product_categories: sellerForm.product_categories.split(',').map(v => v.trim()).filter(Boolean),
-        mall_opt_in: sellerForm.mall_opt_in,
-        homepage_ads_opt_in: sellerForm.homepage_ads_opt_in,
-        game_promotion_opt_in: sellerForm.game_promotion_opt_in,
-        event_interests: sellerForm.event_interests,
-      }) })
-      setSellerOpen(false); setNotice(`Data usaha dan NIB terkirim. Verifikasi legalitas akan dilakukan sebelum akun seller disetujui. Status: ${data.status}.`)
+      let existingApplication: { status?: string } | null = null
+      try {
+        existingApplication = await request('/seller/applications/me') as { status?: string }
+      } catch (lookupError) {
+        if (!(lookupError instanceof Error) || !/not found|404/i.test(lookupError.message)) throw lookupError
+      }
+      let applicationStatus = existingApplication?.status || 'pending'
+      if (!existingApplication || existingApplication.status === 'rejected') {
+        const data = await request('/seller/applications', { method: 'POST', body: JSON.stringify({
+          business_name: sellerForm.business_name,
+          store_name: sellerForm.store_name || sellerForm.business_name,
+          contact_phone: sellerForm.contact_phone,
+          description: sellerForm.description,
+          product_categories: sellerForm.product_categories.split(',').map(v => v.trim()).filter(Boolean),
+          mall_opt_in: sellerForm.mall_opt_in,
+          homepage_ads_opt_in: sellerForm.homepage_ads_opt_in,
+          game_promotion_opt_in: sellerForm.game_promotion_opt_in,
+          event_interests: sellerForm.event_interests,
+        }) })
+        applicationStatus = data.status
+      }
+      setSellerOpen(false); setNotice(`Data NIB berhasil dikirim. Status pengajuan seller: ${applicationStatus}. Admin dapat memeriksa NIB pada dashboard sebelum menyetujui seller.`)
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Pengajuan gagal') }
     finally { setBusy(false) }
   }
