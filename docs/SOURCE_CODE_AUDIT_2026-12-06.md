@@ -1,84 +1,80 @@
-# MAI E-Commerce — Source Code Audit
+# RAMEIN / MAI E-Commerce — Source Code Audit
 
-**Audit date:** 6 December 2026  
-**Repository:** den yariyazi80-sudo/mai-ecommerce  
-**Branch:** main  
-**Audited commit:** 91bf6e8012a1220e14e95c58ad7fee85a1607b80
+**Audit date:** 8 December 2026  
+**Repository:** denyariyazi80-sudo/mai-ecommerce  
+**Audited application baseline:** `8bcef00d3f79441d8f02fa7bd937af029140edc1`  
+**Default branch:** `main`
 
-## 1. Repository and CI status
+## 1. Repository and CI baseline
 
-- Repository is public and active; default branch is `main`.
-- Latest audited commit: `91bf6e8` — "Allow registration without referral code".
-- GitHub Actions workflow: `.github/workflows/ci.yml`.
-- Latest run: #141, run ID `47591980965`, triggered by push.
-- Result: **success**.
-- Both jobs passed:
-  - Frontend typecheck and production build (`npm run build`, which runs `tsc -b && vite build`).
-  - Backend API tests, including Alembic migration upgrade and `pytest -q`.
-- CI is a useful baseline, not proof of production readiness.
+- The repository is public and its default branch is `main`.
+- The application baseline contains React 18, Vite, TypeScript, FastAPI, SQLAlchemy, and Alembic.
+- GitHub Actions run #628 for commit `8bcef00` completed successfully on 7 December 2026.
+- The workflow validates the frontend TypeScript production build, backend tests and SQLite migration upgrade, Docker Compose configuration, and backend/frontend container builds.
+- A successful CI run is a useful baseline, not proof that external providers or a live deployment are operational.
 
-## 2. Implemented source areas confirmed in repository
+## 2. Implemented areas confirmed in the repository
 
-### Buyer
-- Registration, login, current-user profile.
-- Active product catalog, search and category filter.
-- Cart read/add/update/remove.
-- Checkout creates a multi-seller order and conditionally reserves stock.
-- Buyer order history.
-- Wishlist and product reviews.
-- Referral code generation, signup attribution, referral profile and referral list.
+### Buyer and marketplace core
+- Registration, login, current-user profile, password-reset flow, and role-aware account onboarding.
+- Public product catalog, product detail, search by product name, category filter, and pagination.
+- Cart add/update/remove and server-side price/stock calculation at checkout.
+- Multi-seller order creation, stock reservation, buyer order history, order status history, cancellation, and delivery confirmation.
+- Buyer address book, wishlist, product reviews, referral signup attribution.
 
-### Seller
-- Seller application and admin approval/rejection.
-- Store creation and public store profile.
-- Product draft creation and product status updates.
-- Seller order listing, status transitions, courier name and tracking number entry.
-- Stock restoration when a seller order is cancelled.
+### Seller and administration
+- Seller application and legal profile fields, including NIB/KBLI data and admin verification gate.
+- Store creation and seller product draft/publish/archive flows.
+- Seller order processing and manually entered courier/tracking information.
+- Admin seller application moderation and dashboard areas for orders, payments, COD, payout, refunds/disputes, accounting, campaigns, affiliate and support.
 
-### Admin
-- Seller application moderation API and dashboard.
+### Social commerce / engagement foundations
+- Affiliate application, product tracking links, click tracking, checkout attribution for linked cart products, commission calculation, and commission lifecycle states.
+- Buyer points ledger, daily mission claim, voucher redemption and reward cashout review flow.
+- Game campaign configuration and game endpoints for supported game types.
+- Seller promotion interest, homepage ad campaign components, and customer support foundations.
 
-### Infrastructure
-- FastAPI, SQLAlchemy, SQLite development database, Alembic migrations.
-- JWT bearer authentication and Argon2 password hashing.
-- GitHub Actions CI for frontend build, backend tests and migration verification.
+## 3. Important limitations — do not represent as fully operational
 
-## 3. Confirmed incomplete areas
+1. **Payment:** Midtrans session creation and signed notification verification exist. Real payment acceptance still depends on merchant credentials, enabled channels, sandbox tests, webhook delivery, and reconciliation. Manual bank-transfer submission is not an automated bank integration.
+2. **COD:** COD-related endpoints and remittance workflows exist, but live courier collection/settlement is not automatically provided by the application alone.
+3. **Logistics:** Seller-entered courier and tracking fields are manual. No verified live carrier quote, booking, label, pickup, or carrier webhook integration was confirmed in this audit.
+4. **Affiliate payout:** Commission attribution and status lifecycle exist; automatic bank payout and payout-provider reconciliation were not confirmed.
+5. **Product media:** Upload validates declared MIME type, file signature, and a 5 MB limit. Files are written to local backend storage; production needs persistent/object storage and backup policy.
+6. **Social feed/live shopping:** A complete creator video feed, livestream infrastructure, comments/moderation and recommendation engine were not confirmed. These must be staged rather than claimed as complete.
+7. **Notifications:** Password reset has SMTP configuration hooks, but full transactional email/WhatsApp delivery templates, retry and delivery monitoring were not confirmed.
+8. **Frontend architecture:** Most buyer-facing application state and workflows remain concentrated in `src/App.tsx`; incremental extraction into feature modules is recommended.
+9. **Production operations:** Confirm production PostgreSQL migrations, durable media, backup/restore, monitoring, rate limiting, privacy retention, and operational runbooks before public commercial launch.
 
-These are explicitly described as not activated in the current README and/or are not represented by a complete provider-backed implementation:
+## 4. Deployment finding and correction
 
-1. **Payment:** QRIS, bank transfer/VA, e-wallet, payment gateway callbacks, signature verification, idempotency, refunds and reconciliation. Checkout currently creates an unpaid order; it does not collect money.
-2. **COD operations:** eligibility, order limits, fraud controls, confirmation, settlement and returns.
-3. **Logistics:** live shipping rates, shipment booking, labels, pickup requests and carrier tracking. Seller-entered courier/tracking details are manual only.
-4. **Affiliate monetization:** referral signup attribution exists, but commission calculation, order attribution, commission ledger, payout and reconciliation are not implemented.
-5. **Rewards and engagement:** points, vouchers, missions/games, reward ledger and redemption.
-6. **Product media:** secure image upload/storage and media validation.
-7. **Notifications:** transactional email and WhatsApp notifications, templates and delivery status.
-8. **Operations and trust:** rate limiting, refresh-token/session lifecycle, complete audit log, monitoring/alerting, backup/restore and privacy/data-retention workflows.
-9. **Client delivery:** PWA installability/offline strategy and native Android/iOS are not implemented.
+- `vercel.json` configures a Vite build and SPA fallback to `index.html`; Vercel's connected Git project must independently be configured to deploy the `main` branch.
+- Before correction, `render.yaml` selected `feature/password-reset-flow` for the backend service even though the intended source of truth is `main`. This could leave backend deployments behind the main branch.
+- **Correction committed:** `render.yaml` now selects `main` (commit `bd70f6e`). Render must sync/redeploy the updated Blueprint for the change to take effect; editing the repository file alone does not prove a live service has redeployed.
+- The frontend API base URL must point to the deployed backend. Never put server secrets in `VITE_*` variables.
 
-## 4. Technical audit findings / work items
+## 5. Priority implementation order
 
-- CI currently runs frontend build and backend tests/migrations; add frontend unit/component tests, API contract/integration coverage and security/dependency checks.
-- Frontend dependencies are installed with `npm install`; add and commit a lockfile, then use `npm ci` for deterministic CI.
-- Backend requirements currently do not include a PostgreSQL driver. Add the chosen production driver and validate migrations against PostgreSQL before describing PostgreSQL deployment as ready.
-- Production settings validate JWT secret length, CORS wildcard prohibition and token lifetime. Deployment must supply a unique secret, explicit CORS origins, HTTPS and production database configuration.
-- Frontend `VITE_API_BASE_URL` must point to the deployed backend. Do not expose backend secrets in Vite variables.
-- Current workflow success does not exercise a real payment provider, courier provider, production database, end-to-end browser flow or live deployment.
-- Confirm that production deployment is not accepting real payments until provider integrations and their sandbox/webhook tests are complete.
+1. Verify deployment branch, API base URL, CORS origins, health/readiness and production environment variables.
+2. Run an end-to-end buyer journey: register/login, browse, cart, checkout, payment sandbox callback, order status and cancellation/refund paths.
+3. Run an end-to-end seller journey: seller application, NIB verification, admin approval, store, media upload, product publish, order fulfilment.
+4. Harden database behavior and add concurrency/idempotency regression tests for checkout, payment notifications, inventory, voucher redemption and reward claims.
+5. Move product media to durable object storage or a persistent volume before production.
+6. Complete live shipping integration and COD settlement only after selecting provider(s).
+7. Complete affiliate payout reconciliation and reward accounting before enabling cash-like benefits broadly.
+8. Add the differentiated RAMEIN social layer in controlled increments: product-led creator posts first, then moderation and engagement; livestreaming only when operationally justified.
+9. Extract the monolithic frontend into route/feature modules without changing working API contracts.
+10. Add browser-level end-to-end tests and operational observability.
 
-## 5. Recommended completion order
+## 6. Release gate
 
-1. Stabilize foundations: deterministic dependency lock, PostgreSQL support/migrations, API error handling, authorization and test coverage.
-2. Complete payment domain with a provider adapter, payment transaction records, signed webhooks, idempotency, expiry, refunds and reconciliation. Provider credentials must remain server-side.
-3. Complete logistics domain with a provider adapter, shipping quotes, booking, labels and tracking webhooks; retain manual mode as a controlled fallback.
-4. Complete affiliate monetization: order attribution, configurable commission policy, immutable commission ledger, reversals for cancelled/refunded orders and payout reconciliation. Commission rates must be configured by the business, not hard-coded as an assumption.
-5. Complete rewards/loyalty: points ledger, earning rules, redemption, vouchers and mission/game rules with abuse controls.
-6. Complete media upload, transactional notifications and operational audit/monitoring/backup.
-7. Finish PWA, accessibility, responsive UX and end-to-end acceptance tests.
+Do not label RAMEIN production-ready until:
+- Main-branch frontend and backend deployments are confirmed live and connected.
+- PostgreSQL migrations pass on the target database.
+- Buyer, seller and admin permission boundaries pass tests.
+- Checkout, payment callbacks, stock restoration, refund and order-state transitions pass sandbox/integration tests.
+- Media persists across backend restarts/deploys and is backed up.
+- Privacy, terms, seller, refund, affiliate and reward policies are published.
+- Monitoring, backup/restore, incident response and support ownership are defined.
 
-## 6. Production release gate
-
-Do not mark the marketplace production-ready until payment and logistics sandbox flows, PostgreSQL migrations, security/authorization tests, order cancellation/refund behavior, backup/restore, monitoring and end-to-end buyer/seller/admin journeys all pass.
-
-This audit records the repository state at the audited commit. Re-run the audit after subsequent code changes.
+This audit describes source and configuration visible in the repository at the audited baseline. External provider activation and live deployment must be verified separately.
