@@ -143,14 +143,58 @@ def game_missions(user: User = Depends(get_current_user), db: Session = Depends(
     )).all()
     daily_types = {p.game_type for p in plays if p.play_date == today_key}
     weekly_count = len(plays)
+    daily_claim = db.scalar(select(BuyerPointLedgerEntry.id).where(
+        BuyerPointLedgerEntry.user_id == user.id, BuyerPointLedgerEntry.source_type == "game_mission",
+        BuyerPointLedgerEntry.source_id == f"daily:{today_key}", BuyerPointLedgerEntry.entry_type == "earned"))
+    weekly_claim = db.scalar(select(BuyerPointLedgerEntry.id).where(
+        BuyerPointLedgerEntry.user_id == user.id, BuyerPointLedgerEntry.source_type == "game_mission",
+        BuyerPointLedgerEntry.source_id == f"weekly:{week_start}", BuyerPointLedgerEntry.entry_type == "earned"))
     return {
         "daily": {"title": "Pemain Aktif", "description": "Mainkan 3 game berbeda hari ini",
                   "progress": min(len(daily_types), 3), "target": 3,
-                  "completed": len(daily_types) >= 3, "reward_points": 5},
+                  "completed": len(daily_types) >= 3, "reward_points": 5, "claimed": bool(daily_claim)},
         "weekly": {"title": "Juara Mingguan", "description": "Selesaikan 7 permainan dalam 7 hari",
                    "progress": min(weekly_count, 7), "target": 7,
-                   "completed": weekly_count >= 7, "reward_points": 25},
+                   "completed": weekly_count >= 7, "reward_points": 25, "claimed": bool(weekly_claim)},
     }
+
+
+@router.post("/missions/{period}/claim")
+def claim_mission(period: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from datetime import timedelta
+    today = datetime.now(JAKARTA).date()
+    today_key = today.isoformat()
+    week_start = (today - timedelta(days=6)).isoformat()
+    if period not in ("daily", "weekly"):
+        raise HTTPException(status_code=404, detail="Misi tidak ditemukan")
+    if period == "daily":
+        completed_types = set(db.scalars(select(BuyerGamePlay.game_type).where(
+            BuyerGamePlay.user_id == user.id, BuyerGamePlay.play_date == today_key)).all())
+        completed = len(completed_types) >= 3
+        source_id, reward = f"daily:{today_key}", 5
+    else:
+        weekly_plays = db.scalars(select(BuyerGamePlay.id).where(
+            BuyerGamePlay.user_id == user.id, BuyerGamePlay.play_date >= week_start,
+            BuyerGamePlay.play_date <= today_key)).all()
+        completed = len(weekly_plays) >= 7
+        source_id, reward = f"weekly:{week_start}", 25
+    if not completed:
+        raise HTTPException(status_code=409, detail="Target misi belum tercapai")
+    exists = db.scalar(select(BuyerPointLedgerEntry.id).where(
+        BuyerPointLedgerEntry.user_id == user.id, BuyerPointLedgerEntry.source_type == "game_mission",
+        BuyerPointLedgerEntry.source_id == source_id, BuyerPointLedgerEntry.entry_type == "earned"))
+    if exists:
+        raise HTTPException(status_code=409, detail="Hadiah misi sudah pernah diklaim")
+    db.add(BuyerPointLedgerEntry(user_id=user.id, points=reward, entry_type="earned",
+        source_type="game_mission", source_id=source_id, description=f"Hadiah misi {period} RAMEIN"))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Hadiah misi sudah pernah diklaim")
+    balance = db.scalar(select(func.coalesce(func.sum(BuyerPointLedgerEntry.points), 0)).where(
+        BuyerPointLedgerEntry.user_id == user.id))
+    return {"period": period, "points_awarded": reward, "balance_points": int(balance)}
 
 
 @router.get("/campaigns/active")
