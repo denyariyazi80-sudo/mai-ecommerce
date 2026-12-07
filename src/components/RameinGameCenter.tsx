@@ -67,6 +67,18 @@ export default function RameinGameCenter({ request, notify, onBalance }: Props) 
       setSpinResult(result)
     }
   }
+  const claimMission = async (period: 'daily' | 'weekly') => {
+    setBusy(true)
+    try {
+      const result = await request(`/games/missions/${period}/claim`, { method: 'POST' }) as { points_awarded: number; balance_points: number }
+      onBalance(result.balance_points)
+      notify(`Hadiah misi diklaim: +${result.points_awarded} poin`)
+      await refresh()
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Hadiah misi belum dapat diklaim')
+      await refresh()
+    } finally { setBusy(false) }
+  }
   const used = (type: string) => games.find(game => game.game_type === type)?.played_today ?? false
   const scratchMove = () => {
     if (!scratchPointer.current || scratchResult || busy || used('scratch')) return
@@ -117,7 +129,8 @@ export default function RameinGameCenter({ request, notify, onBalance }: Props) 
           <div className="flex items-center justify-between"><strong className="text-sm">{key==='daily'?'🎯 Misi Harian':'🏅 Misi Mingguan'}</strong><span className="text-xs font-bold text-violet-700">{mission.progress}/{mission.target}</span></div>
           <p className="my-1 text-xs text-slate-600">{mission.description}</p>
           <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-500" style={{width:`${mission.progress/mission.target*100}%`}}/></div>
-          <p className="mt-1 text-[11px] text-slate-500">{mission.completed?'Misi selesai':'Hadiah misi: '+mission.reward_points+' poin (akan diaktifkan setelah sistem klaim hadiah tersedia)'}</p>
+          <p className="mt-1 text-[11px] text-slate-500">{mission.claimed?'Hadiah sudah diklaim':mission.completed?'Target tercapai · hadiah '+mission.reward_points+' poin':'Hadiah misi: '+mission.reward_points+' poin'}</p>
+          <button type="button" disabled={busy || !mission.completed || mission.claimed} onClick={()=>void claimMission(key)} className="mt-2 w-full rounded-full bg-violet-600 px-3 py-1.5 text-xs font-bold text-white disabled:bg-slate-300">{mission.claimed?'Sudah diklaim':mission.completed?'Klaim hadiah':'Selesaikan misi untuk klaim'}</button>
         </article>
       })}
     </div>}
