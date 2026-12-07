@@ -95,8 +95,8 @@ def list_missions(user: User = Depends(get_current_user), db: Session = Depends(
         BuyerPointLedgerEntry.user_id == user.id,
         BuyerPointLedgerEntry.source_type == "mission_daily",
         BuyerPointLedgerEntry.entry_type == "earned",
-        # Match both the new global key and legacy per-mission keys.
-        BuyerPointLedgerEntry.source_id.in_([f"daily:{today}", f"{mission.id}:{today}"]),
+        # Match the new global key and every legacy per-mission key.
+        BuyerPointLedgerEntry.source_id.like(f"%:{today}"),
     ))
     return [{
         "id": mission.id,
