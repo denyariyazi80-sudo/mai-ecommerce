@@ -93,6 +93,11 @@ def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db))
     ))
     if not record:
         raise HTTPException(status_code=400, detail="Token pemulihan tidak valid atau kedaluwarsa")
+    expires_at = record.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at <= now:
+        raise HTTPException(status_code=400, detail="Token pemulihan tidak valid atau kedaluwarsa")
     user = db.get(User, record.user_id)
     if not user or user.status != "active":
         raise HTTPException(status_code=400, detail="Token pemulihan tidak valid atau kedaluwarsa")
