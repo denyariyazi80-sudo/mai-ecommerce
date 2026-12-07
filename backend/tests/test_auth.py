@@ -72,6 +72,24 @@ def test_register_rejects_duplicate_email(client: TestClient):
     assert duplicate.status_code == 409
 
 
+
+def test_register_rejects_duplicate_username(client: TestClient):
+    first = client.post("/api/v1/auth/register", json={
+        "username": "same_name",
+        "email": "first@example.com",
+        "full_name": "First User",
+        "password": "strong-password-123",
+    })
+    assert first.status_code == 201
+    duplicate = client.post("/api/v1/auth/register", json={
+        "username": "same_name",
+        "email": "second@example.com",
+        "full_name": "Second User",
+        "password": "strong-password-123",
+    })
+    assert duplicate.status_code == 409
+
+
 def test_login_rejects_wrong_password(client: TestClient):
     client.post(
         "/api/v1/auth/register",
