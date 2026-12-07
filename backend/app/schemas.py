@@ -103,6 +103,8 @@ class SellerApplicationResponse(BaseModel):
     homepage_ads_opt_in: bool = False
     game_promotion_opt_in: bool = False
     event_interests: str = ""
+    legal_status: str = "missing"
+    nib_number: str | None = None
 
 
 class SellerProgramPreferencesUpdate(BaseModel):
