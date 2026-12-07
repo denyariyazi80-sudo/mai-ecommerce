@@ -197,7 +197,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
     identifier = (payload.username or str(payload.email or "")).strip().lower()
     user = db.scalar(select(User).where(User.username == identifier))
     # Backward compatibility for clients that still send an email during rollout.
-    if user is None and payload.email:
+    if user is None and "@" in identifier:
         user = db.scalar(select(User).where(User.email == identifier))
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Username atau password salah")
