@@ -1,5 +1,6 @@
 from datetime import date, datetime, timedelta, timezone
 import hashlib
+import re
 import secrets
 import smtplib
 from email.message import EmailMessage
@@ -113,11 +114,24 @@ def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db))
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     normalized_email = str(payload.email).strip().lower()
-    normalized_username = payload.username.strip().lower()
     if db.scalar(select(User).where(User.email == normalized_email)):
         raise HTTPException(status_code=409, detail="Email sudah terdaftar")
-    if db.scalar(select(User).where(User.username == normalized_username)):
-        raise HTTPException(status_code=409, detail="Username sudah digunakan")
+
+    # Keep the username field optional for older API clients while still
+    # assigning every account a unique, URL-safe username.
+    if payload.username:
+        normalized_username = payload.username.strip().lower()
+        if db.scalar(select(User).where(User.username == normalized_username)):
+            raise HTTPException(status_code=409, detail="Username sudah digunakan")
+    else:
+        base_username = re.sub(r"[^a-z0-9_]", "", normalized_email.split("@", 1)[0])[:24]
+        if len(base_username) < 4:
+            base_username = f"user{uuid4().hex[:8]}"
+        normalized_username = base_username
+        suffix = 1
+        while db.scalar(select(User.id).where(User.username == normalized_username)):
+            normalized_username = f"{base_username[:27]}{suffix}"
+            suffix += 1
 
     referrer_code = None
     if payload.referral_code:
