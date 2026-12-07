@@ -113,9 +113,11 @@ def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db))
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     normalized_email = str(payload.email).strip().lower()
-    existing = db.scalar(select(User).where(User.email == normalized_email))
-    if existing:
-        raise HTTPException(status_code=409, detail="Email is already registered")
+    normalized_username = payload.username.strip().lower()
+    if db.scalar(select(User).where(User.email == normalized_email)):
+        raise HTTPException(status_code=409, detail="Email sudah terdaftar")
+    if db.scalar(select(User).where(User.username == normalized_username)):
+        raise HTTPException(status_code=409, detail="Username sudah digunakan")
 
     referrer_code = None
     if payload.referral_code:
@@ -130,6 +132,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
 
     user = User(
         email=normalized_email,
+        username=normalized_username,
         full_name=payload.full_name.strip(),
         phone=payload.phone.strip(),
         birth_date=payload.birth_date,
@@ -176,9 +179,12 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
         db.commit()
     except IntegrityError:
         db.rollback()
-        duplicate = db.scalar(select(User).where(User.email == normalized_email))
-        if duplicate:
-            raise HTTPException(status_code=409, detail="Email is already registered")
+        duplicate_email = db.scalar(select(User).where(User.email == normalized_email))
+        duplicate_username = db.scalar(select(User).where(User.username == normalized_username))
+        if duplicate_email:
+            raise HTTPException(status_code=409, detail="Email sudah terdaftar")
+        if duplicate_username:
+            raise HTTPException(status_code=409, detail="Username sudah digunakan")
         raise
     db.refresh(user)
 
@@ -188,10 +194,13 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
 
 @router.post("/login", response_model=TokenResponse)
 def login(payload: LoginRequest, db: Session = Depends(get_db)):
-    normalized_email = str(payload.email).strip().lower()
-    user = db.scalar(select(User).where(User.email == normalized_email))
+    identifier = (payload.username or str(payload.email or "")).strip().lower()
+    user = db.scalar(select(User).where(User.username == identifier))
+    # Backward compatibility for clients that still send an email during rollout.
+    if user is None and payload.email:
+        user = db.scalar(select(User).where(User.email == identifier))
     if not user or not verify_password(payload.password, user.password_hash):
-        raise HTTPException(status_code=401, detail="Email or password is incorrect")
+        raise HTTPException(status_code=401, detail="Username atau password salah")
     if user.status != "active":
         raise HTTPException(status_code=403, detail="Account is not active")
 
