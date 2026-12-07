@@ -13,6 +13,8 @@ from app.core.config import settings
 from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import Order, OrderItem, OrderStatusHistory, Product, SellerOrder, User
+from app.reward_campaign_models import BuyerVoucherRedemption
+from app.affiliate_commissions import void_unpaid_order_commissions
 
 router = APIRouter(tags=["payment gateway"])
 
@@ -140,12 +142,23 @@ def _expire_unpaid_order(db: Session, order: Order) -> bool:
             db.rollback()
             return False
 
+    if order.voucher_redemption_id is not None:
+        db.execute(
+            update(BuyerVoucherRedemption)
+            .where(
+                BuyerVoucherRedemption.id == order.voucher_redemption_id,
+                BuyerVoucherRedemption.status == "used",
+            )
+            .values(status="issued")
+            .execution_options(synchronize_session=False)
+        )
+    void_unpaid_order_commissions(db, order.id)
     db.add(OrderStatusHistory(
         order_id=order.id,
         from_status="pending",
         to_status="cancelled",
         changed_by_user_id=None,
-        note="Pembayaran online kedaluwarsa/dibatalkan; stok dikembalikan",
+        note="Pembayaran online kedaluwarsa/dibatalkan; stok dan voucher dikembalikan",
     ))
     db.commit()
     return True
