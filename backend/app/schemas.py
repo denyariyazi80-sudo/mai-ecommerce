@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 
 class RegisterRequest(BaseModel):
-    username: str = Field(min_length=4, max_length=32, pattern=r"^[a-zA-Z0-9_]+$")
+    username: str | None = Field(default=None, min_length=4, max_length=32, pattern=r"^[a-zA-Z0-9_]+$")
     email: EmailStr
     full_name: str = Field(min_length=2, max_length=120)
     phone: str = Field(default="", max_length=30, pattern=r"^$|^[+0-9][0-9+ -]{7,29}$")
