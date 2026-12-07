@@ -400,7 +400,7 @@ def admin_list_cashouts(status_filter: str = "pending", _admin_user: User = Depe
 
 @router.post("/admin/cashouts/{cashout_id}/approve")
 def approve_cashout(cashout_id: int, payload: CashoutReview, admin: User = Depends(_admin), db: Session = Depends(get_db)):
-    row = db.get(BuyerRewardCashout, cashout_id)
+    row = db.scalar(select(BuyerRewardCashout).where(BuyerRewardCashout.id == cashout_id).with_for_update())
     if row is None:
         raise HTTPException(status_code=404, detail="Cashout not found")
     if row.status != "pending":
@@ -415,7 +415,7 @@ def approve_cashout(cashout_id: int, payload: CashoutReview, admin: User = Depen
 
 @router.post("/admin/cashouts/{cashout_id}/reject")
 def reject_cashout(cashout_id: int, payload: CashoutReview, admin: User = Depends(_admin), db: Session = Depends(get_db)):
-    row = db.get(BuyerRewardCashout, cashout_id)
+    row = db.scalar(select(BuyerRewardCashout).where(BuyerRewardCashout.id == cashout_id).with_for_update())
     if row is None:
         raise HTTPException(status_code=404, detail="Cashout not found")
     if row.status not in {"pending", "approved"}:
@@ -457,7 +457,7 @@ def reveal_cashout_bank_account(cashout_id: int, _admin_user: User = Depends(_ad
 
 @router.post("/admin/cashouts/{cashout_id}/mark-paid")
 def mark_cashout_paid(cashout_id: int, payload: CashoutPaid, admin: User = Depends(_admin), db: Session = Depends(get_db)):
-    row = db.get(BuyerRewardCashout, cashout_id)
+    row = db.scalar(select(BuyerRewardCashout).where(BuyerRewardCashout.id == cashout_id).with_for_update())
     if row is None:
         raise HTTPException(status_code=404, detail="Cashout not found")
     if row.status != "approved":
