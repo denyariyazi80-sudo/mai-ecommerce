@@ -25,7 +25,7 @@ class Prize(BaseModel):
 
 class CampaignCreate(BaseModel):
     title: str = Field(min_length=3, max_length=120)
-    game_type: str = Field(pattern="^(scratch|spin|quiz)$")
+    game_type: str = Field(pattern="^(scratch|spin|quiz|word|memory)$")
     question: str = Field(default="", max_length=500)
     answer: str = Field(default="", max_length=120)
     prizes: list[Prize] = Field(default_factory=list, max_length=12)
@@ -35,8 +35,8 @@ class CampaignCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_campaign(self):
-        if self.game_type == "quiz" and (not self.question.strip() or not self.answer.strip()):
-            raise ValueError("Quiz harus memiliki pertanyaan dan jawaban")
+        if self.game_type in ("quiz", "word", "memory") and (not self.question.strip() or not self.answer.strip()):
+            raise ValueError("Game berbasis tantangan harus memiliki pertanyaan dan jawaban")
         if self.game_type in ("scratch", "spin") and (not self.prizes or sum(p.weight for p in self.prizes) > 100000):
             raise ValueError("Hadiah wajib diisi; total bobot maksimal 100.000")
         if self.starts_at and self.ends_at and self.ends_at <= self.starts_at:
@@ -92,7 +92,7 @@ def game_status(user: User = Depends(get_current_user), db: Session = Depends(ge
     today = _today()
     plays = db.scalars(select(BuyerGamePlay).where(BuyerGamePlay.user_id == user.id, BuyerGamePlay.play_date == today)).all()
     used = {item.game_type for item in plays}
-    return {"date": today, "games": [{"game_type": key, "played_today": key in used} for key in ("scratch", "spin", "quiz")]}
+    return {"date": today, "games": [{"game_type": key, "played_today": key in used} for key in ("scratch", "spin", "quiz", "word", "memory")]}
 
 @router.post("/{game_type}/play")
 def play_game(game_type: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -111,10 +111,52 @@ def answer_quiz(payload: QuizAnswer, user: User = Depends(get_current_user), db:
     return _play(db, user, "quiz", 15 if correct else 0, "Jawaban benar" if correct else "Belum tepat")
 
 
+
+@router.post("/word/answer")
+def answer_word(payload: QuizAnswer, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    campaign = _active_campaign(db, "word")
+    if not campaign:
+        raise HTTPException(status_code=404, detail="Tantangan Tebak Kata belum tersedia")
+    correct = payload.answer.strip().casefold() == campaign.answer.strip().casefold()
+    return _play(db, user, "word", 20 if correct else 0, "Kata berhasil ditebak" if correct else "Belum tepat")
+
+
+@router.post("/memory/answer")
+def answer_memory(payload: QuizAnswer, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    campaign = _active_campaign(db, "memory")
+    if not campaign:
+        raise HTTPException(status_code=404, detail="Tantangan Cocokkan Kartu belum tersedia")
+    correct = payload.answer.strip().casefold() == campaign.answer.strip().casefold()
+    return _play(db, user, "memory", 10 if correct else 0, "Pasangan kartu cocok" if correct else "Pasangan belum cocok")
+
+
+@router.get("/missions")
+def game_missions(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from datetime import timedelta
+    today = datetime.now(JAKARTA).date()
+    today_key = today.isoformat()
+    week_start = (today - timedelta(days=6)).isoformat()
+    plays = db.scalars(select(BuyerGamePlay).where(
+        BuyerGamePlay.user_id == user.id,
+        BuyerGamePlay.play_date >= week_start,
+        BuyerGamePlay.play_date <= today_key,
+    )).all()
+    daily_types = {p.game_type for p in plays if p.play_date == today_key}
+    weekly_count = len(plays)
+    return {
+        "daily": {"title": "Pemain Aktif", "description": "Mainkan 3 game berbeda hari ini",
+                  "progress": min(len(daily_types), 3), "target": 3,
+                  "completed": len(daily_types) >= 3, "reward_points": 5},
+        "weekly": {"title": "Juara Mingguan", "description": "Selesaikan 7 permainan dalam 7 hari",
+                   "progress": min(weekly_count, 7), "target": 7,
+                   "completed": weekly_count >= 7, "reward_points": 25},
+    }
+
+
 @router.get("/campaigns/active")
 def active_campaigns(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     result = []
-    for game_type in ("scratch", "spin", "quiz"):
+    for game_type in ("scratch", "spin", "quiz", "word", "memory"):
         item = _active_campaign(db, game_type)
         if item:
             result.append({"id": item.id, "title": item.title, "game_type": item.game_type, "question": item.question})
