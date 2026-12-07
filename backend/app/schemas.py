@@ -185,6 +185,10 @@ class CheckoutRequest(BaseModel):
 
     @model_validator(mode="after")
     def require_delivery_address(self):
+        # Normalize manual addresses before they are persisted on the order.
+        # Whitespace-only input must not pass validation as a usable address.
+        if self.shipping_address is not None:
+            self.shipping_address = self.shipping_address.strip()
         if self.address_id is None and not self.shipping_address:
             raise ValueError("Pilih alamat tersimpan atau isi alamat pengiriman")
         return self
