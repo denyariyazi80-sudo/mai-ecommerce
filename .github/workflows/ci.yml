@@ -67,6 +67,19 @@ jobs:
         run: pytest -q
 
 
+  worker-routing-tests:
+    name: Cloudflare Worker routing tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Test same-origin API proxy
+        run: node --test worker/index.test.js
+
   deployment-config:
     name: Deployment configuration validation
     runs-on: ubuntu-latest
