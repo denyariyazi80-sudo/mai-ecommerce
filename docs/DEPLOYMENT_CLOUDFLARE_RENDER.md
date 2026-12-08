@@ -11,6 +11,24 @@ The browser uses only the Cloudflare origin:
 
 This is a same-origin browser architecture. The backend may run on a separate server internally; browser code does not call its Render URL directly. This avoids browser CORS configuration between two public origins and removes the dependency on a running Codespace.
 
+## First-time Cloudflare account connection and automatic deploy
+
+The repository now includes `.github/workflows/deploy-cloudflare.yml`. Once the two GitHub Actions secrets below are saved, every relevant push to `main` builds the frontend, runs Worker routing tests, and deploys the Worker/assets to Cloudflare. A manual run is also available from GitHub Actions.
+
+1. Create/sign in to a Cloudflare account at https://dash.cloudflare.com/sign-up. Verify the email address.
+2. In the Cloudflare dashboard, open **Workers & Pages** and confirm Workers are available for the account. No domain purchase is required for the initial `workers.dev` pilot.
+3. Open **My Profile → API Tokens → Create Token**. Use the **Edit Cloudflare Workers** template (or a custom token with account-level Workers Scripts edit permission and the minimum required account access). Copy the token once and keep it private.
+4. Find the Cloudflare **Account ID** in the account overview/sidebar. This is not the Zone ID.
+5. In GitHub open this repository → **Settings → Secrets and variables → Actions → New repository secret**. Add:
+   - `CLOUDFLARE_API_TOKEN` = the token from step 3
+   - `CLOUDFLARE_ACCOUNT_ID` = the Account ID from step 4
+6. Do not paste either value into chat, source code, `.env`, or a committed file.
+7. Open **Actions → Deploy RAMEIN to Cloudflare Workers → Run workflow**. The workflow builds `dist/` and deploys the Worker using `wrangler.jsonc`.
+8. When Cloudflare reports success, open Workers & Pages → `ramein` and copy the actual `workers.dev` URL shown by Cloudflare. Do not guess the URL.
+9. In Worker **Settings → Variables and Secrets**, add `BACKEND_ORIGIN` with the exact HTTPS origin of the deployed Render backend. Save and redeploy the Worker if the dashboard requests it.
+
+**Important:** this workflow deploys the public frontend/edge Worker only. The FastAPI backend, PostgreSQL database, and R2 bucket must also be provisioned and configured as described below. Until `BACKEND_ORIGIN` points to a healthy backend, API requests intentionally return HTTP 503; this is safer than showing a fake working marketplace.
+
 ## Cloudflare Worker
 
 The repository includes `wrangler.jsonc` and `worker/index.js`.
