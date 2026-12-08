@@ -34,7 +34,7 @@ The frontend deliberately uses relative API paths. Do not set `VITE_API_BASE_URL
 
 ## Backend service
 
-Create a Render Blueprint from this repository's `render.yaml` on branch `main`. Supply a PostgreSQL `DATABASE_URL` when Render requests it. Use the actual service URL shown in the Render dashboard as the Cloudflare `BACKEND_ORIGIN` value.
+Create a Render Blueprint from this repository's `render.yaml` on branch `main`. Supply these values when Render requests them: PostgreSQL `DATABASE_URL`, `CORS_ORIGINS` as a JSON array containing the actual public Cloudflare origin (for example `[\"https://your-worker.workers.dev\"]`), and `PAYMENT_FINISH_URL` as that same origin with a trailing slash. Use the actual service URL shown in the Render dashboard as the Cloudflare `BACKEND_ORIGIN` value. Do not copy the examples literally.
 
 Before connecting the Worker, verify these backend endpoints directly on the Render service:
 - `/health` returns HTTP 200 and `status: ok`.
@@ -42,7 +42,7 @@ Before connecting the Worker, verify these backend endpoints directly on the Ren
 - `/api/v1/docs` displays FastAPI documentation.
 - `POST /api/v1/auth/login` is registered as POST in the OpenAPI document.
 
-Render Free is a demo/pilot runtime: it may sleep after inactivity, cold-start, and has ephemeral filesystem storage. The current product-image upload code writes to local disk. Do not treat uploads on a free ephemeral filesystem as durable. Before real seller onboarding, move product media to persistent object storage (for example Cloudflare R2) and test upload/download after redeployment. Use durable database backups before storing customer or order data.
+Render Free is a demo/pilot runtime: it may sleep after inactivity, cold-start, and has ephemeral filesystem storage. Product uploads now support Cloudflare R2 through the S3-compatible API. Configure all five backend variables (`R2_ENDPOINT_URL`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_PUBLIC_BASE_URL`) before enabling seller uploads. In production, upload requests deliberately return 503 rather than silently saving to an ephemeral local disk when R2 is not configured. Use durable database backups before storing customer or order data.
 
 ## Verification after deployment
 
@@ -67,3 +67,18 @@ Expected routing:
 - A running Codespace is for development/testing only, not the permanent public backend.
 - The free `workers.dev` hostname is suitable for a pilot, not a promise of business-critical uptime.
 - Do not accept real payments until Midtrans credentials, webhook signature verification, settlement/refund flows, and production account settings have been verified.
+
+## Product image storage with Cloudflare R2
+
+1. Create an R2 bucket in the Cloudflare dashboard.
+2. Create an R2 API token with object read/write access limited to that bucket.
+3. Enable a public custom domain for the bucket (recommended) and note its HTTPS base URL.
+4. Add these values as Render environment variables, never in Git:
+   - `R2_ENDPOINT_URL=https://<account-id>.r2.cloudflarestorage.com`
+   - `R2_ACCESS_KEY_ID`
+   - `R2_SECRET_ACCESS_KEY`
+   - `R2_BUCKET_NAME`
+   - `R2_PUBLIC_BASE_URL=https://media.your-domain.example`
+5. Redeploy the backend and test upload plus image retrieval from the public media URL.
+
+The backend validates JPEG, PNG, and WebP signatures and limits each upload to 5 MB. R2 uploads are stored under `products/` with immutable cache headers. Keep the R2 bucket private to API writes; expose images through the configured public custom domain.
