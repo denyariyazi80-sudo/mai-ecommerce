@@ -34,7 +34,7 @@ The repository now includes `.github/workflows/deploy-cloudflare.yml`. Once the 
 The repository includes `wrangler.jsonc` and `worker/index.js`.
 
 Cloudflare build configuration:
-- Build command: `npm run build`
+- Build command: `npm run build:cloudflare` (configured in `wrangler.jsonc`; Wrangler runs it automatically before deploy)
 - Deploy command: `npx wrangler deploy`
 - Root directory: repository root
 - Static assets: configured by `wrangler.jsonc` to use `./dist`

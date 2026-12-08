@@ -43,9 +43,6 @@ jobs:
       - name: Test Worker routing
         run: npm run test:worker
 
-      - name: Build frontend
-        run: npm run build:cloudflare
-
       - name: Check Cloudflare deployment credentials
         id: cloudflare_credentials
         env:
