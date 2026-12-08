@@ -30,6 +30,36 @@ test("API requests are proxied to the configured backend origin", async () => {
   }
 });
 
+test("POST login requests preserve method, JSON body, and content type", async () => {
+  const originalFetch = globalThis.fetch;
+  let forwarded;
+  globalThis.fetch = async (request) => {
+    forwarded = request;
+    return Response.json({ access_token: "test-token" }, { status: 200 });
+  };
+
+  try {
+    const payload = JSON.stringify({ username: "buyer@example.com", password: "strong-password-123" });
+    const request = new Request("https://ramein.example.test/api/v1/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: payload
+    });
+    const response = await worker.fetch(request, {
+      BACKEND_ORIGIN: "https://api.example.test",
+      ASSETS: { fetch: async () => new Response("unexpected asset") }
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(forwarded.url, "https://api.example.test/api/v1/auth/login");
+    assert.equal(forwarded.method, "POST");
+    assert.equal(forwarded.headers.get("content-type"), "application/json");
+    assert.equal(await forwarded.text(), payload);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("API requests fail closed when BACKEND_ORIGIN is missing or invalid", async () => {
   const request = new Request("https://ramein.denyariyazi80.workers.dev/api/v1/auth/login", { method: "POST" });
   const missing = await worker.fetch(request, { ASSETS: { fetch: async () => new Response("asset") } });
