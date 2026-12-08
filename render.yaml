@@ -18,9 +18,9 @@ services:
       - key: BANK_ACCOUNT_ENCRYPTION_KEY
         generateValue: true
       - key: CORS_ORIGINS
-        value: '["https://ramein.denyariyazi80.workers.dev"]'
+        sync: false
       - key: PAYMENT_FINISH_URL
-        value: https://ramein.denyariyazi80.workers.dev/
+        sync: false
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
         value: "30"
       - key: MIDTRANS_IS_PRODUCTION
