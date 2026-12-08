@@ -6,12 +6,20 @@ from app.core.config import Settings
 
 def test_production_rejects_default_jwt_secret():
     with pytest.raises(ValueError, match="JWT_SECRET_KEY"):
-        Settings(app_env="production")
+        Settings(
+            app_env="production",
+            jwt_secret_key="development-only-change-this-secret",
+            database_url="postgresql+psycopg://user:password@db.example.id:5432/mai",
+        )
 
 
 def test_production_rejects_short_jwt_secret():
     with pytest.raises(ValueError, match="JWT_SECRET_KEY"):
-        Settings(app_env="production", jwt_secret_key="too-short-secret")
+        Settings(
+            app_env="production",
+            jwt_secret_key="too-short-secret",
+            database_url="postgresql+psycopg://user:password@db.example.id:5432/mai",
+        )
 
 
 def test_production_rejects_wildcard_cors():
