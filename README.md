@@ -74,7 +74,7 @@ Frontend default berjalan di http://localhost:5173. Jika backend berada di host 
 
 ## Deployment Docker
 
-Panduan deployment frontend, backend, PostgreSQL, HTTPS reverse proxy, secret, media persisten, dan bootstrap admin: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Contoh konfigurasi tersedia di `docker-compose.yml` dan `.env.deploy.example`. Untuk demo backend free-tier Render + Neon (bukan produksi transaksi), ikuti [docs/DEPLOYMENT_RENDER_NEON.md](docs/DEPLOYMENT_RENDER_NEON.md) dan konfigurasi [render.yaml](render.yaml).
+Panduan deployment Docker penuh: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Untuk satu domain publik Cloudflare dengan frontend React dan API FastAPI di belakang reverse proxy, lihat [docs/DEPLOYMENT_CLOUDFLARE_RENDER.md](docs/DEPLOYMENT_CLOUDFLARE_RENDER.md). Blueprint backend pilot Render + Neon: [docs/DEPLOYMENT_RENDER_NEON.md](docs/DEPLOYMENT_RENDER_NEON.md) dan [render.yaml](render.yaml). Free tier memiliki batas cold start, kuota, dan penyimpanan; jangan gunakan sebagai jaminan produksi transaksi.
 
 ## Membuat admin pertama
 
