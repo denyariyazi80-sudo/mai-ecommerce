@@ -46,14 +46,6 @@ jobs:
       - name: Build frontend
         run: npm run build
 
-      - name: Configure backend origin secret (when provided)
-        if: ${{ secrets.BACKEND_ORIGIN != '' }}
-        run: printf '%s' "$BACKEND_ORIGIN" | npx --yes wrangler@4 secret put BACKEND_ORIGIN
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          BACKEND_ORIGIN: ${{ secrets.BACKEND_ORIGIN }}
-
       - name: Deploy to Cloudflare
         run: npx --yes wrangler@4 deploy
         env:
