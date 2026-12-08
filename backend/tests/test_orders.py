@@ -219,7 +219,7 @@ def test_checkout_requires_saved_or_manual_address(client: TestClient):
 
 def test_buyer_can_confirm_delivery_only_after_seller_ships(client: TestClient):
     from app.db import get_db
-    from app.models import Product, Store, User, SellerOrder
+    from app.models import Product, Store, User, SellerOrder, Order
 
     buyer = client.post("/api/v1/auth/register", json={
         "email": "delivery-confirm-buyer@example.com", "full_name": "Delivery Buyer",
@@ -300,11 +300,10 @@ def test_buyer_can_confirm_delivery_only_after_seller_ships(client: TestClient):
     generator = app.dependency_overrides[get_db]()
     db = next(generator)
     try:
+        completed_order = db.query(Order).filter_by(order_number=order["order_number"]).one()
         points = db.query(BuyerPointLedgerEntry).filter_by(
             user_id=buyer["user"]["id"], source_type="completed_order",
-            source_id=str(db.query(__import__("app.models", fromlist=["Order"]).Order).filter_by(
-                order_number=order["order_number"]
-            ).one().id), entry_type="earned",
+            source_id=str(completed_order.id), entry_type="earned",
         ).one()
         assert points.points == order["total_amount_idr"] // 1000
     finally:
