@@ -14,7 +14,7 @@ import AdCampaignCenter, { HomepageAdStrip } from './components/AdCampaignCenter
 import BankTransferConfirmation from './components/BankTransferConfirmation'
 import BusinessHub from './components/BusinessHub'
 import { RameinBrand, RameinMark } from './RameinBrand'
-import { ArrowRight, Gamepad2, Gift, Heart, Loader2, LogOut, Search, ShoppingBag, Sparkles, Store, TicketPercent, Truck, UserRound, Users, X } from 'lucide-react'
+import { ArrowRight, BookOpen, Gamepad2, Gift, Heart, Loader2, LogOut, Search, ShoppingBag, Sparkles, Store, TicketPercent, Truck, UserRound, Users, X } from 'lucide-react'
 
 // All browser API calls stay on the RAMEIN origin. Cloudflare Worker forwards /api/* to FastAPI.
 const API = ''
@@ -420,11 +420,12 @@ function App() {
       </section>
 
       <section className="relative z-10 mx-auto -mt-1 max-w-7xl px-4 pb-7 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
           <a href="#produk" className="group flex items-center gap-3 rounded-2xl border border-orange-100 bg-white p-4 shadow-md shadow-orange-100/60 transition hover:-translate-y-1 hover:shadow-lg"><span className="rounded-xl bg-orange-100 p-2.5 text-[#F04438]"><ShoppingBag size={22}/></span><span><strong className="block text-xs font-black text-[#183B59] sm:text-sm">Belanja mudah</strong><small className="text-[10px] text-slate-500">Produk pilihan</small></span></a>
           <button type="button" onClick={() => { if (user?.role !== 'buyer') { setAuthMode('login'); setAuthOpen(true); setNotice('Masuk sebagai pembeli untuk mengakses Misi & Game.'); return; } document.getElementById('ramein-games')?.scrollIntoView({ behavior: 'smooth' }); }} className="flex items-center gap-3 rounded-2xl border border-blue-100 bg-white p-4 text-left shadow-md shadow-blue-100/60 transition hover:-translate-y-1 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-blue-300"><span className="rounded-xl bg-blue-100 p-2.5 text-blue-600"><Gamepad2 size={22}/></span><span><strong className="block text-xs font-black text-[#183B59] sm:text-sm">Misi & game</strong><small className="text-[10px] text-slate-500">Main dan kumpulkan poin</small></span></button>
           <button type="button" onClick={() => { if (user?.role !== 'buyer') { setAuthMode('login'); setAuthOpen(true); setNotice('Masuk sebagai pembeli untuk mengakses Poin & Voucher.'); return; } document.getElementById('ramein-rewards')?.scrollIntoView({ behavior: 'smooth' }); }} className="flex items-center gap-3 rounded-2xl border border-green-100 bg-white p-4 text-left shadow-md shadow-green-100/60 transition hover:-translate-y-1 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-green-300"><span className="rounded-xl bg-green-100 p-2.5 text-green-600"><Gift size={22}/></span><span><strong className="block text-xs font-black text-[#183B59] sm:text-sm">Reward & diskon</strong><small className="text-[10px] text-slate-500">Poin & voucher</small></span></button>
           <a href="#seller" className="group flex items-center gap-3 rounded-2xl border border-purple-100 bg-white p-4 shadow-md shadow-purple-100/60 transition hover:-translate-y-1 hover:shadow-lg"><span className="rounded-xl bg-purple-100 p-2.5 text-purple-600"><Users size={22}/></span><span><strong className="block text-xs font-black text-[#183B59] sm:text-sm">Komunitas seller</strong><small className="text-[10px] text-slate-500">Gabung bersama</small></span></a>
+          <a href="#ramein-business-hub" className="group flex items-center gap-3 rounded-2xl border border-lime-100 bg-white p-4 shadow-md shadow-lime-100/60 transition hover:-translate-y-1 hover:shadow-lg"><span className="rounded-xl bg-lime-100 p-2.5 text-lime-700"><BookOpen size={22}/></span><span><strong className="block text-xs font-black text-[#183B59] sm:text-sm">Academy & B2B</strong><small className="text-[10px] text-slate-500">Belajar dan bermitra</small></span></a>
         </div>
       </section>
 
