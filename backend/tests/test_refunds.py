@@ -100,3 +100,45 @@ def test_refund_endpoints_are_private_and_admin_only(client: TestClient):
     assert client.get("/api/v1/admin/refund-requests", headers=buyer_headers).status_code == 403
     assert client.get(f"/api/v1/orders/{order['order_number']}/refund-requests",
                       headers=buyer_headers).status_code == 200
+
+
+def test_refund_restores_recovery_offset_for_held_sale(client: TestClient):
+    buyer_headers, order = _order(client, "refund-offset-buyer@example.com")
+    gen = app.dependency_overrides[get_db]()
+    db = next(gen)
+    try:
+        buyer_id = int(buyer_headers["Authorization"].split(".")[0].split()[-1]) if False else None
+        # The fixture store is owned by the buyer account; seed a prior recovery
+        # obligation before the verified payment credits the seller wallet.
+        import jwt
+        from app.core.config import settings
+        token = buyer_headers["Authorization"].split(" ", 1)[1]
+        buyer_id = int(jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])["sub"])
+        wallet = SellerWalletAccount(user_id=buyer_id, recovery_due_balance_idr=10_000)
+        db.add(wallet)
+        db.commit()
+    finally:
+        gen.close()
+
+    admin_headers = _mark_paid(client, buyer_headers, order)
+    created = client.post(f"/api/v1/orders/{order['order_number']}/refund-requests",
+                          headers=buyer_headers, json={"reason": "Pengembalian dana"})
+    assert created.status_code == 201
+    approved = client.post(f"/api/v1/admin/refund-requests/{created.json()['id']}/approve",
+                           headers=admin_headers, json={"note": "Disetujui"})
+    assert approved.status_code == 200
+    confirmed = client.post(
+        f"/api/v1/admin/refund-requests/{created.json()['id']}/confirm-refunded",
+        headers=admin_headers,
+        json={"refund_reference": "OFFSET-REF-1", "note": "Dana dikembalikan"},
+    )
+    assert confirmed.status_code == 200
+
+    gen = app.dependency_overrides[get_db]()
+    db = next(gen)
+    try:
+        wallet = db.scalar(select(SellerWalletAccount).where(SellerWalletAccount.user_id == buyer_id))
+        assert wallet.pending_balance_idr == 0
+        assert wallet.recovery_due_balance_idr == 10_000
+    finally:
+        gen.close()
