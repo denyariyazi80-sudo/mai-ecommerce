@@ -31,14 +31,14 @@ The repository now includes `.github/workflows/deploy-cloudflare.yml`. Once the 
 
 ## Cloudflare Workers Builds (Git integration)
 
-Cloudflare stores Workers Builds CI settings separately from `wrangler.jsonc`. The repository now pins Wrangler 4 and Node.js 22.12.0 through `.nvmrc` (also reflected in the package engine requirement). Configure the connected Worker once:
+Cloudflare stores Workers Builds CI settings separately from `wrangler.jsonc`. The repository now pins Wrangler 4, npm 10.9.2 (`packageManager`), and Node.js 22.12.0 through `.nvmrc` (also reflected in the package engine requirement). Configure the connected Worker once:
 
 1. Open Cloudflare Dashboard → Workers & Pages → `ramein` → Settings → Builds.
 2. Set the repository root directory to `/`.
 3. Leave the dashboard **Build command** empty. The configured Wrangler deploy/preview commands invoke the repository's `build.command` from `wrangler.jsonc`; setting a second build command would compile the frontend twice.
 4. Set **Deploy command** to `npm run deploy:cloudflare`.
 5. Set **Preview command** to `npm run preview:cloudflare` if preview builds are enabled. This creates a Worker Preview rather than promoting the branch to production.
-6. Ensure the build environment uses Node.js 22.12 or newer. Save the settings and retry the latest failed build.
+6. Ensure the build environment uses Node.js 22.12 or newer and npm 10.9.2 (the repository declares both versions). Save the settings and retry the latest failed build.
 
 Important: Workers Builds does not read Wrangler's `build.command` as its separate CI Build command. However, the `wrangler deploy` and `wrangler preview` commands run that custom build step themselves. The dashboard Deploy and Preview commands must therefore invoke the matching package scripts.
 
