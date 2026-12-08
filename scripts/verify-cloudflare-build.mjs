@@ -2,9 +2,7 @@ import { access, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const dist = 'dist';
-const requiredFiles = ['index.html', 'ramein.svg', 'manifest.webmanifest'];
-
-for (const file of requiredFiles) {
+for (const file of ['index.html', 'ramein.svg', 'manifest.webmanifest']) {
   await access(join(dist, file));
 }
 
@@ -14,7 +12,7 @@ if (!html.includes('/assets/') || !html.includes('RAMEIN')) {
 }
 
 const assets = await readdir(join(dist, 'assets'));
-if (!assets.some((file) => /\\.js$/.test(file)) || !assets.some((file) => /\\.css$/.test(file))) {
+if (!assets.some((file) => file.endsWith('.js')) || !assets.some((file) => file.endsWith('.css'))) {
   throw new Error('Production build must contain at least one JavaScript and CSS asset.');
 }
 
