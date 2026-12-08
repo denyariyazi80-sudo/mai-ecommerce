@@ -19,6 +19,7 @@ type AccountingSummary = { totals: { gross_amount_idr: number; marketplace_fee_i
 type CodRemittance = { id: number; seller_order_id: number; order_number: string; store_id: number; amount_idr: number; courier_name: string; courier_reference: string; status: string; review_note: string }
 type PaymentSubmission = { id: number; order_number: string; buyer_user_id: number; amount_idr: number; payer_name: string; transfer_reference: string; status: string; review_note: string; created_at: string; reviewed_at?: string | null }
 type OrderCase = { id: number; order_number: string; buyer_user_id: number; case_type: string; reason: string; evidence_url: string; status: string; seller_response: string; admin_note: string }
+type RefundRequest = { id: number; order_number: string; amount_idr: number; reason: string; status: 'pending_review' | 'approved_pending_provider' | 'rejected' | 'refunded'; admin_note: string; refund_reference: string; created_at: string }
 const money = (value: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value)
 const asArray = <T,>(value: unknown): T[] => Array.isArray(value) ? value as T[] : value && typeof value === 'object' && 'items' in value && Array.isArray((value as { items?: unknown }).items) ? (value as { items: T[] }).items : []
 
@@ -43,6 +44,7 @@ export default function RoleDashboard({ role, request, notify }: Props) {
   const [adminOrders, setAdminOrders] = useState<AdminOrder[]>([])
   const [paymentSubmissions, setPaymentSubmissions] = useState<PaymentSubmission[]>([])
   const [orderCases, setOrderCases] = useState<OrderCase[]>([])
+  const [refundRequests, setRefundRequests] = useState<RefundRequest[]>([])
   const [sellerCases, setSellerCases] = useState<OrderCase[]>([])
   const [codRemittances, setCodRemittances] = useState<CodRemittance[]>([])
   const [accounting, setAccounting] = useState<AccountingSummary | null>(null)
@@ -74,7 +76,7 @@ export default function RoleDashboard({ role, request, notify }: Props) {
         setSellerCodRemittances(Object.fromEntries(asArray<SellerOrder>(o).filter((item: SellerOrder) => item.payment_method === 'cod').map((item: SellerOrder, i: number) => [item.seller_order_id, codRows[i]])))
       } else { setProducts([]); setSellerOrders([]) }
     } else if (role === 'admin') {
-      const [applicationData, legalData, bankData, payoutData, programInterestData, summaryData, orderData, paymentData, codData, accountingData, caseData] = await Promise.all([
+      const [applicationData, legalData, bankData, payoutData, programInterestData, summaryData, orderData, paymentData, codData, accountingData, caseData, pendingRefundData, approvedRefundData] = await Promise.all([
         request('/admin/seller-applications?application_status=pending'),
         request('/admin/seller-legal-profiles?legal_status=pending_review'),
         request('/admin/payout-bank-accounts?verification_status=pending_review'),
@@ -86,8 +88,10 @@ export default function RoleDashboard({ role, request, notify }: Props) {
         request('/admin/cod-remittances?submission_status=pending_review'),
         request('/admin/marketplace-ledger'),
         request('/admin/order-cases?case_status=open'),
+        request('/admin/refund-requests?request_status=pending_review'),
+        request('/admin/refund-requests?request_status=approved_pending_provider'),
       ])
-      setApplications(asArray<Application>(applicationData)); setLegalProfiles(asArray<LegalProfile>(legalData)); setPendingBankAccounts(asArray<PayoutBankAccount>(bankData)); setPendingPayoutRequests(asArray<PayoutRequest>(payoutData)); setSellerProgramInterests(asArray<Application>(programInterestData)); setAdminSummary(summaryData); setAdminOrders(asArray<AdminOrder>(orderData)); setPaymentSubmissions(asArray<PaymentSubmission>(paymentData)); setCodRemittances(asArray<CodRemittance>(codData)); setAccounting(accountingData); setOrderCases(asArray<OrderCase>(caseData))
+      setApplications(asArray<Application>(applicationData)); setLegalProfiles(asArray<LegalProfile>(legalData)); setPendingBankAccounts(asArray<PayoutBankAccount>(bankData)); setPendingPayoutRequests(asArray<PayoutRequest>(payoutData)); setSellerProgramInterests(asArray<Application>(programInterestData)); setAdminSummary(summaryData); setAdminOrders(asArray<AdminOrder>(orderData)); setPaymentSubmissions(asArray<PaymentSubmission>(paymentData)); setCodRemittances(asArray<CodRemittance>(codData)); setAccounting(accountingData); setOrderCases(asArray<OrderCase>(caseData)); setRefundRequests([...asArray<RefundRequest>(pendingRefundData), ...asArray<RefundRequest>(approvedRefundData)])
     }
   }, [request, role])
   useEffect(() => { void refresh().catch(e => notify(e instanceof Error ? e.message : 'Gagal memuat dashboard')) }, [refresh, notify])
@@ -222,6 +226,31 @@ export default function RoleDashboard({ role, request, notify }: Props) {
       notify('Laporan setoran COD dikirim dan menunggu verifikasi admin.')
     } catch (e) { notify(e instanceof Error ? e.message : 'Gagal mengirim laporan COD') }
   }
+  async function reviewRefundRequest(item: RefundRequest, action: 'approve' | 'reject') {
+    const note = action === 'approve'
+      ? 'Permohonan refund disetujui. Dana wajib dikembalikan melalui kanal pembayaran asal sebelum dikonfirmasi selesai.'
+      : 'Permohonan refund ditolak setelah pemeriksaan admin.'
+    try {
+      await request(`/admin/refund-requests/${item.id}/${action}`, {
+        method: 'POST',
+        body: JSON.stringify({ note }),
+      })
+      await refresh()
+      notify(action === 'approve' ? 'Refund disetujui dan menunggu pengembalian dana aktual.' : 'Permohonan refund ditolak.')
+    } catch (e) { notify(e instanceof Error ? e.message : 'Pemeriksaan refund gagal') }
+  }
+  async function confirmRefundTransferred(item: RefundRequest) {
+    const reference = window.prompt('Masukkan referensi transfer pengembalian dana yang sudah benar-benar dikirim:')
+    if (!reference || reference.trim().length < 4) return
+    try {
+      await request(`/admin/refund-requests/${item.id}/confirm-refunded`, {
+        method: 'POST',
+        body: JSON.stringify({ refund_reference: reference.trim(), note: 'Pengembalian dana telah dilakukan dan dicocokkan oleh admin.' }),
+      })
+      await refresh()
+      notify('Refund dicatat selesai. Pastikan referensi sesuai bukti transfer aktual.')
+    } catch (e) { notify(e instanceof Error ? e.message : 'Konfirmasi refund gagal') }
+  }
   async function reviewCodRemittance(item: CodRemittance, action: 'verify' | 'reject') {
     try {
       await request(`/admin/cod-remittances/${item.id}/review`, { method: 'POST', body: JSON.stringify({ action, note: action === 'verify' ? 'Dana setoran COD telah dicocokkan dengan mutasi rekening.' : 'Setoran COD belum dapat dicocokkan dengan dana diterima.' }) })
@@ -295,6 +324,10 @@ export default function RoleDashboard({ role, request, notify }: Props) {
       <section className="rounded-2xl border bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold text-mai-forest">Retur & sengketa pembeli</h3><p className="text-xs text-slate-500">Kasus yang memerlukan pemeriksaan admin dan tanggapan seller.</p></div><button onClick={() => void refresh()} className="rounded-full border px-3 py-2 text-xs font-bold">Muat ulang</button></div>
         <div className="mt-3 space-y-3">{orderCases.length ? orderCases.map(item => <article key={item.id} className="rounded-xl border p-4"><div className="flex flex-wrap justify-between gap-2"><p className="font-bold">{item.order_number} · {item.case_type === 'return' ? 'Permintaan retur' : 'Sengketa'}</p><span className="text-xs font-bold uppercase text-amber-700">{item.status}</span></div><p className="mt-2 text-sm">{item.reason}</p>{item.evidence_url && <a className="mt-1 block break-all text-xs text-blue-700 underline" href={item.evidence_url} target="_blank" rel="noreferrer">Buka bukti pendukung</a>}{item.seller_response && <p className="mt-2 rounded-lg bg-slate-50 p-3 text-xs">Tanggapan seller: {item.seller_response}</p>}<div className="mt-3 flex flex-wrap gap-2"><button onClick={() => void resolveOrderCase(item,'resolved')} className="rounded-full bg-mai-forest px-3 py-2 text-xs font-bold text-white">Selesaikan</button><button onClick={() => void resolveOrderCase(item,'need_more_info')} className="rounded-full border px-3 py-2 text-xs">Minta informasi</button><button onClick={() => void resolveOrderCase(item,'rejected')} className="rounded-full border border-rose-200 px-3 py-2 text-xs text-rose-700">Tolak kasus</button></div></article>) : <p className="py-4 text-sm text-slate-500">Tidak ada kasus retur atau sengketa yang terbuka.</p>}</div>
+      </section>
+      <section className="rounded-2xl border border-rose-200 bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold text-mai-forest">Manajemen pengembalian dana</h3><p className="text-xs text-slate-500">Setujui atau tolak permohonan. Konfirmasi selesai hanya dilakukan setelah dana benar-benar dikirim dan referensinya cocok.</p></div><button onClick={() => void refresh()} className="rounded-full border px-3 py-2 text-xs font-bold">Muat ulang</button></div>
+        <div className="mt-3 space-y-3">{refundRequests.length ? refundRequests.map(item => <article key={item.id} className="rounded-xl border p-4"><div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-bold">{item.order_number} · {money(item.amount_idr)}</p><p className="mt-1 text-xs text-slate-500">Permohonan #{item.id} · {new Date(item.created_at).toLocaleString('id-ID')}</p></div><span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">{item.status === 'pending_review' ? 'Menunggu pemeriksaan' : 'Menunggu pengembalian dana'}</span></div><p className="mt-3 text-sm">{item.reason}</p>{item.admin_note && <p className="mt-2 text-xs text-slate-500">Catatan: {item.admin_note}</p>}<div className="mt-3 flex flex-wrap gap-2">{item.status === 'pending_review' ? <><button onClick={() => void reviewRefundRequest(item,'approve')} className="rounded-full bg-mai-forest px-4 py-2 text-xs font-bold text-white">Setujui refund</button><button onClick={() => void reviewRefundRequest(item,'reject')} className="rounded-full border border-rose-200 px-4 py-2 text-xs font-bold text-rose-700">Tolak</button></> : <button onClick={() => void confirmRefundTransferred(item)} className="rounded-full bg-rose-700 px-4 py-2 text-xs font-bold text-white">Konfirmasi dana sudah dikirim</button>}</div></article>) : <p className="py-4 text-sm text-slate-500">Tidak ada permohonan refund yang menunggu tindakan.</p>}</div>
       </section>
       <section className="rounded-2xl border bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold text-mai-forest">Manajemen pesanan</h3><p className="text-xs text-slate-500">Pantau pembayaran dan pemenuhan per toko. Pembayaran belum diverifikasi gateway.</p></div><select value={adminOrderFilter} onChange={e => setAdminOrderFilter(e.target.value)} className="rounded-xl border px-3 py-2 text-sm"><option value="all">Semua status</option><option value="pending">Pending</option><option value="processing">Diproses</option><option value="shipped">Dikirim</option><option value="completed">Selesai</option><option value="cancelled">Dibatalkan</option></select></div>
