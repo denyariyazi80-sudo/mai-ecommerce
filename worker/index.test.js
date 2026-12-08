@@ -30,6 +30,27 @@ test("API requests are proxied to the configured backend origin", async () => {
   }
 });
 
+test("health checks are proxied to FastAPI", async () => {
+  const originalFetch = globalThis.fetch;
+  let forwardedUrl;
+  globalThis.fetch = async (request) => {
+    forwardedUrl = request.url;
+    return Response.json({ status: "ok", service: "mai-ecommerce-api" }, { status: 200 });
+  };
+
+  try {
+    const response = await worker.fetch(new Request("https://ramein.example.test/health"), {
+      BACKEND_ORIGIN: "https://api.example.test",
+      ASSETS: { fetch: async () => new Response("unexpected asset") }
+    });
+    assert.equal(response.status, 200);
+    assert.equal(forwardedUrl, "https://api.example.test/health");
+    assert.deepEqual(await response.json(), { status: "ok", service: "mai-ecommerce-api" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("POST login requests preserve method, JSON body, and content type", async () => {
   const originalFetch = globalThis.fetch;
   let forwarded;
