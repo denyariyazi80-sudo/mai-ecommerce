@@ -107,13 +107,11 @@ def test_refund_restores_recovery_offset_for_held_sale(client: TestClient):
     gen = app.dependency_overrides[get_db]()
     db = next(gen)
     try:
-        buyer_id = int(buyer_headers["Authorization"].split(".")[0].split()[-1]) if False else None
         # The fixture store is owned by the buyer account; seed a prior recovery
         # obligation before the verified payment credits the seller wallet.
-        import jwt
-        from app.core.config import settings
-        token = buyer_headers["Authorization"].split(" ", 1)[1]
-        buyer_id = int(jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])["sub"])
+        buyer_id = db.scalar(select(User).where(
+            User.email == "refund-offset-buyer@example.com"
+        )).id
         wallet = SellerWalletAccount(user_id=buyer_id, recovery_due_balance_idr=10_000)
         db.add(wallet)
         db.commit()
