@@ -34,6 +34,9 @@ def _enrollment_response(item: AcademyEnrollment) -> dict:
     course = item.course
     return {
         "id": item.id,
+        "user_id": item.user_id,
+        "student_name": item.user.full_name if item.user else "",
+        "student_email": item.user.email if item.user else "",
         "course_id": item.course_id,
         "course_title": course.title if course else "",
         "course_price_idr": course.price_idr if course else 0,
@@ -41,6 +44,32 @@ def _enrollment_response(item: AcademyEnrollment) -> dict:
         "payment_reference": item.payment_reference,
         "admin_note": item.admin_note,
         "created_at": item.created_at,
+    }
+
+
+def _partner_application_response(item: B2BPartnerApplication) -> dict:
+    user = item.user
+    legal = item.legal_profile
+    return {
+        "id": item.id,
+        "user_id": item.user_id,
+        "contact_name": user.full_name if user else "",
+        "contact_email": user.email if user else "",
+        "nib_number": legal.nib_number if legal else "",
+        "business_entity_type": legal.business_entity_type if legal else "",
+        "kbli_code": legal.kbli_code if legal else "",
+        "business_address": legal.business_address if legal else "",
+        "business_name": item.business_name,
+        "partner_type": item.partner_type,
+        "product_categories": item.product_categories,
+        "monthly_capacity_units": item.monthly_capacity_units,
+        "minimum_order_quantity": item.minimum_order_quantity,
+        "service_area": item.service_area,
+        "business_description": item.business_description,
+        "status": item.status,
+        "review_note": item.review_note,
+        "submitted_at": item.submitted_at,
+        "reviewed_at": item.reviewed_at,
     }
 
 
@@ -232,7 +261,7 @@ def submit_b2b_partner_application(
         db.add(application)
     db.commit()
     db.refresh(application)
-    return application
+    return _partner_application_response(application)
 
 
 @router.get("/b2b/partner-applications/me", response_model=B2BPartnerApplicationResponse)
@@ -245,7 +274,7 @@ def get_my_b2b_partner_application(
     )
     if application is None:
         raise HTTPException(status_code=404, detail="Belum ada pengajuan kemitraan B2B")
-    return application
+    return _partner_application_response(application)
 
 
 @router.get("/b2b/partners", response_model=list[B2BPartnerPublicResponse])
@@ -263,11 +292,10 @@ def list_b2b_partner_applications(
     _admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    return list(
-        db.scalars(
-            select(B2BPartnerApplication).order_by(B2BPartnerApplication.submitted_at.asc())
-        ).all()
-    )
+    items = db.scalars(
+        select(B2BPartnerApplication).order_by(B2BPartnerApplication.submitted_at.asc())
+    ).all()
+    return [_partner_application_response(item) for item in items]
 
 
 @router.post("/admin/b2b/partner-applications/{application_id}/approve", response_model=B2BPartnerApplicationResponse)
@@ -291,7 +319,7 @@ def approve_b2b_partner_application(
     application.reviewed_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(application)
-    return application
+    return _partner_application_response(application)
 
 
 @router.post("/admin/b2b/partner-applications/{application_id}/reject", response_model=B2BPartnerApplicationResponse)
@@ -311,4 +339,4 @@ def reject_b2b_partner_application(
     application.reviewed_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(application)
-    return application
+    return _partner_application_response(application)

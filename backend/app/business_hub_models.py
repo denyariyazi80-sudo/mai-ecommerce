@@ -84,3 +84,5 @@ class B2BPartnerApplication(Base):
     reviewed_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    user: Mapped["User"] = relationship("User", foreign_keys=[user_id], lazy="joined")
+    legal_profile: Mapped["SellerLegalProfile"] = relationship("SellerLegalProfile", foreign_keys=[legal_profile_id], lazy="joined")

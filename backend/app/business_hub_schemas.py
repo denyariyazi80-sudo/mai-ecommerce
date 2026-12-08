@@ -30,6 +30,9 @@ class AcademyCourseResponse(BaseModel):
 
 class AcademyEnrollmentResponse(BaseModel):
     id: int
+    user_id: int
+    student_name: str
+    student_email: str
     course_id: int
     course_title: str
     course_price_idr: int
@@ -60,6 +63,13 @@ class B2BPartnerApplicationCreate(BaseModel):
 class B2BPartnerApplicationResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
+    user_id: int
+    contact_name: str
+    contact_email: str
+    nib_number: str
+    business_entity_type: str
+    kbli_code: str
+    business_address: str
     business_name: str
     partner_type: str
     product_categories: str
