@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "./index.js";
+
+test("API requests are proxied to the configured backend origin", async () => {
+  const originalFetch = globalThis.fetch;
+  let forwarded;
+  globalThis.fetch = async (request) => {
+    forwarded = request;
+    return Response.json({ status: "ok" }, { status: 200 });
+  };
+
+  try {
+    const request = new Request("https://ramein.denyariyazi80.workers.dev/api/v1/auth/me?view=full", {
+      method: "GET",
+      headers: { Authorization: "Bearer test-token" }
+    });
+    const response = await worker.fetch(request, {
+      BACKEND_ORIGIN: "https://api.example.test",
+      ASSETS: { fetch: async () => new Response("unexpected asset") }
+    });
+
+    assert.equal(response.status, 200);
+    assert.equal(forwarded.url, "https://api.example.test/api/v1/auth/me?view=full");
+    assert.equal(forwarded.method, "GET");
+    assert.equal(forwarded.headers.get("authorization"), "Bearer test-token");
+    assert.equal(forwarded.headers.get("x-forwarded-host"), "ramein.denyariyazi80.workers.dev");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("API requests fail closed when BACKEND_ORIGIN is missing or invalid", async () => {
+  const request = new Request("https://ramein.denyariyazi80.workers.dev/api/v1/auth/login", { method: "POST" });
+  const missing = await worker.fetch(request, { ASSETS: { fetch: async () => new Response("asset") } });
+  assert.equal(missing.status, 503);
+
+  const invalid = await worker.fetch(request, {
+    BACKEND_ORIGIN: "http://unsafe.example.test",
+    ASSETS: { fetch: async () => new Response("asset") }
+  });
+  assert.equal(invalid.status, 503);
+});
+
+test("non-API routes are served by the static asset binding", async () => {
+  const request = new Request("https://ramein.denyariyazi80.workers.dev/");
+  const response = await worker.fetch(request, {
+    BACKEND_ORIGIN: "https://api.example.test",
+    ASSETS: { fetch: async (assetRequest) => new Response(new URL(assetRequest.url).pathname) }
+  });
+  assert.equal(await response.text(), "/");
+});
