@@ -2,7 +2,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import boto3
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -24,7 +24,6 @@ ALLOWED_TYPES = {
 
 @router.post("/seller/media/products", status_code=status.HTTP_201_CREATED)
 async def upload_product_image(
-    request: Request,
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
