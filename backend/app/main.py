@@ -34,7 +34,7 @@ from app.api.support import router as support_router
 from app.api.media import router as media_router
 from app.api.ads import router as ads_router
 
-MEDIA_DIR = Path(__file__).resolve().parents[1] / "media"
+MEDIA_DIR = Path(settings.media_dir).expanduser() if settings.media_dir else Path(__file__).resolve().parents[1] / "media"
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(
