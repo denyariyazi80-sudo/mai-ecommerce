@@ -6,6 +6,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     app_env: str = "development"
     database_url: str = "sqlite:///./mai_ecommerce.db"
+    # Optional persistent directory for uploaded product images (e.g. /var/data/ramein-media).
+    media_dir: str | None = None
     cors_origins: list[str] = ["http://localhost:5173"]
     cors_origin_regex: str = r"^https://[a-z0-9-]+-\d+\.app\.github\.dev$"
     jwt_secret_key: str = "development-only-change-this-secret"
