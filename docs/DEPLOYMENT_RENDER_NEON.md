@@ -1,64 +1,81 @@
-# Deploy backend RAMEIN! ke Render + Neon (free-tier untuk demo)
+# Deploy backend RAMEIN ke Render + Neon dengan Cloudflare sebagai satu domain publik
 
-Dokumen ini menyiapkan API FastAPI untuk demo dan pengujian awal. Free tier bukan konfigurasi produksi untuk menerima transaksi nyata.
+Dokumen ini untuk pilot/demo. Frontend dan API akan terlihat oleh pengguna pada satu origin Cloudflare. FastAPI tetap berjalan sebagai service backend terpisah di Render; browser tidak mengakses URL Render secara langsung.
 
 ## Arsitektur
 
-- Frontend: Vercel, https://mai-ecommerce-murex.vercel.app/
-- Backend: Render Web Service dari Dockerfile `backend/Dockerfile`
-- Database: Neon PostgreSQL Free
-- Source of truth: branch GitHub `feature/password-reset-flow`; Codespaces tetap dipakai untuk pengembangan.
+- Browser/public origin: `https://ramein.denyariyazi80.workers.dev`
+- Frontend React/Vite: static assets pada Cloudflare Worker.
+- API FastAPI: Render Web Service dari `backend/Dockerfile`.
+- Database: Neon PostgreSQL.
+- Reverse proxy: `worker/index.js` meneruskan `/api/*`, `/health`, `/ready`, dan `/media/*` ke Render.
+- Source code: branch `main` pada repository ini.
 
-## 1. Buat database Neon
+## 1. Siapkan database Neon
 
-1. Buat akun/proyek PostgreSQL di https://neon.com/.
-2. Pilih region terdekat yang tersedia (misalnya Singapore bila tersedia).
-3. Buat database untuk RAMEIN dan salin connection string pooled dari dashboard Neon.
-4. Pastikan connection string memakai driver SQLAlchemy psycopg v3. Ubah awalan `postgresql://` menjadi `postgresql+psycopg://`; pertahankan hostname, kredensial, nama database, dan parameter SSL dari Neon.
-5. Simpan connection string secara rahasia. Jangan masukkan ke GitHub, chat, atau file frontend.
+1. Buat project PostgreSQL di Neon.
+2. Pilih region terdekat yang tersedia.
+3. Salin pooled connection string dari dashboard Neon.
+4. Pastikan URL menggunakan SQLAlchemy psycopg v3: awalan `postgresql+psycopg://`.
+5. Simpan URL sebagai secret; jangan commit ke GitHub atau masukkan ke variabel frontend.
 
-Neon Free memiliki kuota dan dapat scale-to-zero. Periksa kuota dan backup sebelum menggunakan data penting.
+Neon Free memiliki batas kuota, scale-to-zero, dan batas penyimpanan. Periksa dashboard dan dokumentasi resmi sebelum menyimpan data penting.
 
-## 2. Deploy Blueprint Render
+## 2. Deploy backend Render
 
-1. Buka https://dashboard.render.com/ dan hubungkan akun GitHub yang memiliki akses ke `denyariyazi80-sudo/mai-ecommerce`.
-2. Pilih **New → Blueprint**.
-3. Pilih repository `mai-ecommerce` dan branch `feature/password-reset-flow` (file `render.yaml` berada di branch ini).
-4. Render membaca `render.yaml` dan menyiapkan service `mai-ecommerce-api`.
-5. Saat diminta, isi `DATABASE_URL` dengan connection string Neon yang sudah memakai awalan `postgresql+psycopg://`.
-6. Pilih plan Free untuk demo. Render membuat secret JWT dan Fernet dari konfigurasi Blueprint.
-7. Jalankan deploy dan tunggu status Live. Catat URL publik service, misalnya `https://mai-ecommerce-api.onrender.com` (gunakan URL yang benar-benar diberikan dashboard, jangan menebak).
+1. Buka Render Dashboard, pilih New → Blueprint.
+2. Hubungkan repository `denyariyazi80-sudo/mai-ecommerce`.
+3. Pilih branch `main`; Render membaca `render.yaml`.
+4. Isi `DATABASE_URL` dengan connection string Neon.
+5. Deploy service dan tunggu status Live.
+6. Catat URL HTTPS yang benar-benar diberikan Render. Jangan menebak nama service.
 
-## 3. Verifikasi backend
+Uji langsung pada URL Render:
+- `/health` harus mengembalikan HTTP 200.
+- `/ready` harus mengembalikan HTTP 200 dan database connected.
+- `/api/v1/docs` harus menampilkan Swagger.
+- OpenAPI harus menampilkan `POST /api/v1/auth/login`.
 
-Ganti `<BACKEND_URL>` dengan URL persis dari Render:
+Jangan sambungkan frontend sebelum ketiga endpoint kesehatan dan dokumentasi API dapat dibuka.
 
-- `<BACKEND_URL>/health` harus mengembalikan status proses `ok`.
-- `<BACKEND_URL>/ready` harus mengembalikan `ready` dan database `connected`.
-- `<BACKEND_URL>/api/v1/docs` harus menampilkan dokumentasi FastAPI.
+## 3. Hubungkan Cloudflare Worker
 
-Jika `/ready` gagal, periksa log Render dan format `DATABASE_URL`. Jangan lanjut menghubungkan frontend sebelum readiness berhasil.
+Pada Cloudflare, buka Worker `ramein` → Settings → Variables and Secrets. Tambahkan variable (bukan secret):
 
-## 4. Hubungkan frontend Vercel
+- Name: `BACKEND_ORIGIN`
+- Value: URL HTTPS Render yang dicatat pada langkah 2, misalnya `https://nama-service.onrender.com`
+- Masukkan origin saja: tanpa `/api`, tanpa path tambahan, tanpa trailing slash.
 
-Setelah backend sehat:
-1. Buka Vercel Project MAI E-Commerce → Settings → Environment Variables.
-2. Tambahkan `VITE_API_BASE_URL` dengan nilai URL Render persis, tanpa slash di akhir.
-3. Terapkan untuk Production (dan Preview bila diperlukan).
-4. Redeploy frontend agar nilai Vite masuk ke bundle.
-5. Coba katalog publik, registrasi, dan login username.
+Simpan perubahan. Jangan mengisi `VITE_API_BASE_URL` dengan alamat Codespaces atau Render. Frontend sudah menggunakan relative URL sehingga semua request browser menuju domain RAMEIN yang sama.
 
-CORS backend sudah disiapkan untuk origin frontend Vercel `https://mai-ecommerce-murex.vercel.app`. Jika domain frontend berubah, perbarui `CORS_ORIGINS` di Render.
+## 4. Konfigurasi build Cloudflare
 
-## Batas penting Free tier
+File `wrangler.jsonc` sudah mengatur:
+- entrypoint Worker: `worker/index.js`
+- asset frontend: `./dist`
+- SPA fallback untuk route React
+- route API, health, readiness, dan media diproses Worker dahulu
 
-- Render Free Web Service akan sleep setelah 15 menit tanpa trafik dan perlu cold start saat ada request berikutnya.
-- Filesystem Render Free bersifat ephemeral. Endpoint upload gambar saat ini menyimpan file lokal di `backend/media`; gambar yang diunggah bisa hilang saat service restart, sleep, atau redeploy.
-- Karena itu konfigurasi ini hanya untuk demo teknis. Sebelum onboarding klien atau transaksi nyata, pindahkan upload gambar ke object storage persisten (misalnya S3-compatible/Cloudflare R2), siapkan backup dan monitoring, dan pilih compute/database dengan ketahanan yang sesuai.
-- Jangan gunakan Neon/Render Free sebagai satu-satunya penyimpanan data transaksi produksi tanpa strategi backup, batas kuota, dan rencana pemulihan.
+Gunakan build command `npm run build` dan deploy command `npx wrangler deploy`, dengan root directory repository. Pastikan proses deploy membaca `wrangler.jsonc` dari root.
 
-## Keamanan
+## 5. Uji dari satu domain RAMEIN
 
-- Jangan pernah commit `.env`, database URL, password, JWT secret, Fernet key, atau kredensial Midtrans.
-- Midtrans tetap sandbox/non-production sampai kredensial dan webhook diverifikasi.
-- Jangan buat akun admin melalui registrasi publik. Gunakan prosedur bootstrap admin yang terdokumentasi setelah deployment dan hanya melalui akses server yang aman.
+Setelah Worker dideploy ulang dan `BACKEND_ORIGIN` terpasang, uji pada origin Cloudflare:
+1. `GET /health`
+2. `GET /ready`
+3. `GET /api/v1`
+4. `GET /api/v1/docs`
+5. Registrasi akun buyer uji.
+6. Login akun buyer uji.
+7. `GET /api/v1/auth/me` dengan token hasil login.
+
+Semua URL di atas harus menggunakan `https://ramein.denyariyazi80.workers.dev`, bukan URL Codespaces atau Render.
+
+## Batas pilot gratis dan kesiapan produksi
+
+- Render Free tidur setelah 15 menit tanpa trafik dan cold start dapat memakan waktu sekitar satu menit.
+- Filesystem Render Free bersifat ephemeral. Kode upload gambar saat ini menyimpan gambar ke disk lokal; gambar dapat hilang saat restart, redeploy, atau spin-down.
+- Sebelum seller mengunggah gambar, pindahkan media ke object storage persisten seperti Cloudflare R2 dan uji upload serta download setelah redeploy.
+- Neon Free mempunyai batas compute, storage, dan network transfer serta scale-to-zero. Buat backup/export terjadwal sebelum menyimpan data bisnis penting.
+- Jangan menerima pembayaran nyata sampai kredensial Midtrans, webhook, verifikasi signature, settlement, dan refund diuji.
+- Free tier cocok untuk pilot teknis, bukan jaminan uptime dan durability produksi.
