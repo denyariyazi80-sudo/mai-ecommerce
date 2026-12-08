@@ -18,7 +18,7 @@ services:
       - key: BANK_ACCOUNT_ENCRYPTION_KEY
         generateValue: true
       - key: CORS_ORIGINS
-        value: '["https://mai-ecommerce-murex.vercel.app"]'
+        value: '["https://ramein.denyariyazi80.workers.dev"]'
       - key: PAYMENT_FINISH_URL
         value: https://mai-ecommerce-murex.vercel.app/
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
