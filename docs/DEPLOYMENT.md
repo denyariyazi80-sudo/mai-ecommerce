@@ -44,7 +44,7 @@ Ganti semua nilai contoh dengan data aman. Jangan bagikan password melalui chat 
 ## Catatan penting sebelum menerima transaksi nyata
 
 - Midtrans belum otomatis aktif tanpa kredensial server/client valid dan konfigurasi dashboard/webhook provider. Mulai dari sandbox, uji notifikasi, lalu pindah production setelah verifikasi.
-- Volume product_media persisten pada host ini. Backup volume dan PostgreSQL terjadwal. Untuk multi-instance, gunakan object storage bersama.
+- Volume product_media persisten pada host ini. Backend membaca `MEDIA_DIR` bila disetel; arahkan ke mount volume persisten yang sama pada semua instance. Jika tidak disetel, file masuk ke `backend/media` (tidak cocok untuk filesystem ephemeral). Backup volume dan PostgreSQL terjadwal. Untuk multi-instance, gunakan object storage bersama.
 - Gunakan SMTP/OTP, reset password, rate limiting, audit admin, monitoring, backup/restore drill, dan security review sebelum membuka registrasi publik secara luas.
 - Domain HTTPS harus dikonfigurasi di reverse proxy. Compose tidak menerbitkan sertifikat TLS.
 - /api/v1/docs adalah dokumentasi API, bukan status kesiapan produksi. Health memeriksa proses; readiness memeriksa koneksi database.
