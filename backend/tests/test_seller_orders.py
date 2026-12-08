@@ -93,7 +93,7 @@ def test_shipment_payload_rejects_short_tracking_number(client: TestClient):
 
 
 
-def test_seller_cancellation_restores_stock_once(client: TestClient):
+def test_seller_cannot_cancel_partial_order_but_buyer_can_cancel_entire_unpaid_order(client: TestClient):
     from app.db import get_db
     from app.models import Product, Store, User
 
@@ -105,21 +105,23 @@ def test_seller_cancellation_restores_stock_once(client: TestClient):
         "email": "seller-cancel-owner@example.com", "full_name": "Seller",
         "password": "strong-password-123",
     }).json()
-    db_generator = app.dependency_overrides[get_db]()
-    db = next(db_generator)
+    generator = app.dependency_overrides[get_db]()
+    db = next(generator)
     try:
         seller_user = db.get(User, seller["user"]["id"])
         seller_user.role = "seller"
-        store = Store(owner_user_id=seller_user.id, name="Toko Cancel", slug="toko-seller-cancel", status="active")
+        store = Store(owner_user_id=seller_user.id, name="Toko Cancel",
+                      slug="toko-seller-cancel", status="active")
         db.add(store)
         db.flush()
-        product = Product(store_id=store.id, name="Produk Cancel", slug="produk-seller-cancel",
-                          price_idr=15000, stock_quantity=7, status="active")
+        product = Product(store_id=store.id, name="Produk Cancel",
+                          slug="produk-seller-cancel", price_idr=15000,
+                          stock_quantity=7, status="active")
         db.add(product)
         db.commit()
         product_id = product.id
     finally:
-        db_generator.close()
+        generator.close()
 
     buyer_headers = {"Authorization": f"Bearer {buyer['access_token']}"}
     seller_headers = {"Authorization": f"Bearer {seller['access_token']}"}
@@ -131,20 +133,34 @@ def test_seller_cancellation_restores_stock_once(client: TestClient):
     assert seller_orders.status_code == 200
     seller_order_id = seller_orders.json()[0]["seller_order_id"]
 
-    first = client.patch(f"/api/v1/seller/orders/{seller_order_id}/status",
-                         headers=seller_headers, json={"status": "cancelled"})
-    assert first.status_code == 200
-    second = client.patch(f"/api/v1/seller/orders/{seller_order_id}/status",
-                          headers=seller_headers, json={"status": "cancelled"})
-    assert second.status_code == 409
+    rejected = client.patch(
+        f"/api/v1/seller/orders/{seller_order_id}/status",
+        headers=seller_headers,
+        json={"status": "cancelled"},
+    )
+    assert rejected.status_code == 409
+    assert "buyer must cancel the entire" in rejected.json()["detail"]
 
-    db_generator = app.dependency_overrides[get_db]()
-    db = next(db_generator)
+    generator = app.dependency_overrides[get_db]()
+    db = next(generator)
+    try:
+        assert db.get(Product, product_id).stock_quantity == 5
+    finally:
+        generator.close()
+
+    cancelled = client.post(
+        f"/api/v1/orders/{order['order_number']}/cancel",
+        headers=buyer_headers,
+    )
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "cancelled"
+
+    generator = app.dependency_overrides[get_db]()
+    db = next(generator)
     try:
         assert db.get(Product, product_id).stock_quantity == 7
     finally:
-        db_generator.close()
-
+        generator.close()
 
 def test_seller_cannot_cancel_paid_order_outside_refund_workflow(client: TestClient):
     from app.db import get_db
