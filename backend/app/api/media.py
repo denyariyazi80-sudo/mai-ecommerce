@@ -76,6 +76,6 @@ async def upload_product_image(
                 detail="Penyimpanan gambar permanen belum dikonfigurasi. Hubungi administrator RAMEIN.",
             )
         (MEDIA_DIR / filename).write_bytes(data)
-        image_url = str(request.base_url).rstrip("/") + f"/media/{filename}"
+        image_url = f"/media/{filename}"
 
     return {"image_url": image_url, "filename": filename, "size_bytes": len(data)}
