@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { ArrowRight, BookOpen, Building2, CheckCircle2, GraduationCap, Handshake, Loader2, ShieldCheck } from 'lucide-react'
+import { ArrowRight, BookOpen, Building2, GraduationCap, Handshake, Loader2, ShieldCheck } from 'lucide-react'
 
 type Requester = (path: string, options?: RequestInit) => Promise<any>
 type Course = { id: number; slug: string; title: string; description: string; category: string; level: string; duration_hours: number; price_idr: number }
