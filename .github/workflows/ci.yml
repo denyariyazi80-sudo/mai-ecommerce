@@ -84,7 +84,7 @@ jobs:
         run: node --test worker/index.test.js
 
       - name: Validate Wrangler Worker bundle without deploying
-        run: npx --yes wrangler@4 deploy --dry-run
+        run: npm run deploy:cloudflare -- --dry-run
 
   deployment-config:
     name: Deployment configuration validation
