@@ -10,7 +10,8 @@ from app.models import Order, SellerOrder, Store, User
 from app.cod_remittance_models import CodRemittance
 from app.cod_remittance_schemas import CodRemittanceCreate, CodRemittanceReview
 from app.accounting import record_verified_order_payment
-from app.affiliate_commissions import mark_order_commissions_paid
+from app.affiliate_commissions import mark_order_commissions_paid, release_order_commissions
+from app.reward_models import BuyerPointLedgerEntry
 
 router = APIRouter(tags=["COD remittance"])
 
@@ -145,6 +146,27 @@ def review_cod_remittance(remittance_id: int, payload: CodRemittanceReview, admi
                 db.rollback()
                 raise HTTPException(status_code=409, detail="COD order payment state has changed")
             mark_order_commissions_paid(db, order.id)
+            # COD may be settled after the buyer has already confirmed delivery.
+            # In that case release affiliate commissions and award buyer points now;
+            # the normal delivery endpoint cannot do so because payment was unpaid then.
+            if order.status == "completed":
+                release_order_commissions(db, order.id)
+                existing_points = db.scalar(select(BuyerPointLedgerEntry.id).where(
+                    BuyerPointLedgerEntry.user_id == order.user_id,
+                    BuyerPointLedgerEntry.source_type == "completed_order",
+                    BuyerPointLedgerEntry.source_id == str(order.id),
+                    BuyerPointLedgerEntry.entry_type == "earned",
+                ))
+                earned_points = order.total_amount_idr // 1000
+                if existing_points is None and earned_points > 0:
+                    db.add(BuyerPointLedgerEntry(
+                        user_id=order.user_id,
+                        points=earned_points,
+                        entry_type="earned",
+                        source_type="completed_order",
+                        source_id=str(order.id),
+                        description=f"Poin dari pesanan {order.order_number}",
+                    ))
     db.commit()
     db.refresh(item)
     db.refresh(order)
