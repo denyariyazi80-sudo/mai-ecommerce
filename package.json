@@ -9,8 +9,8 @@
     "preview": "vite preview",
     "test:worker": "node --test worker/index.test.js",
     "build:cloudflare": "npm run build && node scripts/verify-cloudflare-build.mjs",
-    "preview:cloudflare": "npm run build && npx --yes wrangler@4 dev",
-    "deploy:cloudflare": "npm run build && npx --yes wrangler@4 deploy"
+    "preview:cloudflare": "wrangler preview",
+    "deploy:cloudflare": "wrangler deploy"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
@@ -25,6 +25,10 @@
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",
     "typescript": "~5.7.2",
-    "vite": "^6.0.7"
+    "vite": "^6.0.7",
+    "wrangler": "4.171.1"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }
