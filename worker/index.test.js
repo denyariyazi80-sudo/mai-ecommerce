@@ -101,3 +101,60 @@ test("non-API routes are served by the static asset binding", async () => {
   });
   assert.equal(await response.text(), "/");
 });
+
+
+test("readiness and media endpoints are proxied without rewriting their paths", async () => {
+  const originalFetch = globalThis.fetch;
+  const forwarded = [];
+  globalThis.fetch = async (request) => {
+    forwarded.push(new URL(request.url).pathname + new URL(request.url).search);
+    return Response.json({ status: "ready" }, { status: 200 });
+  };
+
+  try {
+    for (const path of ["/ready", "/media/products/item.webp?download=1"]) {
+      const response = await worker.fetch(new Request(`https://ramein.example.test${path}`), {
+        BACKEND_ORIGIN: "https://api.example.test",
+        ASSETS: { fetch: async () => new Response("unexpected asset") }
+      });
+      assert.equal(response.status, 200);
+    }
+    assert.deepEqual(forwarded, ["/ready", "/media/products/item.webp?download=1"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("backend redirects are returned as redirects and are not followed by the edge proxy", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(null, {
+    status: 307,
+    headers: { Location: "https://login.example.test/" }
+  });
+
+  try {
+    const response = await worker.fetch(new Request("https://ramein.example.test/api/v1/auth/login", { method: "POST" }), {
+      BACKEND_ORIGIN: "https://api.example.test",
+      ASSETS: { fetch: async () => new Response("unexpected asset") }
+    });
+    assert.equal(response.status, 307);
+    assert.equal(response.headers.get("location"), "https://login.example.test/");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("backend responses are never cached by the browser", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ private: true }, { status: 200 });
+
+  try {
+    const response = await worker.fetch(new Request("https://ramein.example.test/api/v1/auth/me"), {
+      BACKEND_ORIGIN: "https://api.example.test",
+      ASSETS: { fetch: async () => new Response("unexpected asset") }
+    });
+    assert.equal(response.headers.get("cache-control"), "no-store");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
