@@ -2,7 +2,7 @@ name: MAI E-Commerce CI
 
 on:
   push:
-    branches: [main, feature/password-reset-flow]
+    branches: [main, feature/password-reset-flow, feature/ramein-b2b2c-academy-mainline]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -79,6 +79,9 @@ jobs:
           node-version: 20
       - name: Test same-origin API proxy
         run: node --test worker/index.test.js
+
+      - name: Validate Wrangler Worker bundle without deploying
+        run: npx --yes wrangler@4 deploy --dry-run
 
   deployment-config:
     name: Deployment configuration validation
