@@ -122,12 +122,23 @@ def confirm_refunded(request_id: int, payload: RefundConfirmation, admin: User =
             raise HTTPException(status_code=409, detail="Seller wallet missing")
         recovery = 0
         if entry.settlement_status == "held":
-            if wallet.pending_balance_idr < entry.seller_net_idr:
+            # A previous refund recovery may already have been offset against this
+            # sale when its proceeds were first credited. Only the remainder is
+            # still in pending; restore the offset as a new recovery obligation.
+            recovery_offset_row = db.scalar(select(SellerWalletLedgerEntry).where(
+                SellerWalletLedgerEntry.idempotency_key == f"recovery-offset-{entry.seller_order_id}"
+            ))
+            recovery_offset = abs(recovery_offset_row.amount_idr) if recovery_offset_row else 0
+            held_amount = max(0, entry.seller_net_idr - recovery_offset)
+            if wallet.pending_balance_idr < held_amount:
                 db.rollback()
                 raise HTTPException(status_code=409, detail="Held seller balance is insufficient for reversal")
-            wallet.pending_balance_idr -= entry.seller_net_idr
+            wallet.pending_balance_idr -= held_amount
+            if recovery_offset:
+                wallet.recovery_due_balance_idr += recovery_offset
+                recovery = recovery_offset
             bucket = "pending"
-            amount = -entry.seller_net_idr
+            amount = -held_amount
         else:
             wallet.recovery_due_balance_idr += entry.seller_net_idr
             recovery = entry.seller_net_idr
