@@ -147,3 +147,14 @@ GitHub Actions memeriksa TypeScript/frontend build, migrasi dan API tests backen
 Mulai dari web responsif/PWA, validasi permintaan pembeli dan seller, lalu scale secara bertahap. Aplikasi native Android/iOS menjadi tahap berikutnya setelah unit economics dan operasi marketplace tervalidasi.
 
 Repository: https://github.com/denyariyazi80-sudo/mai-ecommerce
+
+
+## RAMEIN Business Network: Academy & B2B
+
+- Public Academy catalog: `GET /api/v1/academy/courses`.
+- Authenticated users can enroll in a paid class; enrollment stays `pending_payment` until a payment reference is submitted, then `pending_review` until an admin manually verifies payment and activates access.
+- Admin can create courses and review/activate Academy enrollments. The initial curriculum is seeded by migration `0032_academy_b2b_hub`.
+- B2B partner applications are restricted to active seller accounts with a manually verified NIB/legal profile. Applications require business type, product categories, capacity, MOQ and service area.
+- Only admin-approved partners appear in the public B2B directory. This approval is an internal RAMEIN partner review, not a government certification or guarantee of supplier quality.
+- Academy payment verification is manual in this foundation release; automated payment collection, course content delivery/LMS, attendance and certificates are not yet implemented.
+- MAI consulting/legal services remain a separate service relationship and accounting stream; Academy membership is not a condition for legal verification or B2B eligibility.

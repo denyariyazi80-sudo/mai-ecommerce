@@ -74,6 +74,7 @@ class B2BPartnerApplicationResponse(BaseModel):
 
 
 class B2BPartnerPublicResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
     id: int
     business_name: str
     partner_type: str
