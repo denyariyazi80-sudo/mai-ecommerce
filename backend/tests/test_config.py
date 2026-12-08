@@ -57,3 +57,8 @@ def test_production_rejects_http_payment_callback():
             payment_finish_url="http://shop.example.id/payment/finish",
             bank_account_encryption_key=Fernet.generate_key().decode("ascii"),
         )
+
+
+def test_media_directory_can_be_configured():
+    settings = Settings(media_dir="/var/data/ramein-media")
+    assert settings.media_dir == "/var/data/ramein-media"
