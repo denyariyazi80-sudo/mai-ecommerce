@@ -104,8 +104,8 @@ def update_seller_order_status(
         )
 
     transitions = {
-        "pending": {"processing", "cancelled"},
-        "processing": {"shipped", "cancelled"},
+        "pending": {"processing"},
+        "processing": {"shipped"},
         "shipped": set(),  # Delivery completion is confirmed by the buyer, not the seller.
         "completed": set(),
         "cancelled": set(),
@@ -120,21 +120,27 @@ def update_seller_order_status(
     if payload.status == "processing" and parent_order is not None:
         if parent_order.payment_method != "cod" and parent_order.payment_status != "paid":
             raise HTTPException(status_code=409, detail="Payment must be verified before the seller can process this order")
+
     previous_seller_status = seller_order.status
     if payload.status == "shipped":
-            if not seller_order.courier_name or not seller_order.tracking_number:
-                raise HTTPException(status_code=409, detail="Add courier and tracking number before marking the order as shipped")
-            seller_order.shipped_at = datetime.now(timezone.utc)
-        claimed = db.execute(
-            update(SellerOrder)
-            .where(SellerOrder.id == seller_order.id, SellerOrder.store_id == store.id, SellerOrder.status == previous_seller_status)
-            .values(status=payload.status)
-            .execution_options(synchronize_session=False)
+        if not seller_order.courier_name or not seller_order.tracking_number:
+            raise HTTPException(status_code=409, detail="Add courier and tracking number before marking the order as shipped")
+        seller_order.shipped_at = datetime.now(timezone.utc)
+
+    claimed = db.execute(
+        update(SellerOrder)
+        .where(
+            SellerOrder.id == seller_order.id,
+            SellerOrder.store_id == store.id,
+            SellerOrder.status == previous_seller_status,
         )
-        if claimed.rowcount != 1:
-            db.rollback()
-            raise HTTPException(status_code=409, detail="Seller order status changed; refresh and try again")
-        seller_order.status = payload.status
+        .values(status=payload.status)
+        .execution_options(synchronize_session=False)
+    )
+    if claimed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Seller order status changed; refresh and try again")
+    seller_order.status = payload.status
 
     db.flush()
     parent = db.get(Order, seller_order.order_id)
