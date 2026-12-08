@@ -43,10 +43,14 @@ export default {
       headers.set("X-Forwarded-Proto", "https");
 
       try {
+        const hasBody = !["GET", "HEAD"].includes(request.method);
         const upstream = new Request(target, {
           method: request.method,
           headers,
-          body: ["GET", "HEAD"].includes(request.method) ? undefined : request.body,
+          body: hasBody ? request.body : undefined,
+          // Required by Node's Fetch implementation for streamed request bodies;
+          // harmless in the Cloudflare Workers runtime.
+          ...(hasBody ? { duplex: "half" } : {}),
           redirect: "manual"
         });
         const response = await fetch(upstream);
