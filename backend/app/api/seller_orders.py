@@ -97,6 +97,12 @@ def update_seller_order_status(
     if seller_order is None or seller_order.store_id != store.id:
         raise HTTPException(status_code=404, detail="Seller order not found")
 
+    if payload.status == "cancelled":
+        raise HTTPException(
+            status_code=409,
+            detail="Seller cannot cancel an individual seller order; the buyer must cancel the entire unpaid order or use the support/refund workflow",
+        )
+
     transitions = {
         "pending": {"processing", "cancelled"},
         "processing": {"shipped", "cancelled"},
