@@ -31,7 +31,7 @@ The repository now includes `.github/workflows/deploy-cloudflare.yml`. Once the 
 
 ## Cloudflare Workers Builds (Git integration)
 
-Cloudflare stores Workers Builds CI settings separately from `wrangler.jsonc`. The repository now pins Wrangler 4 and requires Node.js 22.12 or newer. Configure the connected Worker once:
+Cloudflare stores Workers Builds CI settings separately from `wrangler.jsonc`. The repository now pins Wrangler 4 and Node.js 22.12.0 through `.nvmrc` (also reflected in the package engine requirement). Configure the connected Worker once:
 
 1. Open Cloudflare Dashboard → Workers & Pages → `ramein` → Settings → Builds.
 2. Set the repository root directory to `/`.
