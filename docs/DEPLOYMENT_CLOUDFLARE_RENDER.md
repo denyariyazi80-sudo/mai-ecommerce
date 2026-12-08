@@ -22,11 +22,10 @@ The repository now includes `.github/workflows/deploy-cloudflare.yml`. Once the 
 5. In GitHub open this repository → **Settings → Secrets and variables → Actions → New repository secret**. Add:
    - `CLOUDFLARE_API_TOKEN` = the token from step 3
    - `CLOUDFLARE_ACCOUNT_ID` = the Account ID from step 4
-- `BACKEND_ORIGIN` = the exact HTTPS origin from Render, after the backend service has been created (for example `https://your-service.onrender.com`, without a path or trailing slash). This is used to set the Worker secret on deployment.
 6. Do not paste either value into chat, source code, `.env`, or a committed file.
 7. Open **Actions → Deploy RAMEIN to Cloudflare Workers → Run workflow**. The workflow builds `dist/` and deploys the Worker using `wrangler.jsonc`.
 8. When Cloudflare reports success, open Workers & Pages → `ramein` and copy the actual `workers.dev` URL shown by Cloudflare. Do not guess the URL.
-9. Once Render backend exists, save its exact HTTPS origin as the GitHub Actions secret `BACKEND_ORIGIN`, then rerun **Deploy RAMEIN to Cloudflare Workers**. The workflow writes it as an encrypted Worker secret before deploying. Alternatively, set it directly in Worker **Settings → Variables and Secrets**.
+9. Once the Render backend exists, open Worker **Settings → Variables and Secrets** and add `BACKEND_ORIGIN` as a secret with the exact HTTPS Render origin (no path or trailing slash). Save and redeploy the Worker.
 
 **Important:** this workflow deploys the public frontend/edge Worker only. The FastAPI backend, PostgreSQL database, and R2 bucket must also be provisioned and configured as described below. Until `BACKEND_ORIGIN` points to a healthy backend, API requests intentionally return HTTP 503; this is safer than showing a fake working marketplace.
 
