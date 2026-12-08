@@ -29,6 +29,19 @@ The repository now includes `.github/workflows/deploy-cloudflare.yml`. Once the 
 
 **Important:** this workflow deploys the public frontend/edge Worker only. The FastAPI backend, PostgreSQL database, and R2 bucket must also be provisioned and configured as described below. Until `BACKEND_ORIGIN` points to a healthy backend, API requests intentionally return HTTP 503; this is safer than showing a fake working marketplace.
 
+## Cloudflare Workers Builds (Git integration)
+
+The Cloudflare dashboard stores Workers Builds CI settings separately from `wrangler.jsonc`. Configure the connected Worker once:
+
+1. Open Cloudflare Dashboard → Workers & Pages → `ramein` → Settings → Builds.
+2. Set the repository root directory to `/`.
+3. Set **Build command** to `npm run build:cloudflare`.
+4. Set **Deploy command** to `npx wrangler deploy`.
+5. If preview builds are enabled, use the Cloudflare preview command configured for this Worker; do not point preview builds at production secrets or production data.
+6. Save the settings and retry the latest failed build.
+
+Important: `build.command` in `wrangler.jsonc` is used by Wrangler CLI when running `wrangler deploy`; it does not populate the separate Workers Builds dashboard Build command. Both settings are required for the connected Git build flow.
+
 ## Cloudflare Worker
 
 The repository includes `wrangler.jsonc` and `worker/index.js`.
