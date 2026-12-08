@@ -267,6 +267,49 @@ def test_buyer_can_confirm_delivery_only_after_seller_ships(client: TestClient):
     assert confirmed.json()["status"] == "completed"
     assert confirmed.json()["payment_status"] == "unpaid"
 
+    # A COD remittance can be verified after delivery confirmation. Settlement
+    # must then release seller proceeds, affiliate commissions and buyer points.
+    admin = client.post("/api/v1/auth/register", json={
+        "email": "delivery-confirm-admin@example.com", "full_name": "COD Admin",
+        "password": "strong-password-123",
+    }).json()
+    generator = app.dependency_overrides[get_db]()
+    db = next(generator)
+    try:
+        db.get(User, admin["user"]["id"]).role = "admin"
+        db.commit()
+    finally:
+        generator.close()
+    admin_headers = {"Authorization": f"Bearer {admin['access_token']}"}
+
+    remittance = client.post(
+        f"/api/v1/seller/orders/{seller_order['seller_order_id']}/cod-remittance",
+        headers=seller_headers,
+        json={"courier_reference": "KURIR-SETOR-001"},
+    )
+    assert remittance.status_code == 201
+    reviewed = client.post(
+        f"/api/v1/admin/cod-remittances/{remittance.json()['id']}/review",
+        headers=admin_headers,
+        json={"action": "verify", "note": "Setoran kurir telah diterima"},
+    )
+    assert reviewed.status_code == 200
+    assert reviewed.json()["payment_status"] == "paid"
+
+    from app.reward_models import BuyerPointLedgerEntry
+    generator = app.dependency_overrides[get_db]()
+    db = next(generator)
+    try:
+        points = db.query(BuyerPointLedgerEntry).filter_by(
+            user_id=buyer["user"]["id"], source_type="completed_order",
+            source_id=str(db.query(__import__("app.models", fromlist=["Order"]).Order).filter_by(
+                order_number=order["order_number"]
+            ).one().id), entry_type="earned",
+        ).one()
+        assert points.points == order["total_amount_idr"] // 1000
+    finally:
+        generator.close()
+
 
 def test_checkout_applies_redeemed_voucher_once_and_reduces_seller_settlement(client: TestClient):
     from app.db import get_db
