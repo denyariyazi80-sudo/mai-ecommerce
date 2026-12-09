@@ -39,7 +39,7 @@ APIs.
    uv run pywrangler dev --config backend/wrangler.d1.jsonc
    ```
 
-5. Deploy only the staging Worker when local checks pass:
+5. Create the R2 bucket `ramein-media` in Cloudflare and configure a public HTTPS domain. Replace `R2_PUBLIC_BASE_URL` in the staging config with that public base URL. Midtrans Sandbox/Production credentials must be added as Worker secrets before testing online payments.\n\n6. Deploy only the staging Worker when local checks pass:
 
    ```sh
    uv run pywrangler deploy --config backend/wrangler.d1.jsonc
