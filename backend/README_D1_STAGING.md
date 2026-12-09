@@ -17,7 +17,7 @@ APIs.
 2. Apply the schema from the repository root:
 
    ```sh
-   npx wrangler d1 execute ramein-db --remote --file=backend/d1_migrations/0001_auth_core.sql
+   npx wrangler d1 execute ramein-db --remote --file=backend/d1_migrations/0001_auth_core.sql\n   npx wrangler d1 execute ramein-db --remote --file=backend/d1_migrations/0002_marketplace_core.sql
    ```
 
 3. Set the staging Worker secrets (use generated, unique values; never commit them):
