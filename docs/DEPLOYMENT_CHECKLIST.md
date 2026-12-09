@@ -34,12 +34,13 @@ In GitHub repository Settings → Secrets and variables → Actions, configure:
 - `CLOUDFLARE_ACCOUNT_ID`
 - `CLOUDFLARE_HYPERDRIVE_ID`
 - `CLOUDFLARE_R2_PUBLIC_BASE_URL`
+- `CLOUDFLARE_DATABASE_URL`: PostgreSQL connection URI for the same database attached to Hyperdrive. Use a SQLAlchemy-compatible `postgresql+pg8000://...` URI. Treat this as a secret.
 
-The deployment workflow deploys the API Worker first and the frontend Worker second. It runs on pushes to `main` or by manual workflow dispatch. CI on the feature branch validates and bundles the Workers but does not publish production.
+The deployment workflow first applies all Alembic migrations using `CLOUDFLARE_DATABASE_URL`, then deploys the API Worker and finally the frontend Worker. It runs on pushes to `main` or by manual workflow dispatch. CI on the feature branch validates and bundles the Workers but does not publish production.
 
 ## 4. Database and schema
 
-Use PostgreSQL through Hyperdrive; do not use SQLite or the Codespaces filesystem for production data. Apply the repository's Alembic migrations to the PostgreSQL database before opening the marketplace. Confirm the schema is at the latest migration revision and configure database backups/restore.
+Use PostgreSQL through Hyperdrive; do not use SQLite or the Codespaces filesystem for production data. The deployment workflow applies the repository's Alembic migrations before deploying either Worker. Confirm the schema is at the latest migration revision and configure database backups/restore.
 
 ## 5. Smoke tests after deployment
 
