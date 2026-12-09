@@ -11,7 +11,8 @@
     "CORS_ORIGINS": "[\"https://ramein.denyariyazi80.workers.dev\"]",
     "PAYMENT_FINISH_URL": "https://ramein.denyariyazi80.workers.dev/",
     "ACCESS_TOKEN_EXPIRE_MINUTES": "30",
-    "MIDTRANS_IS_PRODUCTION": "false"
+    "MIDTRANS_IS_PRODUCTION": "false",
+    "R2_PUBLIC_BASE_URL": "REPLACE_WITH_R2_PUBLIC_DOMAIN"
   },
   "hyperdrive": [
     {
