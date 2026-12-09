@@ -183,21 +183,42 @@ async def cancel_my_order(
         raise HTTPException(status_code=409, detail="Order has no items to restore")
     statements = [
         (
+            """INSERT OR IGNORE INTO order_cancellations (order_id)
+               SELECT id FROM orders
+               WHERE id=? AND user_id=? AND status='pending' AND payment_status='unpaid'
+                 AND NOT EXISTS (SELECT 1 FROM order_cancellations WHERE order_id=?)""",
+            (order["id"], user["id"], order["id"]),
+        ),
+        (
             """UPDATE orders SET status='cancelled'
-               WHERE id=? AND user_id=? AND status='pending' AND payment_status='unpaid'""",
-            (order["id"], user["id"]),
+               WHERE id=? AND user_id=? AND status='pending' AND payment_status='unpaid'
+                 AND EXISTS (SELECT 1 FROM order_cancellations
+                             WHERE order_id=? AND restored_at IS NULL)""",
+            (order["id"], user["id"], order["id"]),
         ),
         (
             """UPDATE seller_orders SET status='cancelled'
-               WHERE order_id=? AND status='pending'""",
-            (order["id"],),
+               WHERE order_id=? AND status='pending'
+                 AND EXISTS (SELECT 1 FROM order_cancellations
+                             WHERE order_id=? AND restored_at IS NULL)""",
+            (order["id"], order["id"]),
         ),
     ]
     for line in lines:
         statements.append((
-            "UPDATE products SET stock_quantity=stock_quantity+? WHERE id=?",
-            (line["quantity"], line["product_id"]),
+            """UPDATE products SET stock_quantity=stock_quantity+?
+               WHERE id=? AND EXISTS (
+                   SELECT 1 FROM order_cancellations
+                   WHERE order_id=? AND restored_at IS NULL
+               )""",
+            (line["quantity"], line["product_id"], order["id"]),
         ))
+    statements.append((
+        """UPDATE order_cancellations SET restored_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+           WHERE order_id=? AND restored_at IS NULL
+             AND EXISTS (SELECT 1 FROM orders WHERE id=? AND status='cancelled')""",
+        (order["id"], order["id"]),
+    ))
     try:
         results = await db.batch(statements)
     except Exception as exc:
