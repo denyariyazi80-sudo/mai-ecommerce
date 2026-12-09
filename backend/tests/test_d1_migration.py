@@ -4,14 +4,14 @@ from pathlib import Path
 import pytest
 
 
-MIGRATION = Path(__file__).resolve().parents[1] / "d1_migrations" / "0001_auth_core.sql"
+MIGRATIONS = [\n    Path(__file__).resolve().parents[1] / "d1_migrations" / "0001_auth_core.sql",\n    Path(__file__).resolve().parents[1] / "d1_migrations" / "0002_marketplace_core.sql",\n]
 
 
 @pytest.fixture()
 def d1_schema():
     connection = sqlite3.connect(":memory:")
     connection.execute("PRAGMA foreign_keys = ON")
-    connection.executescript(MIGRATION.read_text(encoding="utf-8"))
+    for migration in MIGRATIONS:\n        connection.executescript(migration.read_text(encoding="utf-8"))
     yield connection
     connection.close()
 
@@ -95,3 +95,80 @@ def test_user_delete_cascades_auth_records(d1_schema):
         "SELECT COUNT(*) FROM password_reset_tokens WHERE user_id = ?", (user_id,)
     ).fetchone()[0]
     assert count == 0
+
+
+def test_marketplace_core_tables_exist(d1_schema):
+    names = {
+        row[0]
+        for row in d1_schema.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        ).fetchall()
+    }
+    assert {
+        "stores", "products", "cart_items", "orders", "seller_orders",
+        "order_items", "product_reviews", "wishlist_items",
+    }.issubset(names)
+
+
+def test_marketplace_foreign_keys_and_constraints(d1_schema):
+    user = d1_schema.execute(
+        "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
+        ("seller@example.test", "seller_one", "Seller One", "hash"),
+    )
+    user_id = user.lastrowid
+    store = d1_schema.execute(
+        "INSERT INTO stores(owner_user_id, name, slug) VALUES (?, ?, ?)",
+        (user_id, "Toko Seller", "toko-seller"),
+    )
+    store_id = store.lastrowid
+    product = d1_schema.execute(
+        """INSERT INTO products(store_id, name, slug, price_idr, stock_quantity, status)
+           VALUES (?, ?, ?, ?, ?, 'active')""",
+        (store_id, "Produk Uji", "produk-uji", 25000, 4),
+    )
+    product_id = product.lastrowid
+    with pytest.raises(sqlite3.IntegrityError):
+        d1_schema.execute(
+            "INSERT INTO cart_items(user_id, product_id, quantity) VALUES (?, ?, ?)",
+            (user_id, product_id, 101),
+        )
+    with pytest.raises(sqlite3.IntegrityError):
+        d1_schema.execute(
+            "INSERT INTO products(store_id, name, slug, price_idr) VALUES (?, ?, ?, ?)",
+            (store_id, "Produk Invalid", "produk-invalid", -1),
+        )
+
+
+def test_review_rating_and_wishlist_uniqueness(d1_schema):
+    user_id = d1_schema.execute(
+        "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
+        ("buyer@example.test", "buyer_one", "Buyer One", "hash"),
+    ).lastrowid
+    store_id = d1_schema.execute(
+        "INSERT INTO stores(owner_user_id, name, slug) VALUES (?, ?, ?)",
+        (user_id, "Toko Buyer", "toko-buyer"),
+    ).lastrowid
+    product_id = d1_schema.execute(
+        "INSERT INTO products(store_id, name, slug, price_idr) VALUES (?, ?, ?, ?)",
+        (store_id, "Produk", "produk", 10000),
+    ).lastrowid
+    order_id = d1_schema.execute(
+        """INSERT INTO orders(user_id, order_number, total_amount_idr, shipping_address)
+           VALUES (?, ?, ?, ?)""",
+        (user_id, "RAMEIN-ORDER-001", 10000, "Alamat pembeli lengkap Bandung"),
+    ).lastrowid
+    d1_schema.execute(
+        "INSERT INTO wishlist_items(user_id, product_id) VALUES (?, ?)",
+        (user_id, product_id),
+    )
+    with pytest.raises(sqlite3.IntegrityError):
+        d1_schema.execute(
+            "INSERT INTO wishlist_items(user_id, product_id) VALUES (?, ?)",
+            (user_id, product_id),
+        )
+    with pytest.raises(sqlite3.IntegrityError):
+        d1_schema.execute(
+            """INSERT INTO product_reviews(product_id, order_id, user_id, rating)
+               VALUES (?, ?, ?, ?)""",
+            (product_id, order_id, user_id, 6),
+        )
