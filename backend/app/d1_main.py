@@ -12,6 +12,8 @@ from app.api.d1_sellers_catalog import router as d1_sellers_catalog_router
 from app.api.d1_cart import router as d1_cart_router
 from app.api.d1_reviews import router as d1_reviews_router
 from app.api.d1_orders import router as d1_orders_router
+from app.api.d1_seller_orders import router as d1_seller_orders_router
+from app.api.d1_payments import router as d1_payments_router
 from app.core.config import settings
 from app.d1 import D1Database
 
@@ -29,6 +31,8 @@ app.include_router(d1_sellers_catalog_router, prefix="/api/v1")
 app.include_router(d1_cart_router, prefix="/api/v1")
 app.include_router(d1_reviews_router, prefix="/api/v1")
 app.include_router(d1_orders_router, prefix="/api/v1")
+app.include_router(d1_seller_orders_router, prefix="/api/v1")
+app.include_router(d1_payments_router, prefix="/api/v1")
 
 app.add_middleware(
     CORSMiddleware,
