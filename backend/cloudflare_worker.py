@@ -1,10 +1,9 @@
-"""Cloudflare Python Worker entrypoint for the RAMEIN FastAPI application."""
-from workers import WorkerEntrypoint, asgi
+"""Cloudflare Python Worker entrypoint for the RAMEIN FastAPI application.
+
+The documented ASGI adapter exposes Worker bindings on the FastAPI request scope.
+"""
+from workers import asgi
 
 from app.main import app
 
-
-class Default(WorkerEntrypoint):
-    async def fetch(self, request):
-        # ASGI scope receives the Worker bindings as scope["env"].
-        return await asgi.fetch(app, request, self.env)
+Default = asgi.entrypoint(app)
