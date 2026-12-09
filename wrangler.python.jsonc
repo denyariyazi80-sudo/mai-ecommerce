@@ -25,9 +25,7 @@
   "vars": {
     "APP_ENV": "production",
     "CLOUDFLARE_WORKERS": "true",
-    "CORS_ORIGINS": [
-      "https://ramein.denyariyazi80.workers.dev"
-    ],
+    "CORS_ORIGINS": "[\"https://ramein.denyariyazi80.workers.dev\"]",
     "PAYMENT_FINISH_URL": "https://ramein.denyariyazi80.workers.dev/"
   }
 }
