@@ -1,4 +1,4 @@
-from functools import lru_cache
+import asyncio
 
 from fastapi import Request
 from sqlalchemy import create_engine
@@ -11,6 +11,12 @@ from app.core.config import settings
 
 class Base(DeclarativeBase):
     pass
+
+
+# Cloudflare Python Workers can process requests concurrently while synchronous
+# database drivers perform asynchronous socket I/O underneath. Serialize all
+# request-scoped SQLAlchemy work within this isolate.
+hyperdrive_db_lock = asyncio.Lock()
 
 
 def _hyperdrive_engine(binding) -> Engine:
@@ -46,7 +52,22 @@ def get_engine(request: Request) -> Engine:
     return create_engine(settings.database_url, connect_args=connect_args, pool_pre_ping=True)
 
 
-def get_db(request: Request):
+async def get_db(request: Request):
+    env = request.scope.get("env")
+    hyperdrive = getattr(env, "HYPERDRIVE", None) if env is not None else None
+
+    if hyperdrive is not None:
+        async with hyperdrive_db_lock:
+            engine = get_engine(request)
+            SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+            db = SessionLocal()
+            try:
+                yield db
+            finally:
+                db.close()
+                engine.dispose()
+        return
+
     engine = get_engine(request)
     SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     db = SessionLocal()
