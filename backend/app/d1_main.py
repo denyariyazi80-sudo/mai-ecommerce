@@ -7,7 +7,7 @@ have D1-native implementations.
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.d1_auth import router as d1_auth_router
+from app.api.d1_auth import router as d1_auth_router\nfrom app.api.d1_sellers_catalog import router as d1_sellers_catalog_router
 from app.core.config import settings
 from app.d1 import D1Database
 
@@ -20,7 +20,7 @@ app = FastAPI(
     redoc_url="/api/v1/redoc",
 )
 
-app.include_router(d1_auth_router, prefix="/api/v1")
+app.include_router(d1_auth_router, prefix="/api/v1")\napp.include_router(d1_sellers_catalog_router, prefix="/api/v1")
 
 app.add_middleware(
     CORSMiddleware,
