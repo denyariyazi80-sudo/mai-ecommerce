@@ -1,0 +1,26 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "ramein-api",
+  "main": "backend/cloudflare_worker.py",
+  "compatibility_date": "2026-12-09",
+  "compatibility_flags": ["python_workers"],
+  "workers_dev": true,
+  "vars": {
+    "APP_ENV": "production",
+    "CLOUDFLARE_WORKERS": "true",
+    "CORS_ORIGINS": "[\"https://ramein.denyariyazi80.workers.dev\"]",
+    "PAYMENT_FINISH_URL": "https://ramein.denyariyazi80.workers.dev/",
+    "ACCESS_TOKEN_EXPIRE_MINUTES": "30",
+    "MIDTRANS_IS_PRODUCTION": "false"
+  },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "REPLACE_WITH_HYPERDRIVE_CONFIG_ID"
+    }
+  ],
+  "r2_buckets": [
+    { "binding": "RAMEIN_MEDIA", "bucket_name": "ramein-media" }
+  ],
+  "observability": { "enabled": true }
+}
