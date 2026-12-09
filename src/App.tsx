@@ -69,7 +69,11 @@ function App() {
       ...options,
       headers: { ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers },
     })
-    const body = response.status === 204 ? null : await response.json().catch(() => null)
+    const rawBody = response.status === 204 ? '' : await response.text()
+    let body: any = null
+    if (rawBody) {
+      try { body = JSON.parse(rawBody) } catch { body = null }
+    }
     if (!response.ok) {
       const detail = body?.detail
       const message = Array.isArray(detail)
@@ -77,8 +81,9 @@ function App() {
             const field = item.loc?.filter(part => part !== 'body').join('.')
             return field ? `${field}: ${item.msg || 'data tidak valid'}` : (item.msg || 'Data tidak valid')
           }).join('; ')
-        : (typeof detail === 'string' ? detail : `Permintaan gagal (${response.status})`)
-      throw new Error(message)
+        : (typeof detail === 'string' ? detail : `Permintaan gagal (${response.status}) pada ${options.method || 'GET'} ${new URL(response.url).pathname}`)
+      const responseHint = rawBody && !detail ? rawBody.replace(/\\s+/g, ' ').slice(0, 180) : ''
+      throw new Error(responseHint ? `${message}. Respons server: ${responseHint}` : message)
     }
     return body
   }, [token])
