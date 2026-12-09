@@ -3,6 +3,7 @@ import sqlite3
 from pathlib import Path
 
 import pytest
+from fastapi import HTTPException
 
 from app.d1 import D1Execution
 from app.api import d1_auth
@@ -117,8 +118,9 @@ def test_d1_registration_is_atomic_when_username_conflicts(d1):
         email="second@example.test", username="same_name",
         full_name="Second User", password="correct-horse-battery",
     )
-    with pytest.raises(Exception):
+    with pytest.raises(HTTPException) as error:
         asyncio.run(d1_auth.register(second, d1))
+    assert error.value.status_code == 409
     assert asyncio.run(d1.first(
         "SELECT id FROM users WHERE email = ?", ("second@example.test",)
     )) is None
