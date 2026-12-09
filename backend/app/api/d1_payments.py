@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from app.core.config import settings
 from app.d1 import D1Database, get_d1
 from app.d1_dependencies import get_current_user_d1
+from app.d1_accounting import record_verified_order_payment
 
 router = APIRouter(tags=["D1 payment gateway"])
 
@@ -122,6 +123,8 @@ async def midtrans_notification(request: Request, db: D1Database = Depends(get_d
         )
         # Duplicate or out-of-order notifications are acknowledged idempotently.
         if result.meta.get("changes", 0) == 1:
+            paid_order = await db.first("SELECT * FROM orders WHERE id=?", (order["id"],))
+            await record_verified_order_payment(db, paid_order)
             await db.run(
                 "UPDATE affiliate_commissions SET status='pending_delivery' WHERE order_id=? AND status='pending_payment'",
                 (order["id"],),
