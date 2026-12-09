@@ -47,3 +47,16 @@ jobs:
 
       - name: Verify PyWrangler CLI
         run: uv run pywrangler --help
+
+      - name: Bundle Python Worker without deploying
+        run: |
+          cat > wrangler.python.ci.jsonc <<'EOF'
+          {
+            "name": "ramein-api-ci-check",
+            "main": "backend/cloudflare_worker.py",
+            "compatibility_date": "2026-12-08",
+            "compatibility_flags": ["python_workers"],
+            "workers_dev": true
+          }
+          EOF
+          uv run pywrangler deploy --dry-run --config wrangler.python.ci.jsonc
