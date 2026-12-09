@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     smtp_username: str | None = None
     smtp_password: str | None = None
     smtp_from_email: str | None = None
+    email_api_key: str | None = None
+    email_from: str | None = None
 
     @model_validator(mode="after")
     def validate_media_storage(self):
