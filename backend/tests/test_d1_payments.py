@@ -12,7 +12,7 @@ class AlreadyPaidDB:
         self.run_calls = []
 
     async def first(self, sql, params=(), column=None):
-        if "FROM orders WHERE order_number" in sql:
+        if "FROM orders WHERE order_number" in sql or "FROM orders WHERE id" in sql:
             return {
                 "id": 7,
                 "order_number": "RAMEIN-TEST123456",
