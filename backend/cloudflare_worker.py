@@ -6,6 +6,7 @@ FastAPI app, so production validation and route configuration use real values.
 """
 import json
 
+from cryptography.fernet import Fernet
 from workers import asgi, env
 
 from app.core.config import settings
@@ -45,6 +46,10 @@ def _configure_worker_settings() -> None:
             raise RuntimeError("Set Worker secret JWT_SECRET_KEY (minimum 32 characters)")
         if not settings.bank_account_encryption_key:
             raise RuntimeError("Set Worker secret BANK_ACCOUNT_ENCRYPTION_KEY")
+        try:
+            Fernet(settings.bank_account_encryption_key.encode("ascii"))
+        except (ValueError, UnicodeEncodeError) as exc:
+            raise RuntimeError("BANK_ACCOUNT_ENCRYPTION_KEY must be a valid Fernet key") from exc
         if not settings.r2_public_base_url or not settings.r2_public_base_url.startswith("https://"):
             raise RuntimeError("Set R2_PUBLIC_BASE_URL to the public HTTPS domain for the RAMEIN media bucket")
 
