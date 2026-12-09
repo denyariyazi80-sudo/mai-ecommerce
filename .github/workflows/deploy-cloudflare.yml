@@ -3,7 +3,7 @@ name: Deploy RAMEIN to Cloudflare Workers
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/cloudflare-python-backend]
     paths:
       - "src/**"
       - "public/**"
@@ -66,21 +66,18 @@ jobs:
           JWT_SECRET_KEY: ${{ secrets.JWT_SECRET_KEY }}
           BANK_ACCOUNT_ENCRYPTION_KEY: ${{ secrets.BANK_ACCOUNT_ENCRYPTION_KEY }}
         run: |
-          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            missing=""
-            [ -n "$CLOUDFLARE_HYPERDRIVE_ID" ] || missing="$missing CLOUDFLARE_HYPERDRIVE_ID"
-            [ -n "$CLOUDFLARE_DATABASE_URL" ] || missing="$missing CLOUDFLARE_DATABASE_URL"
-            [ -n "$JWT_SECRET_KEY" ] || missing="$missing JWT_SECRET_KEY"
-            [ -n "$BANK_ACCOUNT_ENCRYPTION_KEY" ] || missing="$missing BANK_ACCOUNT_ENCRYPTION_KEY"
-            if [ -n "$missing" ]; then
-              echo "::error::Missing required GitHub Actions secrets:$missing"
-              exit 1
-            fi
-            echo "available=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Build and tests passed. Cloudflare deployment skipped because Cloudflare credentials are not configured."
+          missing=""
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || missing="$missing CLOUDFLARE_API_TOKEN"
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          [ -n "$CLOUDFLARE_HYPERDRIVE_ID" ] || missing="$missing CLOUDFLARE_HYPERDRIVE_ID"
+          [ -n "$CLOUDFLARE_DATABASE_URL" ] || missing="$missing CLOUDFLARE_DATABASE_URL"
+          [ -n "$JWT_SECRET_KEY" ] || missing="$missing JWT_SECRET_KEY"
+          [ -n "$BANK_ACCOUNT_ENCRYPTION_KEY" ] || missing="$missing BANK_ACCOUNT_ENCRYPTION_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error::Deployment blocked. Missing GitHub Actions secrets:$missing"
+            exit 1
           fi
+          echo "available=true" >> "$GITHUB_OUTPUT"
 
       - name: Install Python Worker dependencies
         if: steps.cloudflare_credentials.outputs.available == 'true'
