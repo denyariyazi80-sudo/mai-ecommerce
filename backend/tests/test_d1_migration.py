@@ -110,7 +110,7 @@ def test_marketplace_core_tables_exist(d1_schema):
     }
     assert {
         "stores", "products", "cart_items", "orders", "seller_orders",
-        "order_items", "product_reviews", "wishlist_items", "buyer_addresses", "order_cancellations", "order_status_history", "bank_transfer_submissions",
+        "order_items", "product_reviews", "wishlist_items", "buyer_addresses", "order_cancellations", "order_status_history", "bank_transfer_submissions", "affiliate_profiles", "affiliate_product_links", "affiliate_commissions",
     }.issubset(names)
 
 
