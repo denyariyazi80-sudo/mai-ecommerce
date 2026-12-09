@@ -224,6 +224,137 @@ async def answer_memory(payload: QuizAnswer, user: dict = Depends(get_current_us
     return await _answer_challenge("memory", payload, user, db)
 
 
+@router.get("/games/leaderboard")
+async def games_leaderboard(
+    user: dict = Depends(get_current_user_d1),
+    db: D1Database = Depends(get_d1),
+):
+    rows = await db.all(
+        """SELECT u.id AS user_id,
+                  COALESCE(NULLIF(u.full_name, ''), u.username, 'Pemain RAMEIN') AS display_name,
+                  COALESCE(SUM(CASE WHEN l.entry_type='earned' AND l.points > 0 THEN l.points ELSE 0 END), 0) AS points
+           FROM users u
+           LEFT JOIN buyer_point_ledger l ON l.user_id=u.id
+           GROUP BY u.id, u.full_name, u.username
+           HAVING points > 0
+           ORDER BY points DESC, u.id ASC
+           LIMIT 20"""
+    )
+    return [
+        {"rank": index + 1, "display_name": row["display_name"],
+         "points": int(row["points"]), "is_me": int(row["user_id"]) == int(user["id"])}
+        for index, row in enumerate(rows)
+    ]
+
+
+@router.get("/games/campaigns/active")
+async def active_game_campaigns(db: D1Database = Depends(get_d1)):
+    now = datetime.now(timezone.utc)
+    rows = await db.all(
+        """SELECT id, title, game_type, question, starts_at, ends_at
+           FROM buyer_game_campaigns WHERE is_active=1 ORDER BY id DESC"""
+    )
+    active = []
+    for row in rows:
+        start = datetime.fromisoformat(row["starts_at"].replace("Z", "+00:00")) if row["starts_at"] else None
+        end = datetime.fromisoformat(row["ends_at"].replace("Z", "+00:00")) if row["ends_at"] else None
+        if (start is None or start <= now) and (end is None or end > now):
+            active.append(row)
+    return active
+
+
+@router.get("/games/missions")
+async def game_missions(
+    user: dict = Depends(get_current_user_d1),
+    db: D1Database = Depends(get_d1),
+):
+    today = datetime.now(JAKARTA).date()
+    daily = await db.first(
+        """SELECT id, title, description, reward_points FROM buyer_missions
+           WHERE is_active=1 AND mission_type='daily_checkin' ORDER BY id ASC LIMIT 1"""
+    )
+    daily_claim = await db.first(
+        """SELECT id FROM buyer_point_ledger WHERE user_id=?
+           AND source_type='mission_daily' AND source_id=? AND entry_type='earned'""",
+        (user["id"], f"daily:{today.isoformat()}"),
+    )
+    week_start = today.fromordinal(today.toordinal() - today.weekday())
+    week_end = today.fromordinal(week_start.toordinal() + 7)
+    weekly_row = await db.first(
+        """SELECT COUNT(*) AS progress FROM buyer_game_plays
+           WHERE user_id=? AND play_date>=? AND play_date<?""",
+        (user["id"], week_start.isoformat(), week_end.isoformat()),
+    )
+    weekly_progress = min(5, int((weekly_row or {}).get("progress", 0)))
+    week_key = f"{today.isocalendar().year}-W{today.isocalendar().week:02d}"
+    weekly_claim = await db.first(
+        """SELECT id FROM buyer_point_ledger WHERE user_id=?
+           AND source_type='mission_weekly' AND source_id=? AND entry_type='earned'""",
+        (user["id"], f"weekly:{week_key}"),
+    )
+    return {
+        "daily": {
+            "progress": 1 if daily_claim else 0, "target": 1,
+            "description": daily["description"] if daily else "Check-in harian",
+            "claimed": daily_claim is not None, "completed": daily is not None and daily_claim is None,
+            "reward_points": int(daily["reward_points"]) if daily else 0,
+        },
+        "weekly": {
+            "progress": weekly_progress, "target": 5,
+            "description": "Mainkan 5 permainan dalam satu minggu.",
+            "claimed": weekly_claim is not None, "completed": weekly_progress >= 5,
+            "reward_points": 25,
+        },
+    }
+
+
+@router.post("/games/missions/{period}/claim")
+async def claim_game_mission(
+    period: str,
+    user: dict = Depends(get_current_user_d1),
+    db: D1Database = Depends(get_d1),
+):
+    today = datetime.now(JAKARTA).date()
+    if period == "daily":
+        mission = await db.first(
+            """SELECT id, title, reward_points FROM buyer_missions
+               WHERE is_active=1 AND mission_type='daily_checkin' ORDER BY id ASC LIMIT 1"""
+        )
+        if mission is None:
+            raise HTTPException(status_code=404, detail="Misi harian belum tersedia")
+        source_type = "mission_daily"
+        source_id = f"daily:{today.isoformat()}"
+        points = int(mission["reward_points"])
+        description = f"Misi harian: {mission['title']}"
+    elif period == "weekly":
+        week_start = today.fromordinal(today.toordinal() - today.weekday())
+        week_end = today.fromordinal(week_start.toordinal() + 7)
+        count = await db.first(
+            """SELECT COUNT(*) AS progress FROM buyer_game_plays
+               WHERE user_id=? AND play_date>=? AND play_date<?""",
+            (user["id"], week_start.isoformat(), week_end.isoformat()),
+        )
+        if int((count or {}).get("progress", 0)) < 5:
+            raise HTTPException(status_code=409, detail="Selesaikan 5 permainan minggu ini terlebih dahulu")
+        iso = today.isocalendar()
+        source_type = "mission_weekly"
+        source_id = f"weekly:{iso.year}-W{iso.week:02d}"
+        points = 25
+        description = "Hadiah misi mingguan"
+    else:
+        raise HTTPException(status_code=404, detail="Periode misi tidak dikenal")
+    try:
+        await db.run(
+            """INSERT INTO buyer_point_ledger
+               (user_id, points, entry_type, source_type, source_id, description)
+               VALUES (?, ?, 'earned', ?, ?, ?)""",
+            (user["id"], points, source_type, source_id, description),
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=409, detail="Hadiah misi sudah diklaim") from exc
+    return {"period": period, "points_awarded": points, "balance_points": await _balance(db, user["id"])}
+
+
 @router.post("/admin/games/campaigns")
 async def create_game_campaign(
     payload: CampaignCreate,
