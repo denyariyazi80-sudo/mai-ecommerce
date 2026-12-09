@@ -275,6 +275,11 @@ async def cancel_my_order(
             (line["quantity"], line["product_id"], order["id"]),
         ))
     statements.append((
+        """UPDATE affiliate_commissions SET status='void'
+           WHERE order_id=? AND status='pending_payment'""",
+        (order["id"],),
+    ))
+    statements.append((
         """UPDATE order_cancellations SET restored_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
            WHERE order_id=? AND restored_at IS NULL
              AND EXISTS (SELECT 1 FROM orders WHERE id=? AND status='cancelled')""",
@@ -308,3 +313,53 @@ async def get_order_status_history(
            ORDER BY created_at ASC, id ASC""",
         (order["id"],),
     )
+
+
+@router.post("/orders/{order_number}/confirm-delivery", response_model=OrderResponse)
+async def confirm_order_delivery(
+    order_number: str,
+    user: dict = Depends(get_current_user_d1),
+    db: D1Database = Depends(get_d1),
+):
+    order = await db.first(
+        "SELECT * FROM orders WHERE order_number=? AND user_id=?",
+        (order_number, user["id"]),
+    )
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if order["status"] != "shipped":
+        raise HTTPException(status_code=409, detail="Order is not ready for delivery confirmation")
+    shipments = await db.all("SELECT status FROM seller_orders WHERE order_id=?", (order["id"],))
+    if not shipments or any(item["status"] not in {"shipped", "completed"} for item in shipments):
+        raise HTTPException(status_code=409, detail="All seller shipments must be marked shipped first")
+    results = await db.batch([
+        (
+            """UPDATE orders SET status='completed'
+               WHERE id=? AND user_id=? AND status='shipped'
+                 AND NOT EXISTS (
+                     SELECT 1 FROM seller_orders
+                     WHERE order_id=? AND status NOT IN ('shipped','completed')
+                 )""",
+            (order["id"], user["id"], order["id"]),
+        ),
+        (
+            "UPDATE seller_orders SET status='completed' WHERE order_id=? AND status='shipped'",
+            (order["id"],),
+        ),
+        (
+            """UPDATE affiliate_commissions SET status='payable'
+               WHERE order_id=? AND status='pending_delivery'
+                 AND EXISTS (SELECT 1 FROM orders WHERE id=? AND status='completed')""",
+            (order["id"], order["id"]),
+        ),
+    ])
+    if not results or results[0].meta.get("changes", 0) != 1:
+        raise HTTPException(status_code=409, detail="Order has already been confirmed or changed")
+    await db.run(
+        """INSERT INTO order_status_history
+           (order_id, from_status, to_status, changed_by_user_id, note)
+           VALUES (?, 'shipped', 'completed', ?, 'Pembeli mengonfirmasi pesanan diterima')""",
+        (order["id"], user["id"]),
+    )
+    updated = await db.first("SELECT * FROM orders WHERE id=?", (order["id"],))
+    return await _order_response(db, updated)
