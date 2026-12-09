@@ -5,14 +5,20 @@ has been migrated. Mount this router only in the Cloudflare D1 application.
 """
 from __future__ import annotations
 
+import hashlib
 import re
-from datetime import date
+import secrets
+from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
+
+import httpx
+from pydantic import BaseModel, EmailStr, Field
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.core.config import settings
 from app.d1 import D1Database, get_d1
 from app.schemas import LoginRequest, RegisterRequest, TokenResponse, UserResponse
 from app.security import create_access_token, decode_access_token, hash_password, verify_password
@@ -183,3 +189,105 @@ async def get_my_profile(
     if user["status"] != "active":
         raise HTTPException(status_code=403, detail="Account is not active")
     return _user_response(user)
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ForgotPasswordResponse(BaseModel):
+    message: str
+    development_token: str | None = None
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(min_length=32, max_length=256)
+    new_password: str = Field(min_length=10, max_length=128)
+
+
+_RESET_MESSAGE = "Jika email terdaftar, instruksi pemulihan kata sandi akan dikirim."
+
+
+@router.post("/forgot-password", response_model=ForgotPasswordResponse)
+async def forgot_password(payload: ForgotPasswordRequest, db: D1Database = Depends(get_d1)):
+    email = str(payload.email).strip().lower()
+    user = await db.first("SELECT id FROM users WHERE email = ?", (email,))
+    if user is None:
+        return ForgotPasswordResponse(message=_RESET_MESSAGE)
+
+    now = datetime.now(timezone.utc)
+    raw_token = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(raw_token.encode()).hexdigest()
+    expires = (now + timedelta(minutes=30)).isoformat()
+    await db.batch([
+        (
+            "UPDATE password_reset_tokens SET used_at = ? WHERE user_id = ? AND used_at IS NULL",
+            (now.isoformat(), user["id"]),
+        ),
+        (
+            "INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)",
+            (user["id"], digest, expires),
+        ),
+    ])
+
+    if settings.app_env.lower() == "development":
+        return ForgotPasswordResponse(message=_RESET_MESSAGE, development_token=raw_token)
+
+    if not settings.email_api_key or not settings.email_from:
+        await db.run(
+            "UPDATE password_reset_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL",
+            (datetime.now(timezone.utc).isoformat(), digest),
+        )
+        return ForgotPasswordResponse(message=_RESET_MESSAGE)
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            response = await client.post(
+                "https://api.resend.com/emails",
+                headers={"Authorization": f"Bearer {settings.email_api_key}"},
+                json={
+                    "from": settings.email_from,
+                    "to": [email],
+                    "subject": "Pemulihan Kata Sandi RAMEIN",
+                    "text": f"Token pemulihan RAMEIN: {raw_token}\\nBerlaku 30 menit dan hanya dapat digunakan satu kali.",
+                },
+            )
+            response.raise_for_status()
+    except Exception:
+        await db.run(
+            "UPDATE password_reset_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL",
+            (datetime.now(timezone.utc).isoformat(), digest),
+        )
+    return ForgotPasswordResponse(message=_RESET_MESSAGE)
+
+
+@router.post("/reset-password")
+async def reset_password(payload: ResetPasswordRequest, db: D1Database = Depends(get_d1)):
+    now = datetime.now(timezone.utc).isoformat()
+    digest = hashlib.sha256(payload.token.encode()).hexdigest()
+    token = await db.first(
+        """SELECT user_id FROM password_reset_tokens
+           WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?""",
+        (digest, now),
+    )
+    if token is None:
+        raise HTTPException(status_code=400, detail="Token pemulihan tidak valid atau kedaluwarsa")
+
+    results = await db.batch([
+        (
+            """UPDATE users SET password_hash = ?
+               WHERE id = (
+                   SELECT user_id FROM password_reset_tokens
+                   WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
+               )""",
+            (hash_password(payload.new_password), digest, now),
+        ),
+        (
+            """UPDATE password_reset_tokens SET used_at = ?
+               WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?""",
+            (now, digest, now),
+        ),
+    ])
+    if not results or int(results[0].meta.get("changes", 0)) != 1:
+        raise HTTPException(status_code=400, detail="Token pemulihan tidak valid atau kedaluwarsa")
+    return {"message": "Kata sandi berhasil diperbarui. Silakan masuk kembali."}
