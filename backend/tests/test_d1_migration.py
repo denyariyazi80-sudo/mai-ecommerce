@@ -4,14 +4,18 @@ from pathlib import Path
 import pytest
 
 
-MIGRATIONS = [\n    Path(__file__).resolve().parents[1] / "d1_migrations" / "0001_auth_core.sql",\n    Path(__file__).resolve().parents[1] / "d1_migrations" / "0002_marketplace_core.sql",\n]
+MIGRATIONS = [
+    Path(__file__).resolve().parents[1] / "d1_migrations" / "0001_auth_core.sql",
+    Path(__file__).resolve().parents[1] / "d1_migrations" / "0002_marketplace_core.sql",
+]
 
 
 @pytest.fixture()
 def d1_schema():
     connection = sqlite3.connect(":memory:")
     connection.execute("PRAGMA foreign_keys = ON")
-    for migration in MIGRATIONS:\n        connection.executescript(migration.read_text(encoding="utf-8"))
+    for migration in MIGRATIONS:
+        connection.executescript(migration.read_text(encoding="utf-8"))
     yield connection
     connection.close()
 
