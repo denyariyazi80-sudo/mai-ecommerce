@@ -62,13 +62,11 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_HYPERDRIVE_ID: ${{ secrets.CLOUDFLARE_HYPERDRIVE_ID }}
-          CLOUDFLARE_R2_PUBLIC_BASE_URL: ${{ secrets.CLOUDFLARE_R2_PUBLIC_BASE_URL }}
           CLOUDFLARE_DATABASE_URL: ${{ secrets.CLOUDFLARE_DATABASE_URL }}
         run: |
           if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
             missing=""
             [ -n "$CLOUDFLARE_HYPERDRIVE_ID" ] || missing="$missing CLOUDFLARE_HYPERDRIVE_ID"
-            [ -n "$CLOUDFLARE_R2_PUBLIC_BASE_URL" ] || missing="$missing CLOUDFLARE_R2_PUBLIC_BASE_URL"
             [ -n "$CLOUDFLARE_DATABASE_URL" ] || missing="$missing CLOUDFLARE_DATABASE_URL"
             if [ -n "$missing" ]; then
               echo "::error::Missing required GitHub Actions secrets:$missing"
@@ -94,13 +92,12 @@ jobs:
       - name: Deploy FastAPI backend Worker
         if: steps.cloudflare_credentials.outputs.available == 'true'
         run: |
-          sed -i "s|REPLACE_WITH_HYPERDRIVE_CONFIG_ID|$CLOUDFLARE_HYPERDRIVE_ID|; s|REPLACE_WITH_R2_PUBLIC_DOMAIN|$CLOUDFLARE_R2_PUBLIC_BASE_URL|" wrangler.api.jsonc
+          sed -i "s|REPLACE_WITH_HYPERDRIVE_CONFIG_ID|$CLOUDFLARE_HYPERDRIVE_ID|" wrangler.api.jsonc
           uv run --all-groups pywrangler deploy --config wrangler.api.jsonc
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_HYPERDRIVE_ID: ${{ secrets.CLOUDFLARE_HYPERDRIVE_ID }}
-          CLOUDFLARE_R2_PUBLIC_BASE_URL: ${{ secrets.CLOUDFLARE_R2_PUBLIC_BASE_URL }}
 
       - name: Deploy frontend Worker
         if: steps.cloudflare_credentials.outputs.available == 'true'
