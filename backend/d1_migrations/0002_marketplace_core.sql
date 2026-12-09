@@ -123,3 +123,21 @@ CREATE TABLE IF NOT EXISTS order_cancellations (
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS ix_order_cancellations_order_id ON order_cancellations(order_id);
+
+CREATE TABLE IF NOT EXISTS buyer_addresses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    recipient_name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT 'Rumah',
+    province TEXT NOT NULL,
+    city TEXT NOT NULL,
+    district TEXT NOT NULL,
+    postal_code TEXT NOT NULL,
+    address_line TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS ix_buyer_addresses_user_default ON buyer_addresses(user_id, is_default);
