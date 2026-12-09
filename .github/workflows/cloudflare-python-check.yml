@@ -38,7 +38,7 @@ jobs:
 
       - name: Run D1 adapter, migration, and route tests
         working-directory: backend
-        run: uv run --project .. pytest -q tests/test_d1.py tests/test_d1_migration.py tests/test_d1_auth.py
+        run: uv run --project .. pytest -q tests/test_d1.py tests/test_d1_migration.py tests/test_d1_auth.py tests/test_d1_payments.py
 
       - name: Verify D1 staging app imports
         working-directory: backend
