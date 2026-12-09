@@ -7,7 +7,8 @@ from fastapi import HTTPException
 
 from app.d1 import D1Execution
 from app.api import d1_auth, d1_sellers_catalog, d1_cart, d1_reviews, d1_orders, d1_addresses
-from app.schemas import CartItemCreate, CartItemUpdate, CheckoutRequest, LoginRequest, ProductCreate, ProductStatusUpdate, ProductUpdate, ProductReviewCreate, RegisterRequest, StoreCreate\nfrom app.address_schemas import BuyerAddressCreate, BuyerAddressUpdate
+from app.schemas import CartItemCreate, CartItemUpdate, CheckoutRequest, LoginRequest, ProductCreate, ProductStatusUpdate, ProductUpdate, ProductReviewCreate, RegisterRequest, StoreCreate
+from app.address_schemas import BuyerAddressCreate, BuyerAddressUpdate
 
 
 class SQLiteD1:
