@@ -33,6 +33,8 @@ async def _serialize(db: D1Database, row: dict) -> SellerOrderResponse:
         status=row["status"],
         total_amount_idr=row["total_amount_idr"],
         shipping_address=order["shipping_address"],
+        payment_method=order["payment_method"],
+        payment_status=order["payment_status"],
         courier_name=row["courier_name"],
         tracking_number=row["tracking_number"],
         shipped_at=row["shipped_at"],
