@@ -54,7 +54,7 @@ APIs.
 - `POST /api/v1/auth/login`
 - `GET /api/v1/auth/me`
 - `POST /api/v1/auth/forgot-password`
-- `POST /api/v1/auth/reset-password`
+- `POST /api/v1/auth/reset-password`\n- `GET /api/v1/products`, `GET /api/v1/products/{slug}`\n- `POST /api/v1/seller/applications`, `GET /api/v1/seller/applications/me`\n- `PUT /api/v1/seller/program-preferences`\n- `POST /api/v1/seller/stores`, `GET /api/v1/seller/stores/me`, `GET /api/v1/stores/{slug}`\n- `POST /api/v1/seller/products`, `GET /api/v1/seller/products`, `PATCH /api/v1/seller/products/{id}`, `PATCH /api/v1/seller/products/{id}/status`
 
 Do not point the public RAMEIN frontend at this staging API until the remaining
 marketplace routes have been migrated and verified. Do not modify the existing
