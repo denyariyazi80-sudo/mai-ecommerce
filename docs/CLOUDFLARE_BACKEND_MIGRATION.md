@@ -1,44 +1,60 @@
 # RAMEIN Cloudflare backend migration (staged)
 
-## Current production safety
+## Production safety
 
-- The existing JavaScript Worker configuration remains `wrangler.jsonc`.
-- The existing public frontend Worker remains named `ramein`.
-- The new Python API Worker is isolated in `wrangler.python.jsonc` and is named `ramein-api`.
-- Do not replace the existing production Worker or merge this branch until all gates below pass.
+- Existing frontend Worker configuration remains `wrangler.jsonc`, named `ramein`.
+- New API Worker is isolated in `wrangler.python.jsonc`, named `ramein-api`.
+- Do not replace the frontend Worker or merge this branch until all integration gates pass.
+- The frontend Worker can continue proxying `/api/*`, `/health`, `/ready`, and `/media/*` to the API Worker using its existing `BACKEND_ORIGIN` setting, once the API is verified.
 
-## Runtime entrypoint
+## Runtime
 
-Cloudflare Python Workers support FastAPI through the ASGI adapter. The experimental entrypoint is `backend/cloudflare_worker.py`; dependencies and Python runtime metadata are in the root `pyproject.toml`.
+FastAPI is hosted through Cloudflare's Python Workers ASGI adapter in `backend/cloudflare_worker.py`. Python package metadata is in root `pyproject.toml`. Python Workers require Python 3.13+ and the `python_workers` compatibility flag.
 
-## Mandatory integration work before deployment
+## Database: Hyperdrive (not yet wired)
 
-1. **Hyperdrive database injection:** the current `backend/app/db.py` constructs a SQLAlchemy engine at import time from `DATABASE_URL`. It does not yet consume the request-scoped `HYPERDRIVE.connection_string` binding. Add and test a Cloudflare-aware database session/engine adapter before public API traffic is routed here.
-2. **R2 media binding:** `backend/app/api/media.py` currently uses boto3 and local filesystem writes. It must be adapted to a Cloudflare R2 binding (or a verified compatible S3 client) before product uploads are enabled.
-3. **Worker runtime dependency compatibility:** verify all application imports and package wheels under Pyodide/Python Workers. In particular, verify `pwdlib[argon2]`, `cryptography`, `psycopg`, and `boto3`. Do not assume that passing the regular CPython requirements file proves Worker compatibility.
-4. **Production settings:** provide secrets through Cloudflare Worker secrets/bindings, not committed files. Generate a fresh private `JWT_SECRET_KEY` and `BANK_ACCOUNT_ENCRYPTION_KEY`; do not reuse any previously exposed example key. Set production CORS to the RAMEIN origin and set `PAYMENT_FINISH_URL` to the HTTPS public origin.
-5. **Database migrations:** apply Alembic migrations to Neon once from a controlled migration environment before directing production traffic. Do not run migrations on every request or every Worker startup.
-6. **Frontend routing:** only after API health and integration tests pass, switch the frontend's same-origin API routes from the current `BACKEND_ORIGIN` proxy to the Python API Worker. Keep rollback instructions and the previous frontend Worker available.
+The current `backend/app/db.py` creates a global SQLAlchemy engine from `DATABASE_URL` at import time. This does not consume the request-scoped `HYPERDRIVE` binding. The API Worker must not be deployed for real database traffic until the DB dependency is adapted to Hyperdrive and verified with concurrent requests.
 
-## Local validation
+Cloudflare documents PostgreSQL support through Hyperdrive for Python Workers and synchronous SQLAlchemy support. The connection driver must be validated in the actual Worker runtime. Configure a real Hyperdrive ID in `wrangler.python.jsonc` only after creating the Hyperdrive configuration for the Neon database.
 
-From the repository root, install the existing Node dependencies and run:
+Apply Alembic migrations to Neon once from a controlled migration environment before routing production traffic. Never run migrations on every request or Worker startup.
+
+## Media: R2 binding
+
+The seller image upload endpoint now prefers the native `RAMEIN_MEDIA` R2 binding exposed in the ASGI request scope. The Wrangler file declares the binding, but the bucket name remains a placeholder until the bucket is created. Set `R2_PUBLIC_BASE_URL` to the HTTPS public base URL for the bucket/custom domain before enabling uploads.
+
+The legacy S3-compatible boto3 path remains for non-Workers deployments only. It is imported lazily and is not needed by the native R2 path.
+
+## Production secrets and settings
+
+Set secrets through Cloudflare Worker secrets/bindings, never commit them:
+- `JWT_SECRET_KEY`: newly generated, unique secret (at least 32 characters)
+- `BANK_ACCOUNT_ENCRYPTION_KEY`: newly generated valid Fernet key; never reuse any previously exposed example key
+- `APP_ENV=production`
+- `CORS_ORIGINS`: explicit HTTPS RAMEIN origin
+- `PAYMENT_FINISH_URL`: HTTPS RAMEIN origin
+- `R2_PUBLIC_BASE_URL`: HTTPS public media base URL
+
+Do not paste credentials or connection strings into chat or Git.
+
+## Required compatibility checks
+
+Verify the complete import graph and package wheels under the Cloudflare Python Workers runtime. In particular, test `pwdlib[argon2]`, `cryptography`, `psycopg`, and any optional SMTP/S3 paths. A normal CPython test run does not prove Pyodide compatibility.
+
+## Local checks
+
+From the repository root:
 
 ```bash
 npm ci
 npm run test:worker
 npm run build:cloudflare
-```
-
-For the Python Worker experiment, install Python 3.13+ and uv, then run:
-
-```bash
 uv sync
 uv run pywrangler dev --config wrangler.python.jsonc
 ```
 
-The Python Worker command is an integration probe, not a production-readiness sign-off. A successful frontend build or Worker startup alone does not prove database, authentication, uploads, checkout, or seller flows work.
+The Python Worker startup probe is not a production-readiness sign-off. Test health, database readiness, registration, login, product catalogue, seller approval, product creation, R2 upload, cart, checkout, order management, and admin flows before switching the frontend proxy.
 
 ## Free plan constraint
 
-Cloudflare Workers Free has request and CPU limits. Benchmark real registration, login, product listing, and order flows before treating the Free tier as suitable for production. If a workload exceeds Free limits, stop and evaluate a lower-cost architecture before enabling paid billing.
+Cloudflare Workers Free has daily request and per-request CPU limits. Benchmark actual registration, login, catalogue, and order flows before treating Free as suitable for production. If workload limits block real usage, stop and assess a lower-cost architecture before enabling paid billing.
