@@ -169,3 +169,38 @@ CREATE TABLE IF NOT EXISTS order_status_history (
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS ix_order_status_history_order_id ON order_status_history(order_id);
+
+CREATE TABLE IF NOT EXISTS affiliate_profiles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    display_name TEXT NOT NULL,
+    channel_url TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending_review'
+        CHECK (status IN ('pending_review', 'approved', 'rejected')),
+    commission_rate_bps INTEGER NOT NULL DEFAULT 500 CHECK (commission_rate_bps BETWEEN 0 AND 3000),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE TABLE IF NOT EXISTS affiliate_product_links (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    affiliate_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
+    code TEXT NOT NULL UNIQUE,
+    click_count INTEGER NOT NULL DEFAULT 0 CHECK (click_count >= 0),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE(affiliate_user_id, product_id)
+);
+CREATE INDEX IF NOT EXISTS ix_affiliate_product_links_code ON affiliate_product_links(code);
+CREATE TABLE IF NOT EXISTS affiliate_commissions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
+    affiliate_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    affiliate_link_id INTEGER NOT NULL REFERENCES affiliate_product_links(id) ON DELETE RESTRICT,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
+    eligible_sales_idr INTEGER NOT NULL CHECK (eligible_sales_idr >= 0),
+    commission_rate_bps INTEGER NOT NULL CHECK (commission_rate_bps BETWEEN 0 AND 3000),
+    commission_amount_idr INTEGER NOT NULL CHECK (commission_amount_idr >= 0),
+    status TEXT NOT NULL DEFAULT 'pending_payment',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE(order_id, affiliate_link_id)
+);
+CREATE INDEX IF NOT EXISTS ix_affiliate_commissions_affiliate ON affiliate_commissions(affiliate_user_id);
