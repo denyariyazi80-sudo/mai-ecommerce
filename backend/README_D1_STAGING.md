@@ -1,61 +1,54 @@
 # RAMEIN Cloudflare D1 API staging
 
-This is a separate Python Worker for validating the D1-native authentication
-routes. It does not replace the production `ramein` Worker and does not yet
-provide catalog, cart, checkout, order, payment, seller operations, or admin
-APIs.
+This Python Worker is an isolated staging API. It does not replace the public JavaScript Worker and must not be connected to the public frontend until the remaining marketplace features are migrated and staging checks pass.
 
-## Prerequisites
+## Cloudflare resources
+- D1 database: ramein-db
+- R2 bucket: ramein-media
+- Public HTTPS domain for R2 media
+- Wrangler authenticated to the intended Cloudflare account
 
-- Cloudflare D1 database named `ramein-db`.
-- Python Workers dependencies from the repository root `pyproject.toml`.
-- Wrangler authenticated to the intended Cloudflare account.
+## Configure staging
+1. Create/select the D1 database ramein-db and copy its database ID into backend/wrangler.d1.jsonc.
+2. Create the R2 bucket ramein-media and configure a public HTTPS domain. Replace R2_PUBLIC_BASE_URL in the Wrangler vars with that domain.
+3. Apply both migrations from the repository root:
 
-## Configure
+```sh
+npx wrangler d1 execute ramein-db --remote --file=backend/d1_migrations/0001_auth_core.sql
+npx wrangler d1 execute ramein-db --remote --file=backend/d1_migrations/0002_marketplace_core.sql
+```
 
-1. Put the actual D1 database ID in `backend/wrangler.d1.jsonc`.
-2. Apply the schema from the repository root:
+4. Generate a Fernet key and a strong JWT secret. Store them as Worker secrets, never in Git:
 
-   ```sh
-   npx wrangler d1 execute ramein-db --remote --file=backend/d1_migrations/0001_auth_core.sql\n   npx wrangler d1 execute ramein-db --remote --file=backend/d1_migrations/0002_marketplace_core.sql
-   ```
+```sh
+uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+npx wrangler secret put JWT_SECRET_KEY --config backend/wrangler.d1.jsonc
+npx wrangler secret put BANK_ACCOUNT_ENCRYPTION_KEY --config backend/wrangler.d1.jsonc
+```
 
-3. Set the staging Worker secrets (use generated, unique values; never commit them):
+5. For email password recovery, add EMAIL_API_KEY and EMAIL_FROM secrets. For online payments, add MIDTRANS_SERVER_KEY and configure Midtrans production mode only after merchant activation.
+6. Run local staging checks from the repository root: `uv run pywrangler dev --config backend/wrangler.d1.jsonc`.
+7. Deploy only the isolated staging Worker after local tests pass: `uv run pywrangler deploy --config backend/wrangler.d1.jsonc`.
 
-   ```sh
-   npx wrangler secret put JWT_SECRET_KEY --config backend/wrangler.d1.jsonc
-   npx wrangler secret put BANK_ACCOUNT_ENCRYPTION_KEY --config backend/wrangler.d1.jsonc
-   ```
+## Implemented D1 staging routes
+- Authentication: register, login, profile, forgot password, reset password.
+- Seller onboarding: seller application, legal profile, admin legal review and approval.
+- Stores and products: public catalog, seller store, product create/update/publish.
+- Buyer: saved addresses, cart, wishlist, verified-purchase reviews.
+- Orders: checkout, buyer order history, cancellation/restock, delivery confirmation.
+- Seller fulfilment: seller order list, shipment details, fulfilment status.
+- Payments: Midtrans Snap session and signed notification; manual bank transfer submission and admin review.
+- Affiliates: apply, admin approval, product links, click tracking, checkout commission attribution.
+- Rewards and games: points ledger, daily mission claim, scratch/spin and challenge games.
+- Support: ticket creation, conversation, status management.
+- Media: authenticated product image upload to R2.
+- Admin: seller/legal review, dashboard summary, order overview.
 
-   The encryption key is required by the shared production settings validator,
-   even though this auth-only staging app does not yet expose payout endpoints.
-   Password recovery email delivery additionally needs `EMAIL_API_KEY` and
-   `EMAIL_FROM`; without them, production recovery tokens are revoked rather
-   than left active without delivery.
+## Known limitations before production cutover
+- Seller wallet, payout-bank verification, payout requests, settlement ledger, marketplace fee accounting, and refund recovery workflows are not yet fully migrated to D1.
+- Voucher redemption/discounts, COD remittance, shipping carrier integration, ad campaign management, and full admin moderation/reporting still need D1 implementations.
+- Midtrans notification currently verifies signature and amount and marks eligible orders paid; accounting settlement and automated expiry/restock workflows must be completed before live transactions.
+- Staging API route behavior and Python Worker/D1/R2 runtime compatibility still require actual local Wrangler and remote Cloudflare verification.
+- Existing production ramein Worker and frontend routing are intentionally unchanged.
 
-4. Run locally from the repository root:
-
-   ```sh
-   uv run pywrangler dev --config backend/wrangler.d1.jsonc
-   ```
-
-5. Create the R2 bucket `ramein-media` in Cloudflare and configure a public HTTPS domain. Replace `R2_PUBLIC_BASE_URL` in the staging config with that public base URL. Midtrans Sandbox/Production credentials must be added as Worker secrets before testing online payments.\n\n6. Deploy only the staging Worker when local checks pass:
-
-   ```sh
-   uv run pywrangler deploy --config backend/wrangler.d1.jsonc
-   ```
-
-## Staging endpoints
-
-- `GET /health`
-- `GET /ready` (checks the D1 binding)
-- `GET /api/v1/docs`
-- `POST /api/v1/auth/register`
-- `POST /api/v1/auth/login`
-- `GET /api/v1/auth/me`
-- `POST /api/v1/auth/forgot-password`
-- `POST /api/v1/auth/reset-password`\n- `GET /api/v1/products`, `GET /api/v1/products/{slug}`\n- `POST /api/v1/seller/applications`, `GET /api/v1/seller/applications/me`\n- `PUT /api/v1/seller/program-preferences`\n- `POST /api/v1/seller/stores`, `GET /api/v1/seller/stores/me`, `GET /api/v1/stores/{slug}`\n- `POST /api/v1/seller/products`, `GET /api/v1/seller/products`, `PATCH /api/v1/seller/products/{id}`, `PATCH /api/v1/seller/products/{id}/status`
-
-Do not point the public RAMEIN frontend at this staging API until the remaining
-marketplace routes have been migrated and verified. Do not modify the existing
-production Worker configuration as part of this staging setup.
+Do not point the public frontend to this staging API or replace the production Worker until remaining items are migrated, CI is green, and end-to-end staging tests pass.
