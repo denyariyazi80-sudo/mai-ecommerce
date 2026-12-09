@@ -28,7 +28,7 @@ from app.d1 import D1Database
 
 app = FastAPI(
     title="RAMEIN D1 API (staging)",
-    description="Staging API exposing only D1-native authentication endpoints.",
+    description="Isolated staging API for D1-native marketplace routes. Not the production Worker.",
     version="0.1.0",
     openapi_url="/api/v1/openapi.json",
     docs_url="/api/v1/docs",
