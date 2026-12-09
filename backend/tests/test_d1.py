@@ -1,6 +1,5 @@
+import asyncio
 from types import SimpleNamespace
-
-import pytest
 
 from app.d1 import D1Database, get_d1
 
@@ -34,34 +33,30 @@ class FakeBinding:
         ]
 
 
-@pytest.mark.asyncio
-async def test_d1_all_and_parameters():
+def test_d1_all_and_parameters():
     db = D1Database(FakeBinding())
-    rows = await db.all("SELECT id, email FROM users WHERE id = ?", (7,))
+    rows = asyncio.run(db.all("SELECT id, email FROM users WHERE id = ?", (7,)))
     assert rows == [{"id": 7, "email": "buyer@example.test"}]
 
 
-@pytest.mark.asyncio
-async def test_d1_first_and_run():
+def test_d1_first_and_run():
     db = D1Database(FakeBinding())
-    assert await db.first("SELECT id FROM users WHERE id = ?", (7,)) == {"id": 7}
-    result = await db.run("UPDATE users SET status = ? WHERE id = ?", ("active", 7))
+    assert asyncio.run(db.first("SELECT id FROM users WHERE id = ?", (7,))) == {"id": 7}
+    result = asyncio.run(db.run("UPDATE users SET status = ? WHERE id = ?", ("active", 7)))
     assert result.success is True
     assert result.meta["last_row_id"] == 7
 
 
-@pytest.mark.asyncio
-async def test_d1_batch():
+def test_d1_batch():
     db = D1Database(FakeBinding())
-    results = await db.batch([
+    results = asyncio.run(db.batch([
         ("INSERT INTO users(email) VALUES (?)", ("a@example.test",)),
         ("INSERT INTO users(email) VALUES (?)", ("b@example.test",)),
-    ])
+    ]))
     assert len(results) == 2
     assert all(item.success for item in results)
 
 
-@pytest.mark.asyncio
-async def test_get_d1_requires_worker_binding():
+def test_get_d1_requires_worker_binding():
     request = SimpleNamespace(scope={"env": SimpleNamespace(DB=FakeBinding())})
-    assert isinstance(await get_d1(request), D1Database)
+    assert isinstance(asyncio.run(get_d1(request)), D1Database)
