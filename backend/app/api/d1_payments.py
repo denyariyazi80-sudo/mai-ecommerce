@@ -122,7 +122,10 @@ async def midtrans_notification(request: Request, db: D1Database = Depends(get_d
             (order["id"],),
         )
         # Duplicate or out-of-order notifications are acknowledged idempotently.
-        if result.meta.get("changes", 0) == 1:
+        if result.meta.get("changes", 0) == 1 or order["payment_status"] == "paid":
+            # Re-run the idempotent accounting writer for duplicate callbacks.
+            # This repairs a partial failure after the order was marked paid,
+            # without creating duplicate wallet or marketplace ledger entries.
             paid_order = await db.first("SELECT * FROM orders WHERE id=?", (order["id"],))
             await record_verified_order_payment(db, paid_order)
             await db.run(
