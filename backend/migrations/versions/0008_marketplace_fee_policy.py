@@ -28,7 +28,7 @@ def upgrade() -> None:
         bind.execute(
             sa.text(
                 "INSERT INTO marketplace_fee_policies (id, fee_rate_bps, is_active, updated_at) "
-                "VALUES (1, 100, 1, CURRENT_TIMESTAMP)"
+                "VALUES (1, 100, TRUE, CURRENT_TIMESTAMP)"
             )
         )
 
