@@ -231,3 +231,6 @@ from app.game_campaign_models import BuyerGameCampaign  # noqa: E402,F401
 from app.support_models import SupportTicket, SupportMessage  # noqa: E402,F401
 
 from app.ad_models import AdSlot, AdCampaign  # noqa: E402,F401
+
+
+from app.business_hub_models import AcademyCourse, AcademyEnrollment, B2BPartnerApplication  # noqa: E402,F401

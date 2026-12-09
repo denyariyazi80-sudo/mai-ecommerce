@@ -2,7 +2,7 @@ name: MAI E-Commerce CI
 
 on:
   push:
-    branches: [main, feature/password-reset-flow]
+    branches: [main, feature/password-reset-flow, feature/ramein-b2b2c-academy-mainline]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -26,7 +26,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Install frontend dependencies
         run: npm install --no-audit --no-fund
@@ -76,9 +76,15 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
+      - name: Install frontend and Worker dependencies
+        run: npm install --no-audit --no-fund
+
       - name: Test same-origin API proxy
         run: node --test worker/index.test.js
+
+      - name: Validate Wrangler Worker bundle without deploying
+        run: npm run deploy:cloudflare -- --dry-run
 
   deployment-config:
     name: Deployment configuration validation

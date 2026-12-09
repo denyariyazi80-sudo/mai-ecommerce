@@ -29,14 +29,32 @@ The repository now includes `.github/workflows/deploy-cloudflare.yml`. Once the 
 
 **Important:** this workflow deploys the public frontend/edge Worker only. The FastAPI backend, PostgreSQL database, and R2 bucket must also be provisioned and configured as described below. Until `BACKEND_ORIGIN` points to a healthy backend, API requests intentionally return HTTP 503; this is safer than showing a fake working marketplace.
 
+## Cloudflare Workers Builds (Git integration)
+
+Cloudflare stores Workers Builds CI settings separately from `wrangler.jsonc`. The repository now pins Wrangler 4, npm 10.9.2 (`packageManager`), and Node.js 22.12.0 through `.nvmrc` (also reflected in the package engine requirement). Configure the connected Worker once:
+
+1. Open Cloudflare Dashboard → Workers & Pages → `ramein` → Settings → Builds.
+2. Set the repository root directory to `/`.
+3. Leave the dashboard **Build command** empty. The configured Wrangler deploy/preview commands invoke the repository's `build.command` from `wrangler.jsonc`; setting a second build command would compile the frontend twice.
+4. Set **Deploy command** to `npm run deploy:cloudflare`.
+5. Set **Preview command** to `npm run preview:cloudflare` if preview builds are enabled. This creates a Worker Preview rather than promoting the branch to production.
+6. Ensure the build environment uses Node.js 22.12 or newer and npm 10.9.2 (the repository declares both versions). Save the settings and retry the latest failed build.
+
+Important: Workers Builds does not read Wrangler's `build.command` as its separate CI Build command. However, the `wrangler deploy` and `wrangler preview` commands run that custom build step themselves. The dashboard Deploy and Preview commands must therefore invoke the matching package scripts.
+
 ## Cloudflare Worker
 
-The repository includes `wrangler.jsonc` and `worker/index.js`.
+The repository includes `wrangler.jsonc`, `worker/index.js`, and a pinned Wrangler 4 development dependency.
 
-Cloudflare build configuration:
-- Build command: `npm run build`
-- Deploy command: `npx wrangler deploy`
+Cloudflare Workers Builds settings:
+- Build command: leave empty (Wrangler runs the custom build below)
+- Deploy command: `npm run deploy:cloudflare`
+- Preview command: `npm run preview:cloudflare`
 - Root directory: repository root
+- Node.js: 22.12 or newer
+
+Wrangler project configuration:
+- Custom build command: `npm run build:cloudflare`
 - Static assets: configured by `wrangler.jsonc` to use `./dist`
 - SPA fallback: enabled
 - API routes: sent to the Worker before static asset handling
