@@ -21,6 +21,7 @@ from app.api.d1_bank_transfers import router as d1_bank_transfers_router
 from app.api.d1_affiliates import router as d1_affiliates_router
 from app.api.d1_rewards_games import router as d1_rewards_games_router
 from app.api.d1_support import router as d1_support_router
+from app.api.d1_seller_legal import router as d1_seller_legal_router
 from app.core.config import settings
 from app.d1 import D1Database
 
@@ -47,6 +48,7 @@ app.include_router(d1_bank_transfers_router, prefix="/api/v1")
 app.include_router(d1_affiliates_router, prefix="/api/v1")
 app.include_router(d1_rewards_games_router, prefix="/api/v1")
 app.include_router(d1_support_router, prefix="/api/v1")
+app.include_router(d1_seller_legal_router, prefix="/api/v1")
 
 app.add_middleware(
     CORSMiddleware,
