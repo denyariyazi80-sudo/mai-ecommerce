@@ -1,12 +1,10 @@
-"""Cloudflare Python Workers entrypoint for the RAMEIN FastAPI application.
-
-This is an isolated deployment entrypoint. The existing JavaScript frontend Worker
-and its production configuration remain unchanged until the backend adapter,
-Hyperdrive binding, and R2 storage have passed integration tests.
-"""
-from workers import asgi
+"""Cloudflare Python Worker entrypoint for the RAMEIN FastAPI application."""
+from workers import WorkerEntrypoint, asgi
 
 from app.main import app
 
-# Cloudflare's ASGI adapter hosts the existing FastAPI application.
-Default = asgi.entrypoint(app)
+
+class Default(WorkerEntrypoint):
+    async def fetch(self, request):
+        # ASGI scope receives the Worker bindings as scope["env"].
+        return await asgi.fetch(app, request, self.env)
