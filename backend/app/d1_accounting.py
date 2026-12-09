@@ -33,10 +33,10 @@ async def record_verified_order_payment(db: D1Database, order: dict) -> None:
             (
                 """INSERT OR IGNORE INTO marketplace_ledger_entries
                    (order_id,seller_order_id,seller_user_id,payment_method,gross_amount_idr,
-                    marketplace_fee_idr,seller_net_idr,settlement_status,idempotency_key)
-                   VALUES (?,?,?,?,?,?,?,'held',?)""",
+                    marketplace_fee_idr,seller_net_idr,recovery_offset_idr,settlement_status,idempotency_key)
+                   VALUES (?,?,?,?,?,?,?,?,'held',?)""",
                 (order["id"], seller_order_id, seller_id, order["payment_method"],
-                 gross, fee, net, f"marketplace-sale-{seller_order_id}"),
+                 gross, fee, net, recovery_offset, f"marketplace-sale-{seller_order_id}"),
             ),
             (
                 """UPDATE seller_wallet_accounts
@@ -96,7 +96,7 @@ async def release_completed_order_proceeds(db: D1Database, order_id: int) -> Non
     for entry in entries:
         seller_id = entry["seller_user_id"]
         seller_order_id = entry["seller_order_id"]
-        net = entry["seller_net_idr"]
+        net = entry["seller_net_idr"] - int(entry["recovery_offset_idr"] or 0)
         statements.extend([
             (
                 """UPDATE marketplace_ledger_entries
