@@ -1,0 +1,50 @@
+"""Isolated FastAPI app for staged Cloudflare D1 API verification.
+
+This intentionally exposes only endpoints already migrated to D1. It is not
+the production marketplace app and must not replace app.main until all routers
+have D1-native implementations.
+"""
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.d1_auth import router as d1_auth_router
+from app.core.config import settings
+from app.d1 import D1Database
+
+app = FastAPI(
+    title="RAMEIN D1 API (staging)",
+    description="Staging API exposing only D1-native authentication endpoints.",
+    version="0.1.0",
+    openapi_url="/api/v1/openapi.json",
+    docs_url="/api/v1/docs",
+    redoc_url="/api/v1/redoc",
+)
+
+app.include_router(d1_auth_router, prefix="/api/v1")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_origin_regex=(settings.cors_origin_regex if settings.app_env.lower() != "production" else None),
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
+)
+
+
+@app.get("/health", tags=["health"])
+async def health():
+    return {"status": "ok", "service": "ramein-d1-api-staging"}
+
+
+@app.get("/ready", tags=["health"])
+async def ready(request: Request):
+    env = request.scope.get("env")
+    binding = getattr(env, "DB", None) if env is not None else None
+    if binding is None:
+        raise HTTPException(status_code=503, detail="D1 binding is not configured")
+    try:
+        await D1Database(binding).first("SELECT 1 AS connected")
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="D1 is not ready") from exc
+    return {"status": "ready", "database": "D1"}
