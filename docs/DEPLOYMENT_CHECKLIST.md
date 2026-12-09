@@ -1,58 +1,55 @@
-# RAMEIN deployment checklist
+# RAMEIN deployment checklist — Cloudflare only
 
-This repository separates the public Cloudflare frontend/edge proxy from the FastAPI application and its persistent database.
+RAMEIN production uses Cloudflare Workers for the frontend and FastAPI API, Cloudflare Hyperdrive for PostgreSQL connectivity, and Cloudflare R2 for product media. Vercel and Render are not part of this deployment.
 
-## 1. Cloudflare frontend and edge proxy
+## 1. Cloudflare resources
 
-The GitHub Actions workflow builds the frontend and runs Worker tests on every relevant push. It deploys only when both repository Actions secrets exist.
+Create or confirm these resources in the same Cloudflare account:
 
-Configure once in GitHub:
-- Repository: Settings -> Secrets and variables -> Actions -> New repository secret.
-- `CLOUDFLARE_API_TOKEN`: a Cloudflare API token scoped to the target account with permission to edit Workers and deploy Workers assets.
-- `CLOUDFLARE_ACCOUNT_ID`: the Cloudflare account ID that owns the `ramein` Worker.
+- Worker frontend: `ramein`
+- Python Worker API: `ramein-api`
+- Hyperdrive configuration connected to a managed PostgreSQL database.
+- R2 bucket named exactly `ramein-media`.
+- Public HTTPS domain for the R2 bucket (custom domain recommended).
 
-Do not put the API token in source code, a committed .env file, or chat.
+Record the Hyperdrive configuration ID and R2 public base URL. The R2 URL must be HTTPS and must not include a filename.
 
-Configure the Worker runtime variable:
-- Cloudflare Dashboard -> Workers & Pages -> ramein -> Settings -> Variables and Secrets.
-- Add variable `BACKEND_ORIGIN`.
-- Value must be the HTTPS origin only, with no path, query, or trailing endpoint. Example format: `https://your-api-host.example.com`.
-- Save and redeploy if Cloudflare prompts.
+## 2. API Worker bindings and secrets
 
-The temporary GitHub Codespaces forwarded URL is suitable only for a short integration test while the Codespace is running. It is not a production backend address.
+The API Worker configuration is `wrangler.api.jsonc`. It declares the `HYPERDRIVE` and `RAMEIN_MEDIA` bindings. Before deploying, replace the Hyperdrive ID and R2 public URL placeholders.
 
-## 2. FastAPI backend and database
+Set these Worker secrets securely (never commit them or paste them into chat):
 
-The Render blueprint in `render.yaml` defines the FastAPI web service, but it expects a PostgreSQL connection to be supplied as `DATABASE_URL`. Provision a managed PostgreSQL database (Neon or Render PostgreSQL) and copy its pooled or direct connection string into the Render service environment.
+- `JWT_SECRET_KEY`: unique random secret, at least 32 characters.
+- `BANK_ACCOUNT_ENCRYPTION_KEY`: valid Fernet key generated with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
+- `MIDTRANS_SERVER_KEY` and `MIDTRANS_CLIENT_KEY`: only when enabling Midtrans; begin with sandbox credentials.
 
-Set these backend environment variables:
-- `APP_ENV=production`
-- `DATABASE_URL`: PostgreSQL connection string. Prefer the provider's SQLAlchemy-compatible URI; use `postgresql+psycopg://` if the provider URI starts with `postgresql://`.
-- `CORS_ORIGINS=["https://ramein.denyariyazi80.workers.dev"]` (JSON array; replace with the final custom frontend origin when configured).
-- `PAYMENT_FINISH_URL=https://ramein.denyariyazi80.workers.dev/`
-- `JWT_SECRET_KEY`: unique random secret of at least 32 characters (Render can generate this).
-- `BANK_ACCOUNT_ENCRYPTION_KEY`: valid Fernet key. Generate with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
-- Optional payment credentials only when configured in Midtrans sandbox: `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY`, `MIDTRANS_IS_PRODUCTION=false`.
+Worker variables are declared in `wrangler.api.jsonc`: `APP_ENV`, `CLOUDFLARE_WORKERS`, `CORS_ORIGINS`, `PAYMENT_FINISH_URL`, `ACCESS_TOKEN_EXPIRE_MINUTES`, and `MIDTRANS_IS_PRODUCTION`.
 
-The Docker startup command runs `alembic upgrade head` before Uvicorn. Render health check is `/ready`; it confirms database connectivity. `/health` only confirms that the process responds.
+## 3. GitHub Actions deployment secrets
 
-## 3. Smoke tests after both services are configured
+In GitHub repository Settings → Secrets and variables → Actions, configure:
 
-1. Open `/health` on the backend host; expect HTTP 200 and `{"status":"ok"}`.
-2. Open `/ready` on the backend host; expect HTTP 200 and `{"status":"ready","database":"connected"}`.
-3. Open the same paths on the Cloudflare Worker domain; they should be proxied to FastAPI.
-4. Open `/api/v1/docs` on the Worker domain.
-5. Test registration/login, seller onboarding, product listing, cart/order creation, and admin access with test accounts.
-6. Keep Midtrans in sandbox until webhook verification and payment lifecycle tests pass.
+- `CLOUDFLARE_API_TOKEN`: scoped to the target account with permission to deploy Workers and manage Worker resources needed by Wrangler.
+- `CLOUDFLARE_ACCOUNT_ID`
+- `CLOUDFLARE_HYPERDRIVE_ID`
+- `CLOUDFLARE_R2_PUBLIC_BASE_URL`
 
-## 4. Production data and media
+The deployment workflow deploys the API Worker first and the frontend Worker second. It runs on pushes to `main` or by manual workflow dispatch. CI on the feature branch validates and bundles the Workers but does not publish production.
 
-Do not use SQLite or the Codespaces filesystem for production data. Confirm PostgreSQL backups and restore procedure. Product media must use persistent storage (Cloudflare R2 or another object store) before relying on uploads; container-local media can disappear on redeploy/restart.
+## 4. Database and schema
 
-## Current deployment boundaries
+Use PostgreSQL through Hyperdrive; do not use SQLite or the Codespaces filesystem for production data. Apply the repository's Alembic migrations to the PostgreSQL database before opening the marketplace. Confirm the schema is at the latest migration revision and configure database backups/restore.
 
-- GitHub CI validates frontend build, backend tests/migrations, Worker routing, and Docker image builds.
-- Cloudflare deployment requires the two GitHub Actions secrets above.
-- Runtime API routing requires the Worker variable `BACKEND_ORIGIN`.
-- Production backend deployment requires an external PostgreSQL database and the Render environment variables above.
-- Payment processing, SMTP, and production domain setup remain external account/configuration tasks and must be verified before launch.
+## 5. Smoke tests after deployment
+
+1. Open `https://ramein-api.denyariyazi80.workers.dev/health`; expect HTTP 200.
+2. Open `https://ramein-api.denyariyazi80.workers.dev/ready`; expect HTTP 200 and database connected.
+3. Open `https://ramein.denyariyazi80.workers.dev/health` and `/ready`; both should proxy to the API.
+4. Open `/api/v1/docs` on the frontend Worker domain.
+5. Test registration/login, seller onboarding, product upload to R2, catalog, cart/order, and admin flows with test accounts.
+6. Keep Midtrans in sandbox until webhook signature verification and the full payment/refund lifecycle have been tested.
+
+## 6. Launch boundaries
+
+A successful build or Worker deployment does not prove the database, secrets, payment gateway, email delivery, or custom domain are ready. Verify each smoke test before accepting real users or transactions. Do not enable production payments until provider credentials and webhook configuration are verified.
