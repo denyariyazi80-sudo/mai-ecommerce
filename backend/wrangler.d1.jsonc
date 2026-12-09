@@ -1,0 +1,16 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "ramein-d1-api-staging",
+  "main": "d1_worker.py",
+  "compatibility_date": "2026-12-09",
+  "compatibility_flags": ["python_workers"],
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ramein-db",
+      "database_id": "REPLACE_WITH_REAL_D1_DATABASE_ID"
+    }
+  ],
+  "observability": { "enabled": true }
+}
