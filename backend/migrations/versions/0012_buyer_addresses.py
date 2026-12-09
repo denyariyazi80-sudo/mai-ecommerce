@@ -4,7 +4,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "0012_buyer_addresses"
-down_revision = "0011_account_and_seller_preferences"
+down_revision = "0011_seller_prefs"
 branch_labels = None
 depends_on = None
 
