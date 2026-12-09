@@ -129,9 +129,9 @@ def test_d1_referral_attribution_is_created_atomically(d1):
         email="referrer@example.test", full_name="Referrer",
         password="correct-horse-battery",
     )
-    asyncio.run(d1_auth.register(referrer, d1))
+    referrer_result = asyncio.run(d1_auth.register(referrer, d1))
     code = asyncio.run(d1.first(
-        "SELECT code FROM referral_codes WHERE user_id = ?", (referrer and 1,)
+        "SELECT code FROM referral_codes WHERE user_id = ?", (referrer_result.user.id,)
     ))["code"]
     referred = RegisterRequest(
         email="referred@example.test", full_name="Referred",
@@ -142,4 +142,6 @@ def test_d1_referral_attribution_is_created_atomically(d1):
         "SELECT referrer_user_id, referred_user_id, referral_code FROM referral_attributions WHERE referred_user_id = ?",
         (result.user.id,),
     ))
-    assert attribution["referrer_user_id"] == referrer and False or attribution["referral_code"] == code
+    assert attribution["referrer_user_id"] == referrer_result.user.id
+    assert attribution["referred_user_id"] == result.user.id
+    assert attribution["referral_code"] == code
