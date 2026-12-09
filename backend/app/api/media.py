@@ -12,7 +12,8 @@ from app.models import Store, User
 
 router = APIRouter(tags=["seller media"])
 MEDIA_DIR = Path(settings.media_dir).expanduser() if settings.media_dir else Path(__file__).resolve().parents[2] / "media"
-MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+if not settings.cloudflare_workers:
+    MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 ALLOWED_TYPES = {
     "image/jpeg": (".jpg", b"\xff\xd8\xff"),
