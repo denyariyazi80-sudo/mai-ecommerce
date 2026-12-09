@@ -123,8 +123,14 @@ async def review_bank_transfer_submission(
             """UPDATE bank_transfer_submissions
                SET status=?, reviewed_by_user_id=?, review_note=?,
                    reviewed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-               WHERE id=? AND status='pending_review'""",
-            (next_status, user["id"], payload.note.strip(), submission_id),
+               WHERE id=? AND status='pending_review'
+                 AND (? <> 'verified' OR EXISTS (
+                     SELECT 1 FROM orders
+                     WHERE id=? AND payment_method='bank_transfer'
+                       AND payment_status='unpaid' AND status='pending'
+                 ))""",
+            (next_status, user["id"], payload.note.strip(), submission_id,
+             next_status, row["order_id"]),
         ),
     ]
     if payload.action == "verify":
