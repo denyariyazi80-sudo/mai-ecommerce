@@ -100,6 +100,12 @@ async def checkout(
              shipping_address, user["id"], user["id"], user["id"]),
         ),
         (
+            """INSERT INTO order_status_history (order_id, from_status, to_status, changed_by_user_id, note)
+               SELECT id, NULL, 'pending', ?, 'Pesanan dibuat'
+               FROM orders WHERE order_number=?""",
+            (user["id"], order_number),
+        ),
+        (
             """INSERT INTO seller_orders (order_id, store_id, status, total_amount_idr)
                SELECT o.id, p.store_id, 'pending', SUM(p.price_idr * c.quantity)
                FROM orders o JOIN cart_items c ON c.user_id=o.user_id
@@ -212,6 +218,16 @@ async def cancel_my_order(
             (order["id"], order["id"]),
         ),
     ]
+    statements.append((
+        """INSERT INTO order_status_history
+           (order_id, from_status, to_status, changed_by_user_id, note)
+           SELECT id, 'pending', 'cancelled', ?, 'Dibatalkan pembeli; stok dikembalikan'
+           FROM orders WHERE id=? AND EXISTS (
+               SELECT 1 FROM order_cancellations
+               WHERE order_id=? AND restored_at IS NULL
+           )""",
+        (user["id"], order["id"], order["id"]),
+    ))
     for line in lines:
         statements.append((
             """UPDATE products SET stock_quantity=stock_quantity+?
