@@ -50,7 +50,10 @@ jobs:
 
       - name: Bundle Python Worker without deploying
         run: |
-          cat > wrangler.python.ci.jsonc <<'EOF'
+          mkdir -p .ci-python-worker
+          cp pyproject.toml .ci-python-worker/pyproject.toml
+          cp -R backend .ci-python-worker/backend
+          cat > .ci-python-worker/wrangler.jsonc <<'EOF'
           {
             "name": "ramein-api-ci-check",
             "main": "backend/cloudflare_worker.py",
@@ -59,4 +62,6 @@ jobs:
             "workers_dev": true
           }
           EOF
-          uv run pywrangler deploy --dry-run --config wrangler.python.ci.jsonc
+          cd .ci-python-worker
+          uv sync --all-groups
+          uv run pywrangler deploy --dry-run
