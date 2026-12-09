@@ -6,8 +6,8 @@ import pytest
 from fastapi import HTTPException
 
 from app.d1 import D1Execution
-from app.api import d1_auth, d1_sellers_catalog, d1_cart, d1_reviews, d1_orders
-from app.schemas import CartItemCreate, CartItemUpdate, CheckoutRequest, LoginRequest, ProductCreate, ProductStatusUpdate, ProductUpdate, ProductReviewCreate, RegisterRequest, StoreCreate
+from app.api import d1_auth, d1_sellers_catalog, d1_cart, d1_reviews, d1_orders, d1_addresses
+from app.schemas import CartItemCreate, CartItemUpdate, CheckoutRequest, LoginRequest, ProductCreate, ProductStatusUpdate, ProductUpdate, ProductReviewCreate, RegisterRequest, StoreCreate\nfrom app.address_schemas import BuyerAddressCreate, BuyerAddressUpdate
 
 
 class SQLiteD1:
@@ -418,3 +418,53 @@ def test_d1_checkout_rejects_insufficient_stock_without_partial_order(d1):
     assert d1.connection.execute(
         "SELECT stock_quantity FROM products WHERE id=?", (product_id,)
     ).fetchone()[0] == 1
+
+
+def test_d1_saved_address_default_and_checkout(d1):
+    buyer_id = d1.connection.execute(
+        "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
+        ("address-buyer@example.test", "address_buyer", "Address Buyer", "hash"),
+    ).lastrowid
+    buyer = {"id": buyer_id, "role": "buyer"}
+    first = BuyerAddressCreate(
+        recipient_name="Pembeli Uji", phone="+628123456789",
+        province="Jawa Barat", city="Bandung", district="Coblong",
+        postal_code="40132", address_line="Jalan Contoh Nomor 1",
+    )
+    address = asyncio.run(d1_addresses.create_address(first, buyer, d1))
+    assert address.is_default is True
+
+    updated_payload = BuyerAddressUpdate(
+        recipient_name="Pembeli Uji", phone="+628123456789", label="Rumah",
+        province="Jawa Barat", city="Bandung", district="Coblong",
+        postal_code="40132", address_line="Jalan Contoh Nomor 2",
+        notes="Pagar hitam", is_default=False,
+    )
+    updated = asyncio.run(d1_addresses.update_address(address.id, updated_payload, buyer, d1))
+    assert updated.is_default is True
+    listed = asyncio.run(d1_addresses.list_addresses(buyer, d1))
+    assert len(listed) == 1
+
+    seller_id = d1.connection.execute(
+        "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
+        ("address-seller@example.test", "address_seller", "Address Seller", "hash"),
+    ).lastrowid
+    store_id = d1.connection.execute(
+        "INSERT INTO stores(owner_user_id, name, slug) VALUES (?, ?, ?)",
+        (seller_id, "Toko Address", "toko-address"),
+    ).lastrowid
+    product_id = d1.connection.execute(
+        """INSERT INTO products(store_id, name, slug, price_idr, stock_quantity, status)
+           VALUES (?, ?, ?, ?, ?, 'active')""",
+        (store_id, "Produk Address", "produk-address", 12000, 4),
+    ).lastrowid
+    d1.connection.execute(
+        "INSERT INTO cart_items(user_id, product_id, quantity) VALUES (?, ?, 1)",
+        (buyer_id, product_id),
+    )
+    d1.connection.commit()
+    order = asyncio.run(d1_orders.checkout(
+        CheckoutRequest(address_id=address.id),
+        buyer, d1,
+    ))
+    assert "Jalan Contoh Nomor 2" in order.shipping_address
