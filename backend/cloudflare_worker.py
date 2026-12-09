@@ -1,8 +1,9 @@
 """Cloudflare Python Worker entrypoint for the RAMEIN FastAPI application.
 
 Cloudflare Worker bindings are not process environment variables. Copy the
-per-deployment bindings into the application settings before importing the
-FastAPI app, so production validation and route configuration use real values.
+per-deployment bindings into application settings before importing FastAPI.
+R2 is deliberately optional: core marketplace APIs can run without media
+storage; product-image uploads return a clear 503 until R2 is configured.
 """
 import json
 
@@ -22,6 +23,8 @@ def _configure_worker_settings() -> None:
     settings.cloudflare_workers = True
     settings.jwt_secret_key = str(_binding("JWT_SECRET_KEY", ""))
     settings.bank_account_encryption_key = _binding("BANK_ACCOUNT_ENCRYPTION_KEY")
+    # R2 is optional for the first launch. Do not prevent API startup when
+    # the account has not activated R2; media upload route will return 503.
     settings.r2_public_base_url = _binding("R2_PUBLIC_BASE_URL")
     settings.midtrans_server_key = _binding("MIDTRANS_SERVER_KEY")
     settings.midtrans_client_key = _binding("MIDTRANS_CLIENT_KEY")
@@ -50,8 +53,8 @@ def _configure_worker_settings() -> None:
             Fernet(settings.bank_account_encryption_key.encode("ascii"))
         except (ValueError, UnicodeEncodeError) as exc:
             raise RuntimeError("BANK_ACCOUNT_ENCRYPTION_KEY must be a valid Fernet key") from exc
-        if not settings.r2_public_base_url or not settings.r2_public_base_url.startswith("https://"):
-            raise RuntimeError("Set R2_PUBLIC_BASE_URL to the public HTTPS domain for the RAMEIN media bucket")
+        if settings.r2_public_base_url and not settings.r2_public_base_url.startswith("https://"):
+            raise RuntimeError("R2_PUBLIC_BASE_URL must use HTTPS when R2 media storage is enabled")
 
 
 _configure_worker_settings()
