@@ -34,7 +34,7 @@ jobs:
         run: uv sync --all-groups
 
       - name: Compile D1 backend source
-        run: uv run python -m compileall -q backend/app backend/d1_worker.py
+        run: uv run python -m compileall -q backend/app backend/d1_worker.py backend/cloudflare_worker.py
 
       - name: Run D1 adapter, migration, and route tests
         working-directory: backend
@@ -43,6 +43,10 @@ jobs:
       - name: Verify D1 staging app imports
         working-directory: backend
         run: uv run --project .. python -c "from app.d1_main import app; print(app.title)"
+
+      - name: Verify full marketplace API imports
+        working-directory: backend
+        run: uv run --project .. python -c "from app.main import app; print(app.title)"
 
       - name: Verify PyWrangler CLI
         run: uv run pywrangler --help
