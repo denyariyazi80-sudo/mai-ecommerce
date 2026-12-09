@@ -1,0 +1,45 @@
+name: RAMEIN Cloudflare Python Worker checks
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/cloudflare-python-backend
+    paths:
+      - "backend/**"
+      - "pyproject.toml"
+      - "wrangler.python.jsonc"
+      - ".github/workflows/cloudflare-python-check.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ramein-python-worker-check
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.13"
+
+      - name: Resolve Python Worker dependencies
+        run: uv sync --all-groups
+
+      - name: Compile backend source
+        run: uv run python -m compileall -q backend/app backend/cloudflare_worker.py
+
+      - name: Verify FastAPI application imports
+        working-directory: backend
+        run: uv run --project .. python -c "from app.main import app; print(app.title)"
+
+      - name: Verify PyWrangler CLI
+        run: uv run pywrangler dev --help
