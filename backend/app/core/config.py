@@ -39,12 +39,18 @@ class Settings(BaseSettings):
             self.r2_bucket_name,
             self.r2_public_base_url,
         ]
-        if any(r2_values) and not all(r2_values):
-            raise ValueError("R2 storage requires endpoint, access key, secret key, bucket name, and public base URL")
-        if self.r2_endpoint_url and not self.r2_endpoint_url.startswith("https://"):
-            raise ValueError("R2_ENDPOINT_URL must use HTTPS")
-        if self.r2_public_base_url and not self.r2_public_base_url.startswith("https://"):
-            raise ValueError("R2_PUBLIC_BASE_URL must use HTTPS")
+        if self.cloudflare_workers:
+            # Workers use the native R2 binding; S3 endpoint credentials are not
+            # required. A public base URL is needed only when media uploads are enabled.
+            if self.r2_public_base_url and not self.r2_public_base_url.startswith("https://"):
+                raise ValueError("R2_PUBLIC_BASE_URL must use HTTPS")
+        else:
+            if any(r2_values) and not all(r2_values):
+                raise ValueError("R2 storage requires endpoint, access key, secret key, bucket name, and public base URL")
+            if self.r2_endpoint_url and not self.r2_endpoint_url.startswith("https://"):
+                raise ValueError("R2_ENDPOINT_URL must use HTTPS")
+            if self.r2_public_base_url and not self.r2_public_base_url.startswith("https://"):
+                raise ValueError("R2_PUBLIC_BASE_URL must use HTTPS")
         return self
 
     @model_validator(mode="after")
