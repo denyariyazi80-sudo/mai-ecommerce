@@ -10,7 +10,9 @@
     "test:worker": "node --test worker/index.test.js",
     "build:cloudflare": "npm run build && node scripts/verify-cloudflare-build.mjs",
     "preview:cloudflare": "npm run build && npx --yes wrangler@4 dev",
-    "deploy:cloudflare": "npm run build && npx --yes wrangler@4 deploy"
+    "deploy:cloudflare": "npm run build && npx --yes wrangler@4 deploy",
+    "deploy:cloudflare:api": "uv run --all-groups pywrangler deploy --config wrangler.api.jsonc",
+    "deploy:cloudflare:all": "npm run build:cloudflare && npm run deploy:cloudflare:api && npx --yes wrangler@4 deploy"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
