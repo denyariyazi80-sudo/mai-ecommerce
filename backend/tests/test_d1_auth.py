@@ -29,6 +29,11 @@ class SQLiteD1:
     async def all(self, sql, params=()):
         return [dict(row) for row in self.connection.execute(sql, tuple(params)).fetchall()]
 
+    async def run(self, sql, params=()):
+        cursor = self.connection.execute(sql, tuple(params))
+        self.connection.commit()
+        return D1Execution(success=True, results=[], meta={"changes": cursor.rowcount})
+
     async def batch(self, statements):
         results = []
         try:
@@ -147,3 +152,31 @@ def test_d1_referral_attribution_is_created_atomically(d1):
     assert attribution["referrer_user_id"] == referrer_result.user.id
     assert attribution["referred_user_id"] == result.user.id
     assert attribution["referral_code"] == code
+
+
+def test_d1_password_recovery_is_single_use(d1, monkeypatch):
+    monkeypatch.setattr(d1_auth.settings, "app_env", "development")
+    payload = RegisterRequest(
+        email="recover@example.test", full_name="Recover User",
+        password="original-password",
+    )
+    asyncio.run(d1_auth.register(payload, d1))
+    recovery = asyncio.run(d1_auth.forgot_password(
+        d1_auth.ForgotPasswordRequest(email="recover@example.test"), d1
+    ))
+    assert recovery.development_token
+
+    reset = d1_auth.ResetPasswordRequest(
+        token=recovery.development_token,
+        new_password="replacement-password",
+    )
+    result = asyncio.run(d1_auth.reset_password(reset, d1))
+    assert "berhasil diperbarui" in result["message"]
+    logged_in = asyncio.run(d1_auth.login(
+        LoginRequest(username="recover", password="replacement-password"), d1
+    ))
+    assert logged_in.user.email == "recover@example.test"
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(d1_auth.reset_password(reset, d1))
+    assert error.value.status_code == 400
