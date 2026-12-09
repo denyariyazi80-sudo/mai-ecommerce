@@ -3,7 +3,7 @@
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0011_account_and_seller_preferences"
+revision = "0011_seller_prefs"
 down_revision = "0010_seller_wallet_and_payouts"
 branch_labels = None
 depends_on = None
