@@ -59,18 +59,28 @@ async def review_seller_application(
 
     next_status = "approved" if action == "approve" else "rejected"
     next_role = "seller" if action == "approve" else "buyer"
-    result = await db.run(
-        """UPDATE seller_applications SET status=?
-           WHERE id=? AND status='pending'""",
-        (next_status, application_id),
-    )
-    if result.meta.get("changes", 0) != 1:
+    results = await db.batch([
+        (
+            "UPDATE seller_applications SET status=? WHERE id=? AND status='pending'",
+            (next_status, application_id),
+        ),
+        (
+            """UPDATE users SET role=?
+               WHERE id=? AND EXISTS (
+                   SELECT 1 FROM seller_applications WHERE id=? AND status=?
+               )""",
+            (next_role, row["user_id"], application_id, next_status),
+        ),
+        (
+            """UPDATE seller_legal_profiles
+               SET verification_note=?, reviewed_by_user_id=?,
+                   reviewed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+               WHERE user_id=? AND EXISTS (
+                   SELECT 1 FROM seller_applications WHERE id=? AND status=?
+               )""",
+            (note.strip()[:1000], admin_user["id"], row["user_id"], application_id, next_status),
+        ),
+    ])
+    if not results or results[0].meta.get("changes", 0) != 1:
         raise HTTPException(status_code=409, detail="Application status changed; refresh and retry")
-    await db.run("UPDATE users SET role=? WHERE id=?", (next_role, row["user_id"]))
-    await db.run(
-        """UPDATE seller_legal_profiles
-           SET verification_note=?, reviewed_by_user_id=?, reviewed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-           WHERE user_id=?""",
-        (note.strip()[:1000], admin_user["id"], row["user_id"]),
-    )
     return {"application_id": application_id, "status": next_status}
