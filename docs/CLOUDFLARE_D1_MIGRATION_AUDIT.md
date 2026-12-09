@@ -32,6 +32,8 @@ A D1-native persistence adapter or repository layer must be implemented and the 
 ## Progress update (2026-12-09)
 
 - Added `backend/app/d1.py`: asynchronous D1 binding wrapper for parameterized `all`, `first`, `run`, and `batch` calls, plus a FastAPI dependency.
+- Added isolated `backend/app/api/d1_auth.py`: D1-native register, login, and `/me` routes. Buyer/seller onboarding, seller legal profile, own referral code, and referral attribution are written in one D1 batch. It is not mounted into the production FastAPI app or production Worker.
+- Added `backend/tests/test_d1_auth.py`: SQLite-backed route tests for buyer registration/login, seller onboarding, atomic username-conflict rollback, and referral attribution. These tests are authored but have not been executed in this session.
 - Added `backend/tests/test_d1.py`: fake-binding unit tests for the wrapper. These tests have been authored but have not yet been executed in this session.
 - Added `backend/tests/test_d1_migration.py`: SQLite compatibility tests for the initial D1 auth schema, including unique constraints, NIB length, self-referral prevention, and user-delete cascades. These tests have not yet been executed in this session.
 - Added `backend/d1_migrations/0001_auth_core.sql`: additive D1 schema for users, password reset tokens, seller applications, seller legal profiles, referral codes, and referral attributions.
@@ -42,10 +44,10 @@ A D1-native persistence adapter or repository layer must be implemented and the 
 
 ## Required implementation phases
 
-1. Add a Python Worker entrypoint using `workers.asgi.entrypoint(app)`; configure Wrangler with `compatibility_flags: ["python_workers"]` and preserve static asset handling.
+1. Add and verify a dedicated Python Worker entrypoint using `workers.asgi.entrypoint(app)`; configure Wrangler with `compatibility_flags: ["python_workers"]` and preserve static asset handling. The existing diagnostic Worker is not the marketplace API.
 2. Implement an async D1 data-access layer around the Python FFI binding. Add tests for parameter binding, row conversion, writes, batches, and errors.
 3. Inventory every model, migration, ORM query, relationship, and transaction. Convert schema/migrations to D1-compatible SQLite SQL and create a repeatable D1 migration runner.
-4. Migrate authentication, users, sellers, catalog, carts, checkout, orders, payments, seller wallet/payout, admin, affiliate, rewards/games, support, ads, and reviews to the D1 layer. Preserve authorization, atomic stock updates, idempotency, and ledger invariants.
+4. Continue migrating authentication (including password recovery), users, sellers, catalog, carts, checkout, orders, payments, seller wallet/payout, admin, affiliate, rewards/games, support, ads, and reviews to the D1 layer. Registration/login/profile are prototyped in an isolated router; they are not yet production-wired. Preserve authorization, atomic stock updates, idempotency, and ledger invariants.
 5. Connect R2 media storage and verify uploads/retrieval after deployment.
 6. Add integration tests against local D1/Wrangler and smoke tests against a staging Worker.
 7. Only after all tests pass, change the production Worker entrypoint and deploy. Keep the existing production deployment recoverable until cutover is verified.
