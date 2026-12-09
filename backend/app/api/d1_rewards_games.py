@@ -236,7 +236,7 @@ async def games_leaderboard(
            FROM users u
            LEFT JOIN buyer_point_ledger l ON l.user_id=u.id
            GROUP BY u.id, u.full_name, u.username
-           HAVING points > 0
+           HAVING SUM(CASE WHEN l.entry_type='earned' AND l.points > 0 THEN l.points ELSE 0 END) > 0
            ORDER BY points DESC, u.id ASC
            LIMIT 20"""
     )
