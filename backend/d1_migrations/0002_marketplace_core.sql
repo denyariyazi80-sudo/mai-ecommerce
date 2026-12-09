@@ -141,3 +141,20 @@ CREATE TABLE IF NOT EXISTS buyer_addresses (
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS ix_buyer_addresses_user_default ON buyer_addresses(user_id, is_default);
+
+CREATE TABLE IF NOT EXISTS bank_transfer_submissions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL UNIQUE REFERENCES orders(id) ON DELETE RESTRICT,
+    buyer_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    amount_idr INTEGER NOT NULL CHECK (amount_idr > 0),
+    payer_name TEXT NOT NULL,
+    transfer_reference TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending_review'
+        CHECK (status IN ('pending_review', 'verified', 'rejected')),
+    reviewed_by_user_id INTEGER REFERENCES users(id),
+    review_note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    reviewed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_bank_transfer_submissions_status ON bank_transfer_submissions(status);
+CREATE INDEX IF NOT EXISTS ix_bank_transfer_submissions_buyer ON bank_transfer_submissions(buyer_user_id);
