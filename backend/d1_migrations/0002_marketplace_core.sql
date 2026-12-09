@@ -333,7 +333,7 @@ CREATE TABLE IF NOT EXISTS seller_payout_requests (
 CREATE INDEX IF NOT EXISTS ix_seller_payout_requests_seller ON seller_payout_requests(seller_user_id);
 CREATE TABLE IF NOT EXISTS marketplace_fee_policies (
     id INTEGER PRIMARY KEY,
-    fee_rate_bps INTEGER NOT NULL DEFAULT 100 CHECK (fee_rate_bps BETWEEN 0 AND 3000),
+    fee_rate_bps INTEGER NOT NULL DEFAULT 100 CHECK (fee_rate_bps BETWEEN 0 AND 1000),
     is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
