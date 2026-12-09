@@ -6,8 +6,8 @@ import pytest
 from fastapi import HTTPException
 
 from app.d1 import D1Execution
-from app.api import d1_auth, d1_sellers_catalog, d1_cart, d1_reviews
-from app.schemas import CartItemCreate, CartItemUpdate, LoginRequest, ProductCreate, ProductStatusUpdate, ProductUpdate, ProductReviewCreate, RegisterRequest, StoreCreate
+from app.api import d1_auth, d1_sellers_catalog, d1_cart, d1_reviews, d1_orders
+from app.schemas import CartItemCreate, CartItemUpdate, CheckoutRequest, LoginRequest, ProductCreate, ProductStatusUpdate, ProductUpdate, ProductReviewCreate, RegisterRequest, StoreCreate
 
 
 class SQLiteD1:
@@ -16,8 +16,9 @@ class SQLiteD1:
     def __init__(self):
         self.connection = sqlite3.connect(":memory:")
         self.connection.row_factory = sqlite3.Row
-        migration = Path(__file__).parents[1] / "d1_migrations" / "0001_auth_core.sql"
-        self.connection.executescript(migration.read_text(encoding="utf-8"))
+        migrations = Path(__file__).parents[1] / "d1_migrations"
+        for name in ("0001_auth_core.sql", "0002_marketplace_core.sql"):
+            self.connection.executescript((migrations / name).read_text(encoding="utf-8"))
 
     async def first(self, sql, params=(), column=None):
         row = self.connection.execute(sql, tuple(params)).fetchone()
@@ -330,3 +331,90 @@ def test_d1_review_requires_completed_purchase_and_is_unique(d1):
             product_id, payload, {"id": buyer_id}, d1
         ))
     assert duplicate.value.status_code == 409
+
+
+def test_d1_checkout_and_cancel_restores_stock_once(d1):
+    buyer_id = d1.connection.execute(
+        "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
+        ("checkout-buyer@example.test", "checkout_buyer", "Checkout Buyer", "hash"),
+    ).lastrowid
+    seller_id = d1.connection.execute(
+        "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
+        ("checkout-seller@example.test", "checkout_seller", "Checkout Seller", "hash"),
+    ).lastrowid
+    store_id = d1.connection.execute(
+        "INSERT INTO stores(owner_user_id, name, slug) VALUES (?, ?, ?)",
+        (seller_id, "Toko Checkout", "toko-checkout"),
+    ).lastrowid
+    product_id = d1.connection.execute(
+        """INSERT INTO products(store_id, name, slug, price_idr, stock_quantity, status)
+           VALUES (?, ?, ?, ?, ?, 'active')""",
+        (store_id, "Produk Checkout", "produk-checkout", 30000, 8),
+    ).lastrowid
+    d1.connection.execute(
+        "INSERT INTO cart_items(user_id, product_id, quantity) VALUES (?, ?, ?)",
+        (buyer_id, product_id, 3),
+    )
+    d1.connection.commit()
+    buyer = {"id": buyer_id, "role": "buyer"}
+    payload = CheckoutRequest(
+        shipping_address="Jalan Uji Lengkap Nomor 10, Bandung",
+        payment_method="bank_transfer",
+    )
+    order = asyncio.run(d1_orders.checkout(payload, buyer, d1))
+    assert order.total_amount_idr == 90000
+    assert order.status == "pending"
+    assert len(order.items) == 1
+    assert d1.connection.execute(
+        "SELECT stock_quantity FROM products WHERE id=?", (product_id,)
+    ).fetchone()[0] == 5
+    assert d1.connection.execute(
+        "SELECT COUNT(*) FROM cart_items WHERE user_id=?", (buyer_id,)
+    ).fetchone()[0] == 0
+
+    cancelled = asyncio.run(d1_orders.cancel_my_order(order.order_number, buyer, d1))
+    assert cancelled.status == "cancelled"
+    assert d1.connection.execute(
+        "SELECT stock_quantity FROM products WHERE id=?", (product_id,)
+    ).fetchone()[0] == 8
+    with pytest.raises(HTTPException) as repeated:
+        asyncio.run(d1_orders.cancel_my_order(order.order_number, buyer, d1))
+    assert repeated.value.status_code == 409
+    assert d1.connection.execute(
+        "SELECT stock_quantity FROM products WHERE id=?", (product_id,)
+    ).fetchone()[0] == 8
+
+
+def test_d1_checkout_rejects_insufficient_stock_without_partial_order(d1):
+    buyer_id = d1.connection.execute(
+        "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
+        ("low-stock-buyer@example.test", "low_stock_buyer", "Low Stock Buyer", "hash"),
+    ).lastrowid
+    seller_id = d1.connection.execute(
+        "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
+        ("low-stock-seller@example.test", "low_stock_seller", "Low Stock Seller", "hash"),
+    ).lastrowid
+    store_id = d1.connection.execute(
+        "INSERT INTO stores(owner_user_id, name, slug) VALUES (?, ?, ?)",
+        (seller_id, "Toko Stok", "toko-stok"),
+    ).lastrowid
+    product_id = d1.connection.execute(
+        """INSERT INTO products(store_id, name, slug, price_idr, stock_quantity, status)
+           VALUES (?, ?, ?, ?, ?, 'active')""",
+        (store_id, "Stok Terbatas", "stok-terbatas", 10000, 1),
+    ).lastrowid
+    d1.connection.execute(
+        "INSERT INTO cart_items(user_id, product_id, quantity) VALUES (?, ?, ?)",
+        (buyer_id, product_id, 2),
+    )
+    d1.connection.commit()
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(d1_orders.checkout(
+            CheckoutRequest(shipping_address="Alamat lengkap pembeli di Bandung"),
+            {"id": buyer_id, "role": "buyer"}, d1,
+        ))
+    assert error.value.status_code == 409
+    assert d1.connection.execute("SELECT COUNT(*) FROM orders").fetchone()[0] == 0
+    assert d1.connection.execute(
+        "SELECT stock_quantity FROM products WHERE id=?", (product_id,)
+    ).fetchone()[0] == 1
