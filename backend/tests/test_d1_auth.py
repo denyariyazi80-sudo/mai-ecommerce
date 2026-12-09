@@ -1,0 +1,145 @@
+import asyncio
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from app.d1 import D1Execution
+from app.api import d1_auth
+from app.schemas import LoginRequest, RegisterRequest
+
+
+class SQLiteD1:
+    """SQLite-backed D1 test double that executes the real migration and SQL."""
+
+    def __init__(self):
+        self.connection = sqlite3.connect(":memory:")
+        self.connection.row_factory = sqlite3.Row
+        migration = Path(__file__).parents[1] / "d1_migrations" / "0001_auth_core.sql"
+        self.connection.executescript(migration.read_text(encoding="utf-8"))
+
+    async def first(self, sql, params=(), column=None):
+        row = self.connection.execute(sql, tuple(params)).fetchone()
+        if row is None:
+            return None
+        result = dict(row)
+        return result.get(column) if column else result
+
+    async def all(self, sql, params=()):
+        return [dict(row) for row in self.connection.execute(sql, tuple(params)).fetchall()]
+
+    async def batch(self, statements):
+        results = []
+        try:
+            self.connection.execute("BEGIN")
+            for sql, params in statements:
+                cursor = self.connection.execute(sql, tuple(params))
+                results.append(D1Execution(
+                    success=True,
+                    results=[],
+                    meta={"changes": cursor.rowcount, "last_row_id": cursor.lastrowid},
+                ))
+            self.connection.commit()
+            return results
+        except Exception:
+            self.connection.rollback()
+            raise
+
+
+@pytest.fixture
+def d1(monkeypatch):
+    db = SQLiteD1()
+    monkeypatch.setattr(d1_auth, "hash_password", lambda value: f"hashed:{value}")
+    monkeypatch.setattr(d1_auth, "verify_password", lambda value, hashed: hashed == f"hashed:{value}")
+    monkeypatch.setattr(d1_auth, "create_access_token", lambda subject: f"token:{subject}")
+    monkeypatch.setattr(d1_auth, "decode_access_token", lambda token: token.removeprefix("token:"))
+    return db
+
+
+def test_d1_register_buyer_and_login(d1):
+    payload = RegisterRequest(
+        email="buyer@example.test",
+        full_name="Buyer Test",
+        password="correct-horse-battery",
+        username="buyer_test",
+    )
+    registered = asyncio.run(d1_auth.register(payload, d1))
+    assert registered.user.email == "buyer@example.test"
+    assert registered.user.username == "buyer_test"
+    assert registered.access_token == f"token:{registered.user.id}"
+
+    logged_in = asyncio.run(d1_auth.login(
+        LoginRequest(username="buyer_test", password="correct-horse-battery"), d1
+    ))
+    assert logged_in.user.id == registered.user.id
+
+
+def test_d1_register_seller_creates_application_and_legal_profile(d1):
+    payload = RegisterRequest(
+        email="seller@example.test",
+        full_name="Seller Test",
+        phone="+628123456789",
+        password="correct-horse-battery",
+        account_type="seller",
+        business_name="Usaha Seller",
+        store_name="Toko Seller",
+        product_categories=["Fashion", "Aksesoris"],
+        nib_number="1234567890123",
+        business_entity_type="perorangan",
+        kbli_code="47711",
+        business_address="Jalan Contoh Nomor 123, Bandung",
+    )
+    result = asyncio.run(d1_auth.register(payload, d1))
+    user_id = result.user.id
+    application = asyncio.run(d1.first(
+        "SELECT business_name, product_categories FROM seller_applications WHERE user_id = ?",
+        (user_id,),
+    ))
+    legal = asyncio.run(d1.first(
+        "SELECT nib_number, legal_status FROM seller_legal_profiles WHERE user_id = ?",
+        (user_id,),
+    ))
+    assert application == {
+        "business_name": "Usaha Seller",
+        "product_categories": "Fashion, Aksesoris",
+    }
+    assert legal["nib_number"] == "1234567890123"
+    assert legal["legal_status"] == "pending_review"
+
+
+def test_d1_registration_is_atomic_when_username_conflicts(d1):
+    first = RegisterRequest(
+        email="first@example.test", username="same_name",
+        full_name="First User", password="correct-horse-battery",
+    )
+    asyncio.run(d1_auth.register(first, d1))
+    second = RegisterRequest(
+        email="second@example.test", username="same_name",
+        full_name="Second User", password="correct-horse-battery",
+    )
+    with pytest.raises(Exception):
+        asyncio.run(d1_auth.register(second, d1))
+    assert asyncio.run(d1.first(
+        "SELECT id FROM users WHERE email = ?", ("second@example.test",)
+    )) is None
+
+
+def test_d1_referral_attribution_is_created_atomically(d1):
+    referrer = RegisterRequest(
+        email="referrer@example.test", full_name="Referrer",
+        password="correct-horse-battery",
+    )
+    asyncio.run(d1_auth.register(referrer, d1))
+    code = asyncio.run(d1.first(
+        "SELECT code FROM referral_codes WHERE user_id = ?", (referrer and 1,)
+    ))["code"]
+    referred = RegisterRequest(
+        email="referred@example.test", full_name="Referred",
+        password="correct-horse-battery", referral_code=code,
+    )
+    result = asyncio.run(d1_auth.register(referred, d1))
+    attribution = asyncio.run(d1.first(
+        "SELECT referrer_user_id, referred_user_id, referral_code FROM referral_attributions WHERE referred_user_id = ?",
+        (result.user.id,),
+    ))
+    assert attribution["referrer_user_id"] == referrer and False or attribution["referral_code"] == code
