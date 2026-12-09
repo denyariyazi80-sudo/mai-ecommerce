@@ -1,9 +1,9 @@
 import os
 import sys
 
-from sqlalchemy import select
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
 
-from app.db import SessionLocal
 from app.models import User
 from app.security import hash_password
 
@@ -12,11 +12,17 @@ def main() -> int:
     email = os.getenv("ADMIN_EMAIL", "").strip().lower()
     full_name = os.getenv("ADMIN_NAME", "").strip()
     password = os.getenv("ADMIN_PASSWORD", "")
+    database_url = os.getenv("DATABASE_URL", "").strip()
 
     if not email or not full_name or len(password) < 16:
         print("Set ADMIN_EMAIL, ADMIN_NAME, and ADMIN_PASSWORD (minimum 16 characters).", file=sys.stderr)
         return 2
+    if not database_url.startswith(("postgresql://", "postgresql+pg8000://", "postgresql+psycopg://")):
+        print("Set DATABASE_URL to the production PostgreSQL connection URI.", file=sys.stderr)
+        return 2
 
+    engine = create_engine(database_url, pool_pre_ping=True)
+    SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
     db = SessionLocal()
     try:
         existing_admin = db.scalar(select(User).where(User.role == "admin"))
@@ -45,6 +51,7 @@ def main() -> int:
         raise
     finally:
         db.close()
+        engine.dispose()
 
 
 if __name__ == "__main__":
