@@ -5,7 +5,7 @@ Revises: 0016_marketplace_ledger
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0017_refunds_and_ledger_reversals"
+revision = "0017_refunds_ledger"
 down_revision = "0016_marketplace_ledger"
 branch_labels = None
 depends_on = None
