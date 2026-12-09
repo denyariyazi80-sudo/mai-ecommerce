@@ -33,6 +33,7 @@ A D1-native persistence adapter or repository layer must be implemented and the 
 
 - Added `backend/app/d1.py`: asynchronous D1 binding wrapper for parameterized `all`, `first`, `run`, and `batch` calls, plus a FastAPI dependency.
 - Added `backend/tests/test_d1.py`: fake-binding unit tests for the wrapper. These tests have been authored but have not yet been executed in this session.
+- Added `backend/tests/test_d1_migration.py`: SQLite compatibility tests for the initial D1 auth schema, including unique constraints, NIB length, self-referral prevention, and user-delete cascades. These tests have not yet been executed in this session.
 - Added `backend/d1_migrations/0001_auth_core.sql`: additive D1 schema for users, password reset tokens, seller applications, seller legal profiles, referral codes, and referral attributions.
 - Added isolated diagnostic project `cloudflare/d1-smoke/` with a minimal Python Worker, its own Wrangler config, minimal Python dependency manifest, and setup guide. It exposes `/health`, `/ready` (D1 SELECT 1), and `/api/schema-check` (checks initial auth tables).
 - The smoke config uses an explicit placeholder D1 database ID and is intentionally not deployable until the user creates/selects the D1 database and supplies its real ID.
