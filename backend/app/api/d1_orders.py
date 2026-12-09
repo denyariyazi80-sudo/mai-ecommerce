@@ -82,6 +82,28 @@ async def checkout(
             raise HTTPException(status_code=409, detail=f"Insufficient stock for {item['name']}")
 
     subtotal = sum(item["price_idr"] * item["quantity"] for item in cart)
+    affiliate = None
+    affiliate_commission_amount = 0
+    if payload.affiliate_code:
+        affiliate = await db.first(
+            """SELECT l.id AS link_id, l.affiliate_user_id, l.product_id,
+                      a.commission_rate_bps, p.store_id, s.owner_user_id
+               FROM affiliate_product_links l
+               JOIN affiliate_profiles a ON a.user_id=l.affiliate_user_id
+               JOIN products p ON p.id=l.product_id
+               JOIN stores s ON s.id=p.store_id
+               WHERE l.code=? AND a.status='approved'""",
+            (payload.affiliate_code.upper(),),
+        )
+        if affiliate is None:
+            raise HTTPException(status_code=404, detail="Affiliate code not found or inactive")
+        matching_line = next((item for item in cart if item["product_id"] == affiliate["product_id"]), None)
+        if matching_line is None:
+            raise HTTPException(status_code=409, detail="Affiliate code does not match a product in your cart")
+        if affiliate["affiliate_user_id"] == user["id"] or affiliate["owner_user_id"] == affiliate["affiliate_user_id"]:
+            raise HTTPException(status_code=409, detail="Self-purchase is not eligible for affiliate commission")
+        eligible_sales = matching_line["price_idr"] * matching_line["quantity"]
+        affiliate_commission_amount = eligible_sales * affiliate["commission_rate_bps"] // 10000
     order_number = f"RAMEIN-{uuid4().hex[:12].upper()}"
     statements = [
         (
@@ -131,6 +153,21 @@ async def checkout(
                JOIN seller_orders so ON so.order_id=o.id AND so.store_id=p.store_id
                WHERE o.order_number=?""",
             (order_number,),
+        ),
+        (
+            """INSERT INTO affiliate_commissions
+               (order_id, affiliate_user_id, affiliate_link_id, product_id,
+                eligible_sales_idr, commission_rate_bps, commission_amount_idr, status)
+               SELECT o.id, ?, ?, ?, ?, ?, ?, 'pending_payment'
+               FROM orders o WHERE o.order_number=?""",
+            (
+                affiliate["affiliate_user_id"], affiliate["link_id"], affiliate["product_id"],
+                eligible_sales, affiliate["commission_rate_bps"], affiliate_commission_amount,
+                order_number,
+            ),
+        ) if affiliate else (
+            "SELECT 1 WHERE 0",
+            (),
         ),
         (
             """DELETE FROM cart_items WHERE user_id=?
