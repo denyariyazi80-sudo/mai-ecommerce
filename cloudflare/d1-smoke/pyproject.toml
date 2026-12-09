@@ -1,0 +1,12 @@
+[project]
+name = "ramein-d1-smoke"
+version = "0.1.0"
+description = "Isolated Cloudflare Python Worker smoke test for RAMEIN D1"
+requires-python = ">=3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "workers-py",
+    "workers-runtime-sdk",
+]
