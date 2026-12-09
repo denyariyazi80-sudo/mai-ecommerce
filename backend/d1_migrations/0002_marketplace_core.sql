@@ -158,3 +158,14 @@ CREATE TABLE IF NOT EXISTS bank_transfer_submissions (
 );
 CREATE INDEX IF NOT EXISTS ix_bank_transfer_submissions_status ON bank_transfer_submissions(status);
 CREATE INDEX IF NOT EXISTS ix_bank_transfer_submissions_buyer ON bank_transfer_submissions(buyer_user_id);
+
+CREATE TABLE IF NOT EXISTS order_status_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
+    from_status TEXT,
+    to_status TEXT NOT NULL,
+    changed_by_user_id INTEGER REFERENCES users(id),
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS ix_order_status_history_order_id ON order_status_history(order_id);
