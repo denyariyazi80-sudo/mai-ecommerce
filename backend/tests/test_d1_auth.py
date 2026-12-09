@@ -6,8 +6,8 @@ import pytest
 from fastapi import HTTPException
 
 from app.d1 import D1Execution
-from app.api import d1_auth, d1_sellers_catalog, d1_cart
-from app.schemas import CartItemCreate, CartItemUpdate, LoginRequest, ProductCreate, ProductStatusUpdate, ProductUpdate, RegisterRequest, StoreCreate
+from app.api import d1_auth, d1_sellers_catalog, d1_cart, d1_reviews
+from app.schemas import CartItemCreate, CartItemUpdate, LoginRequest, ProductCreate, ProductStatusUpdate, ProductUpdate, ProductReviewCreate, RegisterRequest, StoreCreate
 
 
 class SQLiteD1:
@@ -276,3 +276,57 @@ def test_d1_cart_and_wishlist_lifecycle(d1):
     asyncio.run(d1_cart.remove_from_wishlist(product_id, buyer, d1))
     asyncio.run(d1_cart.remove_cart_item(product_id, buyer, d1))
     assert asyncio.run(d1_cart.get_cart(buyer, d1)).total_quantity == 0
+
+
+def test_d1_review_requires_completed_purchase_and_is_unique(d1):
+    buyer_id = d1.connection.execute(
+        "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
+        ("review-buyer@example.test", "review_buyer", "Review Buyer", "hash"),
+    ).lastrowid
+    seller_id = d1.connection.execute(
+        "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
+        ("review-seller@example.test", "review_seller", "Review Seller", "hash"),
+    ).lastrowid
+    store_id = d1.connection.execute(
+        "INSERT INTO stores(owner_user_id, name, slug) VALUES (?, ?, ?)",
+        (seller_id, "Toko Review", "toko-review"),
+    ).lastrowid
+    product_id = d1.connection.execute(
+        """INSERT INTO products(store_id, name, slug, price_idr, stock_quantity, status)
+           VALUES (?, ?, ?, ?, ?, 'active')""",
+        (store_id, "Produk Review", "produk-review", 20000, 5),
+    ).lastrowid
+    order_id = d1.connection.execute(
+        """INSERT INTO orders(user_id, order_number, total_amount_idr, shipping_address)
+           VALUES (?, ?, ?, ?)""",
+        (buyer_id, "MAI-REVIEW-ORDER", 20000, "Alamat lengkap pembeli, Bandung"),
+    ).lastrowid
+    seller_order_id = d1.connection.execute(
+        "INSERT INTO seller_orders(order_id, store_id, status, total_amount_idr) VALUES (?, ?, 'completed', ?)",
+        (order_id, store_id, 20000),
+    ).lastrowid
+    d1.connection.execute(
+        """INSERT INTO order_items
+           (order_id, seller_order_id, product_id, store_id, product_name, unit_price_idr, quantity)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (order_id, seller_order_id, product_id, store_id, "Produk Review", 20000, 1),
+    )
+    d1.connection.commit()
+
+    payload = ProductReviewCreate(
+        order_number="MAI-REVIEW-ORDER", rating=5,
+        title="Bagus", comment="Produk sesuai deskripsi",
+    )
+    review = asyncio.run(d1_reviews.create_product_review(
+        product_id, payload, {"id": buyer_id}, d1
+    ))
+    assert review.rating == 5
+    listed = asyncio.run(d1_reviews.list_product_reviews(
+        product_id, offset=0, limit=20, db=d1
+    ))
+    assert len(listed) == 1
+    with pytest.raises(HTTPException) as duplicate:
+        asyncio.run(d1_reviews.create_product_review(
+            product_id, payload, {"id": buyer_id}, d1
+        ))
+    assert duplicate.value.status_code == 409
