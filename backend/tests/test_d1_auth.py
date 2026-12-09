@@ -214,7 +214,7 @@ def test_d1_seller_store_and_product_lifecycle(d1):
         user, d1,
     ))
     assert product.status == "draft"
-    assert asyncio.run(d1_sellers_catalog.list_public_products(db=d1)) == []
+    assert asyncio.run(d1_sellers_catalog.list_public_products(offset=0, limit=20, db=d1)) == []
 
     published = asyncio.run(d1_sellers_catalog.update_seller_product_status(
         product.id, ProductStatusUpdate(status="active"), user, d1,
