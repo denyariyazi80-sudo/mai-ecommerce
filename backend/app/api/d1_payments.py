@@ -122,6 +122,10 @@ async def midtrans_notification(request: Request, db: D1Database = Depends(get_d
         )
         # Duplicate or out-of-order notifications are acknowledged idempotently.
         if result.meta.get("changes", 0) == 1:
+            await db.run(
+                "UPDATE affiliate_commissions SET status='pending_delivery' WHERE order_id=? AND status='pending_payment'",
+                (order["id"],),
+            )
             return {"status": "paid"}
     elif tx_status in {"expire", "cancel"}:
         # Stock release is handled by the explicit order-cancel/expiry workflow;
