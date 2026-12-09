@@ -1,8 +1,7 @@
 from pathlib import Path
 from uuid import uuid4
 
-import boto3
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -24,6 +23,7 @@ ALLOWED_TYPES = {
 
 @router.post("/seller/media/products", status_code=status.HTTP_201_CREATED)
 async def upload_product_image(
+    request: Request,
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -47,8 +47,31 @@ async def upload_product_image(
         raise HTTPException(status_code=415, detail="Image content does not match its file type")
 
     filename = f"{uuid4().hex}{extension}"
-    if settings.r2_bucket_name:
+    env = request.scope.get("env")
+    r2_binding = getattr(env, "RAMEIN_MEDIA", None) if env is not None else None
+
+    if r2_binding is not None:
         try:
+            await r2_binding.put(
+                f"products/{filename}",
+                data,
+                httpMetadata={
+                    "contentType": content_type,
+                    "cacheControl": "public, max-age=31536000, immutable",
+                },
+            )
+        except Exception as exc:
+            import logging
+            logging.getLogger(__name__).exception("Cloudflare R2 product image upload failed")
+            raise HTTPException(status_code=502, detail="Gagal menyimpan gambar produk ke penyimpanan media") from exc
+        if not settings.r2_public_base_url:
+            raise HTTPException(status_code=503, detail="URL publik media belum dikonfigurasi")
+        image_url = f"{settings.r2_public_base_url.rstrip('/')}/products/{filename}"
+    elif settings.r2_bucket_name:
+        # Compatibility path for non-Workers deployments using the S3 API.
+        try:
+            import boto3
+
             client = boto3.client(
                 "s3",
                 endpoint_url=settings.r2_endpoint_url,
@@ -65,7 +88,7 @@ async def upload_product_image(
             )
         except Exception as exc:
             import logging
-            logging.getLogger(__name__).exception("R2 product image upload failed")
+            logging.getLogger(__name__).exception("S3-compatible media upload failed")
             raise HTTPException(status_code=502, detail="Gagal menyimpan gambar produk ke penyimpanan media") from exc
         image_url = f"{settings.r2_public_base_url.rstrip('/')}/products/{filename}"
     else:
