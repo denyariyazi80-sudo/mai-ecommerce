@@ -347,6 +347,15 @@ async def confirm_order_delivery(
             (order["id"],),
         ),
         (
+            """INSERT OR IGNORE INTO buyer_point_ledger
+               (user_id, points, entry_type, source_type, source_id, description)
+               SELECT user_id, total_amount_idr / 1000, 'earned', 'completed_order',
+                      CAST(id AS TEXT), 'Poin dari pesanan ' || order_number
+               FROM orders WHERE id=? AND status='completed'
+                 AND payment_status='paid' AND total_amount_idr / 1000 > 0""",
+            (order["id"],),
+        ),
+        (
             """UPDATE affiliate_commissions SET status='payable'
                WHERE order_id=? AND status='pending_delivery'
                  AND EXISTS (SELECT 1 FROM orders WHERE id=? AND status='completed')""",
