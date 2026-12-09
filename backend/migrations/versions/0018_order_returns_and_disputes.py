@@ -6,7 +6,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "0018_order_returns_and_disputes"
-down_revision = "0017_refunds_and_ledger_reversals"
+down_revision = "0017_refunds_ledger"
 branch_labels = None
 depends_on = None
 
