@@ -17,8 +17,8 @@ def _plain(value: Any) -> Any:
         return None
     converter = getattr(value, "to_py", None)
     if callable(converter):
-        return converter()
-    if isinstance(value, dict):
+        return _plain(converter())
+    if isinstance(value, Mapping):
         return {key: _plain(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
         return [_plain(item) for item in value]
