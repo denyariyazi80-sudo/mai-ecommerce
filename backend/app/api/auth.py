@@ -46,7 +46,7 @@ class ResetPasswordRequest(BaseModel):
 
 async def _send_reset_email(email: str, token: str) -> None:
     subject = "Pemulihan Kata Sandi RAMEIN"
-    body = f"Token pemulihan RAMEIN: {token}\\nBerlaku 30 menit dan hanya dapat digunakan satu kali."
+    body = f"Token pemulihan RAMEIN: {token}\nBerlaku 30 menit dan hanya dapat digunakan satu kali."
     if settings.cloudflare_workers:
         if not settings.email_api_key or not settings.email_from:
             raise RuntimeError("EMAIL_API_KEY and EMAIL_FROM are required for Cloudflare Workers")
