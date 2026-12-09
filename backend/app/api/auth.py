@@ -3,6 +3,9 @@ import hashlib
 import re
 import secrets
 import smtplib
+import logging
+
+import httpx
 from email.message import EmailMessage
 from uuid import uuid4
 
@@ -41,14 +44,28 @@ class ResetPasswordRequest(BaseModel):
     new_password: str = Field(min_length=10, max_length=128)
 
 
-def _send_reset_email(email: str, token: str) -> None:
+async def _send_reset_email(email: str, token: str) -> None:
+    subject = "Pemulihan Kata Sandi RAMEIN"
+    body = f"Token pemulihan RAMEIN: {token}\\nBerlaku 30 menit dan hanya dapat digunakan satu kali."
+    if settings.cloudflare_workers:
+        if not settings.email_api_key or not settings.email_from:
+            raise RuntimeError("EMAIL_API_KEY and EMAIL_FROM are required for Cloudflare Workers")
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            response = await client.post(
+                "https://api.resend.com/emails",
+                headers={"Authorization": f"Bearer {settings.email_api_key}"},
+                json={"from": settings.email_from, "to": [email], "subject": subject, "text": body},
+            )
+            response.raise_for_status()
+        return
+
     if not settings.smtp_host or not settings.smtp_from_email:
         raise RuntimeError("SMTP is not configured")
     message = EmailMessage()
-    message["Subject"] = "Pemulihan Kata Sandi MAI E-Commerce"
+    message["Subject"] = subject
     message["From"] = settings.smtp_from_email
     message["To"] = email
-    message.set_content(f"Token pemulihan MAI E-Commerce: {token}\nBerlaku 30 menit dan hanya dapat digunakan satu kali.")
+    message.set_content(body)
     with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as smtp:
         smtp.starttls()
         if settings.smtp_username:
@@ -57,7 +74,7 @@ def _send_reset_email(email: str, token: str) -> None:
 
 
 @router.post("/forgot-password", response_model=ForgotPasswordResponse)
-def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
+async def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
     email = str(payload.email).strip().lower()
     user = db.scalar(select(User).where(User.email == email))
     if not user:
@@ -76,10 +93,15 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
     if settings.app_env.lower() == "development":
         return ForgotPasswordResponse(message=RESET_MESSAGE, development_token=raw_token)
     try:
-        _send_reset_email(email, raw_token)
+        await _send_reset_email(email, raw_token)
     except Exception:
-        import logging
         logging.getLogger(__name__).exception("Password reset email delivery failed")
+        # Revoke the token if delivery failed so no unusable reset token remains active.
+        db.execute(update(PasswordResetToken).where(
+            PasswordResetToken.token_hash == hashlib.sha256(raw_token.encode()).hexdigest(),
+            PasswordResetToken.used_at.is_(None),
+        ).values(used_at=datetime.now(timezone.utc)))
+        db.commit()
     return ForgotPasswordResponse(message=RESET_MESSAGE)
 
 
