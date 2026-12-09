@@ -105,7 +105,10 @@ jobs:
         if: steps.cloudflare_credentials.outputs.available == 'true'
         run: |
           sed -i "s|REPLACE_WITH_HYPERDRIVE_CONFIG_ID|$CLOUDFLARE_HYPERDRIVE_ID|" wrangler.api.jsonc
-          uv run --all-groups pywrangler deploy --config wrangler.api.jsonc
+          # Pywrangler resolves Python compatibility from the default Wrangler config.
+          # Temporarily make the backend config the default for this deployment.
+          cp wrangler.api.jsonc wrangler.jsonc
+          uv run --all-groups pywrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -113,7 +116,9 @@ jobs:
 
       - name: Deploy frontend Worker
         if: steps.cloudflare_credentials.outputs.available == 'true'
-        run: npx --yes wrangler@4 deploy
+        run: |
+          git checkout -- wrangler.jsonc
+          npx --yes wrangler@4 deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
