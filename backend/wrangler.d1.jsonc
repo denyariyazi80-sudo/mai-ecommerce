@@ -4,7 +4,14 @@
   "main": "d1_worker.py",
   "compatibility_date": "2026-12-09",
   "compatibility_flags": ["python_workers"],
-  "workers_dev": true,\n  "vars": {\n    "APP_ENV": "production",\n    "CLOUDFLARE_WORKERS": "true",\n    "CORS_ORIGINS": "[\\\"https://ramein.denyariyazi80.workers.dev\\\"]",\n    "PAYMENT_FINISH_URL": "https://ramein.denyariyazi80.workers.dev/",\n    "ACCESS_TOKEN_EXPIRE_MINUTES": "30"\n  },
+  "workers_dev": true,
+  "vars": {
+    "APP_ENV": "production",
+    "CLOUDFLARE_WORKERS": "true",
+    "CORS_ORIGINS": "[\"https://ramein.denyariyazi80.workers.dev\"]",
+    "PAYMENT_FINISH_URL": "https://ramein.denyariyazi80.workers.dev/",
+    "ACCESS_TOKEN_EXPIRE_MINUTES": "30"
+  },
   "d1_databases": [
     {
       "binding": "DB",
