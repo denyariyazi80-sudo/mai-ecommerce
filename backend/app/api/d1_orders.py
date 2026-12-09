@@ -251,3 +251,23 @@ async def cancel_my_order(
         raise HTTPException(status_code=409, detail="Order status changed; cancellation rejected")
     updated = await db.first("SELECT * FROM orders WHERE id=?", (order["id"],))
     return await _order_response(db, updated)
+
+
+@router.get("/orders/{order_number}/history")
+async def get_order_status_history(
+    order_number: str,
+    user: dict = Depends(get_current_user_d1),
+    db: D1Database = Depends(get_d1),
+):
+    order = await db.first(
+        "SELECT id FROM orders WHERE order_number=? AND user_id=?",
+        (order_number, user["id"]),
+    )
+    if order is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return await db.all(
+        """SELECT from_status, to_status, note, created_at
+           FROM order_status_history WHERE order_id=?
+           ORDER BY created_at ASC, id ASC""",
+        (order["id"],),
+    )
