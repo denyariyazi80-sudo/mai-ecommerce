@@ -52,6 +52,10 @@ async def upload_product_image(
     r2_binding = getattr(env, "RAMEIN_MEDIA", None) if env is not None else None
 
     if r2_binding is not None:
+        # Validate the public URL before writing, so a missing setting cannot
+        # leave an uploaded object that the API cannot return to the client.
+        if not settings.r2_public_base_url:
+            raise HTTPException(status_code=503, detail="URL publik media belum dikonfigurasi")
         try:
             await r2_binding.put(
                 f"products/{filename}",
@@ -65,8 +69,6 @@ async def upload_product_image(
             import logging
             logging.getLogger(__name__).exception("Cloudflare R2 product image upload failed")
             raise HTTPException(status_code=502, detail="Gagal menyimpan gambar produk ke penyimpanan media") from exc
-        if not settings.r2_public_base_url:
-            raise HTTPException(status_code=503, detail="URL publik media belum dikonfigurasi")
         image_url = f"{settings.r2_public_base_url.rstrip('/')}/products/{filename}"
     elif settings.r2_bucket_name:
         # Compatibility path for non-Workers deployments using the S3 API.
