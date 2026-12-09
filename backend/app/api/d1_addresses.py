@@ -75,9 +75,9 @@ async def update_address(
     user: dict = Depends(get_current_user_d1),
     db: D1Database = Depends(get_d1),
 ):
-    await _get(db, user["id"], address_id)
+    current = await _get(db, user["id"], address_id)
     values = payload.model_dump()
-    make_default = bool(payload.is_default)
+    make_default = bool(payload.is_default or current["is_default"])
     statements = []
     if make_default:
         statements.append((
