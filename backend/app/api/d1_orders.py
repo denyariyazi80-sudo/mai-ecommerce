@@ -292,7 +292,6 @@ async def cancel_my_order(
         raise HTTPException(status_code=409, detail="Order cancellation failed") from exc
     if not results or not results[0].success or results[0].meta.get("changes", 0) != 1:
         raise HTTPException(status_code=409, detail="Order status changed; cancellation rejected")
-    await release_completed_order_proceeds(db, order["id"])
     updated = await db.first("SELECT * FROM orders WHERE id=?", (order["id"],))
     return await _order_response(db, updated)
 
@@ -372,5 +371,6 @@ async def confirm_order_delivery(
            VALUES (?, 'shipped', 'completed', ?, 'Pembeli mengonfirmasi pesanan diterima')""",
         (order["id"], user["id"]),
     )
+    await release_completed_order_proceeds(db, order["id"])
     updated = await db.first("SELECT * FROM orders WHERE id=?", (order["id"],))
     return await _order_response(db, updated)
