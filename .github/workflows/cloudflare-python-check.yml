@@ -35,7 +35,7 @@ jobs:
         run: uv sync --all-groups
 
       - name: Compile backend source
-        run: uv run python -m compileall -q backend/app backend/cloudflare_worker.py
+        run: uv run python -m compileall -q backend/app backend/cloudflare_worker.py backend/d1_worker.py
 
       - name: Verify FastAPI application imports
         working-directory: backend
@@ -45,7 +45,7 @@ jobs:
         working-directory: backend
         run: uv run --project .. pytest -q tests/test_cloudflare_db.py
 
-      - name: Verify PyWrangler CLI
+      - name: Run D1 adapter, migration, and auth tests\n        working-directory: backend\n        run: uv run --project .. pytest -q tests/test_d1.py tests/test_d1_migration.py tests/test_d1_auth.py\n\n      - name: Verify PyWrangler CLI
         run: uv run pywrangler --help
 
       - name: Bundle Python Worker without deploying
