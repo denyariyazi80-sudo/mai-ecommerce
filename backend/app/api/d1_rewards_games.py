@@ -22,6 +22,15 @@ def _today() -> str:
     return datetime.now(JAKARTA).date().isoformat()
 
 
+def _parse_utc(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
 def _choose(prizes: list[dict]) -> dict:
     total = sum(item["weight"] for item in prizes)
     pick = randbelow(total)
@@ -139,8 +148,8 @@ async def _active_campaign(db: D1Database, game_type: str) -> dict | None:
         (game_type,),
     )
     for row in rows:
-        start = datetime.fromisoformat(row["starts_at"].replace("Z", "+00:00")) if row["starts_at"] else None
-        end = datetime.fromisoformat(row["ends_at"].replace("Z", "+00:00")) if row["ends_at"] else None
+        start = _parse_utc(row["starts_at"])
+        end = _parse_utc(row["ends_at"])
         if (start is None or start <= now) and (end is None or end > now):
             return row
     return None
