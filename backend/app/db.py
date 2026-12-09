@@ -34,9 +34,16 @@ def _hyperdrive_engine(binding) -> Engine:
         port=int(binding.port),
         database=binding.database,
     )
+    # Hyperdrive terminates TLS before forwarding traffic to the database.
+    # Disable pg8000's client-side TLS for this Worker-to-Hyperdrive socket.
     # NullPool delegates connection pooling to Hyperdrive and avoids retaining
     # sockets across requests in the isolate.
-    return create_engine(url, poolclass=NullPool, pool_pre_ping=True)
+    return create_engine(
+        url,
+        connect_args={"ssl_context": False},
+        poolclass=NullPool,
+        pool_pre_ping=True,
+    )
 
 
 def get_engine(request: Request) -> Engine:
