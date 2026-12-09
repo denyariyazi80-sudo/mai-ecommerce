@@ -5,6 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     app_env: str = "development"
+    cloudflare_workers: bool = False
     database_url: str = "sqlite:///./mai_ecommerce.db"
     # Optional persistent directory for uploaded product images (e.g. /var/data/ramein-media).
     media_dir: str | None = None
@@ -55,8 +56,8 @@ class Settings(BaseSettings):
                 raise ValueError("Wildcard CORS origins are not allowed in production")
             if self.access_token_expire_minutes > 60 or self.access_token_expire_minutes < 5:
                 raise ValueError("Production access token expiry must be between 5 and 60 minutes")
-            if not self.database_url.startswith(("postgresql://", "postgresql+psycopg://")):
-                raise ValueError("Production requires PostgreSQL via DATABASE_URL")
+            if not self.cloudflare_workers and not self.database_url.startswith(("postgresql://", "postgresql+psycopg://", "postgresql+pg8000://")):
+                raise ValueError("Production requires PostgreSQL via DATABASE_URL or the Cloudflare Hyperdrive binding")
             if not self.cors_origins or any(not origin.startswith("https://") for origin in self.cors_origins):
                 raise ValueError("Production CORS_ORIGINS must contain explicit HTTPS origins only")
             if not self.payment_finish_url.startswith("https://"):
