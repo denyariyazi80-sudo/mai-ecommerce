@@ -42,11 +42,13 @@ npx wrangler secret put BANK_ACCOUNT_ENCRYPTION_KEY --config backend/wrangler.d1
 - Rewards and games: points ledger, daily mission claim, scratch/spin and challenge games.
 - Support: ticket creation, conversation, status management.
 - Media: authenticated product image upload to R2.
+- Seller wallet: encrypted payout bank account, admin bank verification, wallet ledger/balances, idempotent payout request and admin review.
+- Settlement: paid orders create held seller proceeds and marketplace fee ledger entries; delivery confirmation releases net proceeds and affiliate commission.
 - Admin: seller/legal review, dashboard summary, order overview.
 
 ## Known limitations before production cutover
-- Seller wallet, payout-bank verification, payout requests, settlement ledger, marketplace fee accounting, and refund recovery workflows are not yet fully migrated to D1.
-- Voucher redemption/discounts, COD remittance, shipping carrier integration, ad campaign management, and full admin moderation/reporting still need D1 implementations.
+- Refund recovery workflows, payout-provider completion callbacks, and reconciliation reports still need implementation. The D1 wallet and seller settlement foundation is implemented but not yet verified against real D1.
+- Voucher redemption/discounts, COD remittance, shipping carrier integration, ad campaign management, refund workflows, reward cashout, and full admin moderation/reporting still need D1 implementations.
 - Midtrans notification currently verifies signature and amount and marks eligible orders paid; accounting settlement and automated expiry/restock workflows must be completed before live transactions.
 - Staging API route behavior and Python Worker/D1/R2 runtime compatibility still require actual local Wrangler and remote Cloudflare verification.
 - Existing production ramein Worker and frontend routing are intentionally unchanged.
