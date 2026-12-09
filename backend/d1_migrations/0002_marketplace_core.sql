@@ -204,3 +204,50 @@ CREATE TABLE IF NOT EXISTS affiliate_commissions (
     UNIQUE(order_id, affiliate_link_id)
 );
 CREATE INDEX IF NOT EXISTS ix_affiliate_commissions_affiliate ON affiliate_commissions(affiliate_user_id);
+
+CREATE TABLE IF NOT EXISTS buyer_point_ledger (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    points INTEGER NOT NULL CHECK (points <> 0),
+    entry_type TEXT NOT NULL,
+    source_type TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE(user_id, source_type, source_id, entry_type)
+);
+CREATE INDEX IF NOT EXISTS ix_buyer_point_ledger_user ON buyer_point_ledger(user_id);
+
+CREATE TABLE IF NOT EXISTS buyer_missions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    mission_type TEXT NOT NULL,
+    reward_points INTEGER NOT NULL CHECK (reward_points > 0),
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE TABLE IF NOT EXISTS buyer_game_campaigns (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    game_type TEXT NOT NULL,
+    question TEXT NOT NULL DEFAULT '',
+    answer TEXT NOT NULL DEFAULT '',
+    prizes_json TEXT NOT NULL DEFAULT '[]',
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+    starts_at TEXT,
+    ends_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS ix_buyer_game_campaigns_type ON buyer_game_campaigns(game_type);
+CREATE TABLE IF NOT EXISTS buyer_game_plays (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    game_type TEXT NOT NULL,
+    play_date TEXT NOT NULL,
+    points_awarded INTEGER NOT NULL DEFAULT 0,
+    outcome TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE(user_id, game_type, play_date)
+);
+CREATE INDEX IF NOT EXISTS ix_buyer_game_plays_user ON buyer_game_plays(user_id);
