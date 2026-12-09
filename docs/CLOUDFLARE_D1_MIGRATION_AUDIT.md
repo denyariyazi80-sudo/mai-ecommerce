@@ -34,14 +34,14 @@ A D1-native persistence adapter or repository layer must be implemented and the 
 - Added `backend/app/d1.py`: asynchronous D1 binding wrapper for parameterized `all`, `first`, `run`, and `batch` calls, plus a FastAPI dependency.
 - Added isolated `backend/app/api/d1_auth.py`: D1-native register, login, `/me`, forgot-password, and reset-password routes. Buyer/seller onboarding, seller legal profile, own referral code, and referral attribution are written in one D1 batch. Password reset tokens are hashed, expire after 30 minutes, and are consumed once. It is not mounted into the production FastAPI app or production Worker.
 - Added `backend/app/d1_main.py`, `backend/d1_worker.py`, `backend/wrangler.d1.jsonc`, and `backend/README_D1_STAGING.md`: an isolated Python Worker/ASGI staging entrypoint and setup guide. It exposes only health/readiness and D1 auth routes; production Wrangler config remains unchanged.
-- Added `backend/tests/test_d1_auth.py`: SQLite-backed route tests for buyer registration/login, seller onboarding, atomic username-conflict rollback, referral attribution, and one-time password recovery. These tests are authored but have not been executed in this session.
-- Added `backend/tests/test_d1.py`: fake-binding unit tests for the wrapper. These tests have been authored but have not yet been executed in this session.
-- Added `backend/tests/test_d1_migration.py`: SQLite compatibility tests for the initial D1 auth schema, including unique constraints, NIB length, self-referral prevention, and user-delete cascades. These tests have not yet been executed in this session.
+- Expanded `backend/tests/test_d1_auth.py`: SQLite-backed route tests cover buyer/seller registration, login, password recovery, seller/store/product lifecycle, cart/wishlist, reviews, checkout, cancellation/restock, and saved-address checkout. GitHub Actions run 151 passed the D1 adapter, migration, and route test suite.
+- Added `backend/tests/test_d1.py`: fake-binding unit tests for the D1 wrapper; passed in GitHub Actions run 151.
+- Added `backend/tests/test_d1_migration.py`: SQLite compatibility tests for auth, marketplace, order, support, rewards, affiliate, wallet, payout, and settlement schema constraints; passed in GitHub Actions run 151.
 - Added `backend/d1_migrations/0001_auth_core.sql`: additive D1 schema for users, password reset tokens, seller applications, seller legal profiles, referral codes, and referral attributions.
 - Added isolated diagnostic project `cloudflare/d1-smoke/` with a minimal Python Worker, its own Wrangler config, minimal Python dependency manifest, and setup guide. It exposes `/health`, `/ready` (D1 SELECT 1), and `/api/schema-check` (checks initial auth tables).
 - The diagnostic and D1 API staging configs use an explicit placeholder D1 database ID and are intentionally not deployable until the user creates/selects the D1 database and supplies its real ID.
 - No existing SQLAlchemy route has been switched to D1 yet. The production Wrangler entrypoint and deployment workflow remain unchanged.
-- Neither the Python Worker nor D1 migrations have been run against a real Cloudflare D1 instance in this session.
+- GitHub Actions run 151 passed Python compileall, D1 adapter/migration/route tests, staging FastAPI import, PyWrangler CLI check, and Python Worker dry-run bundle. This is not a substitute for testing against a real Cloudflare D1/R2 binding. No remote D1 migration or staging deployment has been performed.
 
 ## Required implementation phases
 
