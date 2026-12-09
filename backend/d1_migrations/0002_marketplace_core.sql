@@ -274,3 +274,83 @@ CREATE TABLE IF NOT EXISTS support_messages (
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS ix_support_messages_ticket ON support_messages(ticket_id);
+
+CREATE TABLE IF NOT EXISTS seller_wallet_accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE RESTRICT,
+    available_balance_idr INTEGER NOT NULL DEFAULT 0 CHECK (available_balance_idr >= 0),
+    pending_balance_idr INTEGER NOT NULL DEFAULT 0 CHECK (pending_balance_idr >= 0),
+    reserved_balance_idr INTEGER NOT NULL DEFAULT 0 CHECK (reserved_balance_idr >= 0),
+    recovery_due_balance_idr INTEGER NOT NULL DEFAULT 0 CHECK (recovery_due_balance_idr >= 0),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE TABLE IF NOT EXISTS seller_wallet_ledger (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    wallet_account_id INTEGER NOT NULL REFERENCES seller_wallet_accounts(id) ON DELETE RESTRICT,
+    seller_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    entry_type TEXT NOT NULL,
+    balance_bucket TEXT NOT NULL CHECK (balance_bucket IN ('available','pending','reserved')),
+    amount_idr INTEGER NOT NULL CHECK (amount_idr <> 0),
+    source_type TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS ix_seller_wallet_ledger_user ON seller_wallet_ledger(seller_user_id);
+
+CREATE TABLE IF NOT EXISTS seller_payout_bank_accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE RESTRICT,
+    bank_code TEXT NOT NULL,
+    bank_name TEXT NOT NULL,
+    account_holder_name TEXT NOT NULL,
+    account_number_encrypted TEXT NOT NULL,
+    account_number_last4 TEXT NOT NULL,
+    verification_status TEXT NOT NULL DEFAULT 'pending_review'
+        CHECK (verification_status IN ('pending_review','verified','rejected')),
+    verification_note TEXT,
+    reviewed_by_user_id INTEGER REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    reviewed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS seller_payout_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    seller_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    bank_account_id INTEGER NOT NULL REFERENCES seller_payout_bank_accounts(id) ON DELETE RESTRICT,
+    amount_idr INTEGER NOT NULL CHECK (amount_idr >= 25000),
+    status TEXT NOT NULL DEFAULT 'pending_review'
+        CHECK (status IN ('pending_review','approved_pending_provider','rejected')),
+    idempotency_key TEXT NOT NULL UNIQUE,
+    seller_note TEXT,
+    admin_note TEXT,
+    reviewed_by_user_id INTEGER REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    reviewed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_seller_payout_requests_seller ON seller_payout_requests(seller_user_id);
+CREATE TABLE IF NOT EXISTS marketplace_fee_policies (
+    id INTEGER PRIMARY KEY,
+    fee_rate_bps INTEGER NOT NULL DEFAULT 100 CHECK (fee_rate_bps BETWEEN 0 AND 3000),
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+INSERT OR IGNORE INTO marketplace_fee_policies(id, fee_rate_bps, is_active) VALUES (1, 100, 1);
+
+CREATE TABLE IF NOT EXISTS marketplace_ledger_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
+    seller_order_id INTEGER NOT NULL UNIQUE REFERENCES seller_orders(id) ON DELETE RESTRICT,
+    seller_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    payment_method TEXT NOT NULL,
+    gross_amount_idr INTEGER NOT NULL,
+    marketplace_fee_idr INTEGER NOT NULL,
+    seller_net_idr INTEGER NOT NULL,
+    settlement_status TEXT NOT NULL DEFAULT 'held',
+    idempotency_key TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    released_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_marketplace_ledger_order ON marketplace_ledger_entries(order_id);
