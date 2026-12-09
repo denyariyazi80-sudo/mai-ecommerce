@@ -13,9 +13,6 @@
     "ACCESS_TOKEN_EXPIRE_MINUTES": "30",
     "MIDTRANS_IS_PRODUCTION": "false"
   },
-  "secrets": {
-    "required": ["JWT_SECRET_KEY", "BANK_ACCOUNT_ENCRYPTION_KEY"]
-  },
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
