@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 
 from sqlalchemy import create_engine, select
@@ -35,8 +36,19 @@ def main() -> int:
             print("This email already belongs to an account; refusing role escalation.", file=sys.stderr)
             return 4
 
+        # username is NOT NULL and unique in the production users table.
+        base_username = re.sub(r"[^a-z0-9_]", "", email.split("@", 1)[0])[:24]
+        if len(base_username) < 4:
+            base_username = "adminuser"
+        username = base_username
+        suffix = 1
+        while db.scalar(select(User.id).where(User.username == username)):
+            username = f"{base_username[:27]}{suffix}"
+            suffix += 1
+
         admin = User(
             email=email,
+            username=username,
             full_name=full_name,
             password_hash=hash_password(password),
             role="admin",
