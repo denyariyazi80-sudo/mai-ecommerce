@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.d1 import D1Database, get_d1
 from app.d1_dependencies import get_current_user_d1
 from app.schemas import CheckoutRequest, OrderItemResponse, OrderResponse, OrderShipmentResponse
+from app.d1_accounting import release_completed_order_proceeds
 
 router = APIRouter(tags=["D1 checkout and buyer orders"])
 
@@ -291,6 +292,7 @@ async def cancel_my_order(
         raise HTTPException(status_code=409, detail="Order cancellation failed") from exc
     if not results or not results[0].success or results[0].meta.get("changes", 0) != 1:
         raise HTTPException(status_code=409, detail="Order status changed; cancellation rejected")
+    await release_completed_order_proceeds(db, order["id"])
     updated = await db.first("SELECT * FROM orders WHERE id=?", (order["id"],))
     return await _order_response(db, updated)
 
