@@ -43,12 +43,16 @@ Set secrets through Cloudflare Worker secrets/bindings, never commit them:
 - `CORS_ORIGINS`: explicit HTTPS RAMEIN origin
 - `PAYMENT_FINISH_URL`: HTTPS RAMEIN origin
 - `R2_PUBLIC_BASE_URL`: HTTPS public media base URL
+- `EMAIL_API_KEY`: Resend API key used for password-reset email delivery
+- `EMAIL_FROM`: verified sender identity/domain in Resend, for example `RAMEIN <noreply@your-verified-domain>`
 
 Do not paste credentials or connection strings into chat or Git.
 
-## Required compatibility checks
+## Compatibility check status
 
-Verify the complete import graph and package wheels under the Cloudflare Python Workers runtime. In particular, test `pwdlib[argon2]` and `cryptography`; verify R2 object upload and PostgreSQL connection using the actual Cloudflare bindings. A normal CPython test run does not prove Pyodide compatibility.
+- GitHub Actions has successfully resolved Python Worker dependencies, compiled the backend, imported the FastAPI application, passed all six focused Hyperdrive/R2 adapter tests, and completed `pywrangler deploy --dry-run` using a pinned Wrangler CLI. The dry run bundles the Worker and its Pyodide dependencies without deploying it.
+- `cryptography` is pinned to the Pyodide-available 47.x release; the Worker bundle resolver successfully installed the declared `cryptography` and `pwdlib[argon2]` dependency graph.
+- Live checks are still required after Cloudflare bindings and secrets are configured: verify Worker startup, Fernet encrypt/decrypt, Argon2 hash/verify, Hyperdrive connectivity to Neon, R2 upload/public retrieval, Resend delivery, and Midtrans Sandbox callback flow. A successful dry run does not prove live binding or request behavior.
 
 ## Local checks
 
@@ -62,7 +66,7 @@ uv sync --all-groups
 uv run pywrangler dev --config wrangler.python.jsonc
 ```
 
-The GitHub workflow runs dependency resolution, Python compilation, application/Worker imports, and focused database-adapter tests. A passing CI run or Worker startup is not a production-readiness sign-off. Test health, database readiness, registration, login, product catalogue, seller approval, product creation, R2 upload, cart, checkout, order management, and admin flows before switching the frontend proxy.
+The GitHub workflow runs dependency resolution, Python compilation, FastAPI import, six focused database-adapter tests, and a no-deploy Python Worker bundle dry run. A passing CI run or Worker startup is not a production-readiness sign-off. Test health, database readiness, registration, login, product catalogue, seller approval, product creation, R2 upload, cart, checkout, order management, and admin flows before switching the frontend proxy.
 
 ## Free plan constraint
 
