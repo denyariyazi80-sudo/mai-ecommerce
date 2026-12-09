@@ -41,7 +41,7 @@ def test_d1_all_and_parameters():
 
 def test_d1_first_and_run():
     db = D1Database(FakeBinding())
-    assert asyncio.run(db.first("SELECT id FROM users WHERE id = ?", (7,))) == {"id": 7}
+    assert asyncio.run(db.first("SELECT id FROM users WHERE id = ?", (7,))) == {"id": 7, "email": "buyer@example.test"}
     result = asyncio.run(db.run("UPDATE users SET status = ? WHERE id = ?", ("active", 7)))
     assert result.success is True
     assert result.meta["last_row_id"] == 7
