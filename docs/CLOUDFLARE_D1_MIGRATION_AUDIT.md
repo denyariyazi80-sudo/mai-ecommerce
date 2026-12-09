@@ -1,0 +1,55 @@
+# Cloudflare-native D1 migration audit
+
+Date: 2026-12-09
+Target branch: feature/cloudflare-python-backend
+
+## Verified current state
+
+- `wrangler.jsonc` currently starts `worker/index.js`, a JavaScript Worker that serves Vite assets and proxies API requests to `BACKEND_ORIGIN`.
+- `worker/index.js` returns HTTP 503 for API paths when `BACKEND_ORIGIN` is absent or invalid. This explains the observed login error.
+- `backend/app/main.py` contains the existing FastAPI application and all marketplace routers.
+- `backend/app/db.py` creates synchronous SQLAlchemy engines and sessions. In production it expects a Cloudflare Hyperdrive binding and uses PostgreSQL via `pg8000`.
+- `pyproject.toml` already lists FastAPI and Cloudflare Python Workers runtime packages, but this is only dependency scaffolding; it is not currently the Wrangler entrypoint.
+- `backend/app/api/media.py` already contains an R2 binding path using `request.scope["env"].RAMEIN_MEDIA`.
+- Existing deployment workflow builds/deploys the JavaScript Worker and frontend assets. It does not deploy the FastAPI application as a Python Worker.
+- The current source therefore is not a complete Cloudflare-native D1 deployment.
+
+## Target architecture
+
+- One Cloudflare Python Worker running the existing FastAPI app.
+- Static frontend assets served through the same Worker using the ASSETS binding.
+- Cloudflare D1 binding named `DB`.
+- Cloudflare R2 binding named `RAMEIN_MEDIA`.
+- Worker secrets for JWT, bank-account encryption, and payment provider credentials.
+- No Render, Neon, external PostgreSQL, or Hyperdrive in the target architecture.
+
+## Critical compatibility constraint
+
+The current API routers depend on SQLAlchemy `Session` operations, synchronous transactions, ORM relationships, and PostgreSQL-oriented behavior. Cloudflare D1 is accessed through its Worker binding API (`prepare/bind/first/all/run/batch`), not through a TCP SQLite/PostgreSQL connection string. Merely adding a D1 binding or changing `DATABASE_URL` will not make the existing SQLAlchemy sessions work.
+
+A D1-native persistence adapter or repository layer must be implemented and the API routers migrated to it. SQL semantics and transaction boundaries must be checked endpoint-by-endpoint. D1 does not support arbitrary SQL transaction-control statements through prepared statements; use the documented batch/transaction patterns.
+
+## Required implementation phases
+
+1. Add a Python Worker entrypoint using `workers.asgi.entrypoint(app)`; configure Wrangler with `compatibility_flags: ["python_workers"]` and preserve static asset handling.
+2. Implement an async D1 data-access layer around the Python FFI binding. Add tests for parameter binding, row conversion, writes, batches, and errors.
+3. Inventory every model, migration, ORM query, relationship, and transaction. Convert schema/migrations to D1-compatible SQLite SQL and create a repeatable D1 migration runner.
+4. Migrate authentication, users, sellers, catalog, carts, checkout, orders, payments, seller wallet/payout, admin, affiliate, rewards/games, support, ads, and reviews to the D1 layer. Preserve authorization, atomic stock updates, idempotency, and ledger invariants.
+5. Connect R2 media storage and verify uploads/retrieval after deployment.
+6. Add integration tests against local D1/Wrangler and smoke tests against a staging Worker.
+7. Only after all tests pass, change the production Worker entrypoint and deploy. Keep the existing production deployment recoverable until cutover is verified.
+
+## Release gates
+
+- No API route returns the placeholder 503 because of missing `BACKEND_ORIGIN`.
+- `/health`, `/ready`, `/api/v1/docs`, registration, login, and `/api/v1/auth/me` pass on local D1.
+- Buyer-to-seller checkout, stock reservation/decrement, cancellation/restock, payment notification idempotency, seller ledger, and admin actions pass integration tests.
+- R2 upload and public media retrieval pass.
+- No external database URL, Render service, Neon project, or Hyperdrive binding is required at runtime.
+
+## References
+
+- Cloudflare FastAPI on Python Workers: https://developers.cloudflare.com/workers/languages/python/packages/fastapi/
+- Query D1 from Python Workers: https://developers.cloudflare.com/d1/examples/query-d1-from-python-workers/
+- D1 binding API: https://developers.cloudflare.com/d1/worker-api/d1-database/
+- Python Workers FFI: https://developers.cloudflare.com/workers/languages/python/ffi/
