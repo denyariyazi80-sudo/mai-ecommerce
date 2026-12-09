@@ -1,0 +1,116 @@
+-- RAMEIN Cloudflare D1 migration 0002: marketplace foundation.
+-- Mirrors the current SQLAlchemy core model fields; D1-native API routes are
+-- added separately and must use atomic batches for checkout/stock operations.
+
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS stores (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE RESTRICT,
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 2 AND 160),
+    slug TEXT NOT NULL UNIQUE CHECK (length(slug) BETWEEN 3 AND 180),
+    description TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'active',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS ix_stores_owner_user_id ON stores(owner_user_id);
+CREATE INDEX IF NOT EXISTS ix_stores_slug ON stores(slug);
+
+CREATE TABLE IF NOT EXISTS products (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE RESTRICT,
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 2 AND 180),
+    slug TEXT NOT NULL UNIQUE CHECK (length(slug) BETWEEN 3 AND 200),
+    description TEXT NOT NULL DEFAULT '',
+    image_url TEXT,
+    category_name TEXT NOT NULL DEFAULT 'Umum',
+    price_idr INTEGER NOT NULL CHECK (price_idr > 0),
+    stock_quantity INTEGER NOT NULL DEFAULT 0 CHECK (stock_quantity >= 0),
+    status TEXT NOT NULL DEFAULT 'draft',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS ix_products_store_id ON products(store_id);
+CREATE INDEX IF NOT EXISTS ix_products_slug ON products(slug);
+CREATE INDEX IF NOT EXISTS ix_products_status ON products(status);
+
+CREATE TABLE IF NOT EXISTS cart_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity BETWEEN 1 AND 100),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS ix_cart_items_user_id ON cart_items(user_id);
+CREATE INDEX IF NOT EXISTS ix_cart_items_product_id ON cart_items(product_id);
+
+CREATE TABLE IF NOT EXISTS orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    order_number TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'pending',
+    payment_status TEXT NOT NULL DEFAULT 'unpaid',
+    payment_method TEXT NOT NULL DEFAULT 'bank_transfer'
+        CHECK (payment_method IN ('qris', 'bank_transfer', 'ewallet', 'cod')),
+    total_amount_idr INTEGER NOT NULL CHECK (total_amount_idr >= 0),
+    subtotal_amount_idr INTEGER NOT NULL DEFAULT 0 CHECK (subtotal_amount_idr >= 0),
+    discount_amount_idr INTEGER NOT NULL DEFAULT 0 CHECK (discount_amount_idr >= 0),
+    voucher_redemption_id INTEGER,
+    shipping_address TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS ix_orders_user_id ON orders(user_id);
+CREATE INDEX IF NOT EXISTS ix_orders_order_number ON orders(order_number);
+CREATE INDEX IF NOT EXISTS ix_orders_status ON orders(status);
+
+CREATE TABLE IF NOT EXISTS seller_orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
+    store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE RESTRICT,
+    status TEXT NOT NULL DEFAULT 'pending',
+    total_amount_idr INTEGER NOT NULL CHECK (total_amount_idr >= 0),
+    courier_name TEXT,
+    tracking_number TEXT,
+    shipped_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS ix_seller_orders_order_id ON seller_orders(order_id);
+CREATE INDEX IF NOT EXISTS ix_seller_orders_store_id ON seller_orders(store_id);
+
+CREATE TABLE IF NOT EXISTS order_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
+    seller_order_id INTEGER REFERENCES seller_orders(id) ON DELETE SET NULL,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
+    store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE RESTRICT,
+    product_name TEXT NOT NULL,
+    unit_price_idr INTEGER NOT NULL CHECK (unit_price_idr >= 0),
+    quantity INTEGER NOT NULL CHECK (quantity >= 1)
+);
+CREATE INDEX IF NOT EXISTS ix_order_items_order_id ON order_items(order_id);
+CREATE INDEX IF NOT EXISTS ix_order_items_seller_order_id ON order_items(seller_order_id);
+CREATE INDEX IF NOT EXISTS ix_order_items_product_id ON order_items(product_id);
+
+CREATE TABLE IF NOT EXISTS product_reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
+    order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+    title TEXT NOT NULL DEFAULT '',
+    comment TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE(user_id, product_id)
+);
+CREATE INDEX IF NOT EXISTS ix_product_reviews_product_id ON product_reviews(product_id);
+CREATE INDEX IF NOT EXISTS ix_product_reviews_order_id ON product_reviews(order_id);
+CREATE INDEX IF NOT EXISTS ix_product_reviews_user_id ON product_reviews(user_id);
+
+CREATE TABLE IF NOT EXISTS wishlist_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE(user_id, product_id)
+);
+CREATE INDEX IF NOT EXISTS ix_wishlist_items_user_id ON wishlist_items(user_id);
+CREATE INDEX IF NOT EXISTS ix_wishlist_items_product_id ON wishlist_items(product_id);
