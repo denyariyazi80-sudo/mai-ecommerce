@@ -48,11 +48,19 @@ async def checkout(
     db: D1Database = Depends(get_d1),
 ):
     if payload.address_id is not None:
-        raise HTTPException(
-            status_code=501,
-            detail="Saved addresses are not yet migrated to the D1 staging API; provide shipping_address",
+        address = await db.first(
+            "SELECT * FROM buyer_addresses WHERE id=? AND user_id=?",
+            (payload.address_id, user["id"]),
         )
-    shipping_address = (payload.shipping_address or "").strip()
+        if address is None:
+            raise HTTPException(status_code=404, detail="Saved delivery address not found")
+        shipping_address = ", ".join(part for part in [
+            address["recipient_name"], address["phone"], address["address_line"],
+            address["district"], address["city"], address["province"], address["postal_code"],
+            f"Catatan: {address['notes']}" if address["notes"] else "",
+        ] if part)
+    else:
+        shipping_address = (payload.shipping_address or "").strip()
     if len(shipping_address) < 10:
         raise HTTPException(status_code=422, detail="Alamat pengiriman wajib diisi lengkap")
 
