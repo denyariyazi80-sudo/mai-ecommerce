@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.d1 import D1Database, get_d1
 from app.d1_dependencies import get_current_user_d1
 from app.payment_schemas import BankTransferReview, BankTransferSubmissionCreate
+from app.d1_accounting import record_verified_order_payment
 
 router = APIRouter(tags=["D1 bank transfer review"])
 
@@ -146,6 +147,8 @@ async def review_bank_transfer_submission(
     if not results or results[0].meta.get("changes", 0) != 1:
         raise HTTPException(status_code=409, detail="Payment submission has already been reviewed")
     if payload.action == "verify" and results[1].meta.get("changes", 0) == 1:
+        paid_order = await db.first("SELECT * FROM orders WHERE id=?", (row["order_id"],))
+        await record_verified_order_payment(db, paid_order)
         await db.run(
             "UPDATE affiliate_commissions SET status='pending_delivery' WHERE order_id=? AND status='pending_payment'",
             (row["order_id"],),
