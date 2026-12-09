@@ -19,6 +19,11 @@ async def record_verified_order_payment(db: D1Database, order: dict) -> None:
         net = gross - fee
         seller_id = item["seller_user_id"]
         seller_order_id = item["seller_order_id"]
+        wallet_before = await db.first(
+            "SELECT recovery_due_balance_idr FROM seller_wallet_accounts WHERE user_id=?",
+            (seller_id,),
+        )
+        recovery_offset = min(int(wallet_before["recovery_due_balance_idr"]), net) if wallet_before else 0
         sale_key = f"sale-pending-{seller_order_id}"
         statements.extend([
             (
@@ -35,8 +40,8 @@ async def record_verified_order_payment(db: D1Database, order: dict) -> None:
             ),
             (
                 """UPDATE seller_wallet_accounts
-                   SET pending_balance_idr=pending_balance_idr+MAX(0,?-MIN(recovery_due_balance_idr,?)),
-                       recovery_due_balance_idr=recovery_due_balance_idr-MIN(recovery_due_balance_idr,?),
+                   SET pending_balance_idr=pending_balance_idr+?,
+                       recovery_due_balance_idr=recovery_due_balance_idr-?,
                        updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
                    WHERE user_id=? AND EXISTS (
                        SELECT 1 FROM marketplace_ledger_entries
@@ -44,7 +49,7 @@ async def record_verified_order_payment(db: D1Database, order: dict) -> None:
                    ) AND NOT EXISTS (
                        SELECT 1 FROM seller_wallet_ledger WHERE idempotency_key=?
                    )""",
-                (net, net, net, seller_id, seller_order_id, sale_key),
+                (net - recovery_offset, recovery_offset, seller_id, seller_order_id, sale_key),
             ),
             (
                 """INSERT OR IGNORE INTO seller_wallet_ledger
@@ -72,11 +77,11 @@ async def record_verified_order_payment(db: D1Database, order: dict) -> None:
             """INSERT OR IGNORE INTO seller_wallet_ledger
                (wallet_account_id,seller_user_id,entry_type,balance_bucket,amount_idr,
                 source_type,source_id,idempotency_key,description)
-               SELECT id,?,'adjustment','pending',-MIN(recovery_due_balance_idr,?),
+               SELECT id,?,'adjustment','pending',?,
                       'seller_order',?,?,?
-               FROM seller_wallet_accounts WHERE user_id=? AND MIN(recovery_due_balance_idr,?)>0""",
-            (seller_id, net, str(seller_order_id), f"recovery-offset-{seller_order_id}",
-             "Penahanan hasil penjualan untuk kewajiban pemulihan", seller_id, net),
+               FROM seller_wallet_accounts WHERE user_id=? AND ?>0""",
+            (seller_id, -recovery_offset, str(seller_order_id), f"recovery-offset-{seller_order_id}",
+             "Penahanan hasil penjualan untuk kewajiban pemulihan", seller_id, recovery_offset),
         ))
     if statements:
         await db.batch(statements)
