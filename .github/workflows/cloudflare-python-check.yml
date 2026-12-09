@@ -64,4 +64,5 @@ jobs:
           EOF
           cd .ci-python-worker
           uv sync --all-groups
+          npm install --no-save wrangler@4.171.1
           uv run pywrangler deploy --dry-run
