@@ -110,7 +110,7 @@ def test_marketplace_core_tables_exist(d1_schema):
     }
     assert {
         "stores", "products", "cart_items", "orders", "seller_orders",
-        "order_items", "product_reviews", "wishlist_items", "buyer_addresses", "order_cancellations", "order_status_history", "bank_transfer_submissions", "affiliate_profiles", "affiliate_product_links", "affiliate_commissions", "buyer_point_ledger", "buyer_missions", "buyer_game_campaigns", "buyer_game_plays", "support_tickets", "support_messages",
+        "order_items", "product_reviews", "wishlist_items", "buyer_addresses", "order_cancellations", "order_status_history", "bank_transfer_submissions", "affiliate_profiles", "affiliate_product_links", "affiliate_commissions", "buyer_point_ledger", "buyer_missions", "buyer_game_campaigns", "buyer_game_plays", "support_tickets", "support_messages", "seller_wallet_accounts", "seller_wallet_ledger", "seller_payout_bank_accounts", "seller_payout_requests", "marketplace_fee_policies", "marketplace_ledger_entries",
     }.issubset(names)
 
 
