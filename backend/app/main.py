@@ -35,7 +35,8 @@ from app.api.media import router as media_router
 from app.api.ads import router as ads_router
 
 MEDIA_DIR = Path(settings.media_dir).expanduser() if settings.media_dir else Path(__file__).resolve().parents[1] / "media"
-MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+if not settings.cloudflare_workers:
+    MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(
     title="MAI E-Commerce API",
@@ -72,7 +73,8 @@ app.include_router(games_router, prefix="/api/v1")
 app.include_router(support_router, prefix="/api/v1")
 app.include_router(media_router, prefix="/api/v1")
 app.include_router(ads_router, prefix="/api/v1")
-app.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
+if not settings.cloudflare_workers:
+    app.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
 
 app.add_middleware(
     CORSMiddleware,
