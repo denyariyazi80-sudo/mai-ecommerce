@@ -121,6 +121,7 @@ async def update_seller_order_status(
     if result.meta.get("changes", 0) != 1:
         raise HTTPException(status_code=409, detail="Seller order status changed; refresh and retry")
 
+    parent_previous_status = row["order_status"]
     siblings = await db.all(
         "SELECT status FROM seller_orders WHERE order_id=?",
         (row["order_id"],),
@@ -134,9 +135,22 @@ async def update_seller_order_status(
         parent_status = "processing"
     else:
         parent_status = "pending"
-    await db.run(
-        "UPDATE orders SET status=? WHERE id=? AND status NOT IN ('cancelled','completed')",
-        (parent_status, row["order_id"]),
-    )
+    await db.batch([
+        (
+            "UPDATE orders SET status=? WHERE id=? AND status NOT IN ('cancelled','completed')",
+            (parent_status, row["order_id"]),
+        ),
+        (
+            """INSERT INTO order_status_history
+               (order_id, from_status, to_status, changed_by_user_id, note)
+               SELECT ?, ?, ?, ?, ?
+               WHERE ? <> ?""",
+            (
+                row["order_id"], parent_previous_status, parent_status, user["id"],
+                f"Status diperbarui seller toko {store['name']}",
+                parent_status, parent_previous_status,
+            ),
+        ),
+    ])
     updated = await db.first("SELECT * FROM seller_orders WHERE id=?", (seller_order_id,))
     return await _serialize(db, updated)
