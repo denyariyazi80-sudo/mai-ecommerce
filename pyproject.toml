@@ -22,4 +22,5 @@ dev = [
     "workers-py",
     "workers-runtime-sdk",
     "pytest>=8.0,<9.0",
+    "psycopg[binary]>=3.2,<4",
 ]
