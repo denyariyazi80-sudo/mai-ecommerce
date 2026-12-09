@@ -120,3 +120,51 @@ async def review_seller_legal_profile(
     if result.meta.get("changes", 0) != 1:
         raise HTTPException(status_code=409, detail="Legal profile status changed; refresh and retry")
     return {"application_id": application_id, "legal_status": legal_status}
+
+
+@router.get("/dashboard/summary")
+async def admin_dashboard_summary(
+    _admin_user: dict = Depends(_admin),
+    db: D1Database = Depends(get_d1),
+):
+    queries = {
+        "users_total": "SELECT COUNT(*) AS value FROM users",
+        "buyers_total": "SELECT COUNT(*) AS value FROM users WHERE role='buyer'",
+        "sellers_total": "SELECT COUNT(*) AS value FROM users WHERE role='seller'",
+        "seller_applications_pending": "SELECT COUNT(*) AS value FROM seller_applications WHERE status='pending'",
+        "stores_active": "SELECT COUNT(*) AS value FROM stores WHERE status='active'",
+        "products_total": "SELECT COUNT(*) AS value FROM products",
+        "products_active": "SELECT COUNT(*) AS value FROM products WHERE status='active'",
+        "orders_total": "SELECT COUNT(*) AS value FROM orders",
+        "orders_pending": "SELECT COUNT(*) AS value FROM orders WHERE status='pending'",
+        "orders_cancelled": "SELECT COUNT(*) AS value FROM orders WHERE status='cancelled'",
+        "gross_order_value_idr": "SELECT COALESCE(SUM(total_amount_idr),0) AS value FROM orders WHERE status!='cancelled'",
+    }
+    summary = {}
+    for key, sql in queries.items():
+        row = await db.first(sql)
+        summary[key] = int(row["value"] or 0)
+    return summary
+
+
+@router.get("/orders")
+async def admin_list_orders(
+    order_status: str | None = None,
+    limit: int = 50,
+    _admin_user: dict = Depends(_admin),
+    db: D1Database = Depends(get_d1),
+):
+    allowed = {"pending", "processing", "shipped", "completed", "cancelled"}
+    if order_status and order_status not in allowed:
+        raise HTTPException(status_code=422, detail="Invalid order status")
+    if limit < 1 or limit > 100:
+        raise HTTPException(status_code=422, detail="Limit must be between 1 and 100")
+    sql = """SELECT o.*, u.full_name AS buyer_name, u.email AS buyer_email
+             FROM orders o JOIN users u ON u.id=o.user_id"""
+    params = []
+    if order_status:
+        sql += " WHERE o.status=?"
+        params.append(order_status)
+    sql += " ORDER BY o.created_at DESC LIMIT ?"
+    params.append(limit)
+    return await db.all(sql, tuple(params))
