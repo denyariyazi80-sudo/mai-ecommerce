@@ -2,7 +2,7 @@ name: MAI E-Commerce CI
 
 on:
   push:
-    branches: [main, feature/password-reset-flow]
+    branches: [main, feature/password-reset-flow, feature/cloudflare-python-backend]
   pull_request:
     branches: [main]
   workflow_dispatch:
