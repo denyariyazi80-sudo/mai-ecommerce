@@ -6,8 +6,8 @@ import pytest
 from fastapi import HTTPException
 
 from app.d1 import D1Execution
-from app.api import d1_auth
-from app.schemas import LoginRequest, RegisterRequest
+from app.api import d1_auth, d1_sellers_catalog
+from app.schemas import LoginRequest, ProductCreate, ProductStatusUpdate, ProductUpdate, RegisterRequest, StoreCreate
 
 
 class SQLiteD1:
@@ -180,3 +180,51 @@ def test_d1_password_recovery_is_single_use(d1, monkeypatch):
     with pytest.raises(HTTPException) as error:
         asyncio.run(d1_auth.reset_password(reset, d1))
     assert error.value.status_code == 400
+
+
+def test_d1_seller_store_and_product_lifecycle(d1):
+    registration = RegisterRequest(
+        email="seller-flow@example.test", full_name="Seller Flow",
+        password="correct-horse-battery", account_type="seller",
+        business_name="Seller Flow Business", store_name="Seller Flow Store",
+        product_categories=["Fashion"], nib_number="1234567890123",
+        business_entity_type="perorangan", kbli_code="47711",
+        business_address="Jalan Contoh Nomor 123, Bandung",
+    )
+    result = asyncio.run(d1_auth.register(registration, d1))
+    user_id = result.user.id
+    d1.connection.execute("UPDATE users SET role='seller' WHERE id=?", (user_id,))
+    d1.connection.execute(
+        "UPDATE seller_applications SET status='approved' WHERE user_id=?", (user_id,)
+    )
+    d1.connection.commit()
+    user = {"id": user_id, "role": "seller"}
+
+    store = asyncio.run(d1_sellers_catalog.create_store(
+        StoreCreate(name="Toko Seller", slug="toko-seller", description="Toko uji"),
+        user, d1,
+    ))
+    assert store.slug == "toko-seller"
+
+    product = asyncio.run(d1_sellers_catalog.create_seller_product(
+        ProductCreate(
+            name="Produk Uji", slug="produk-uji", price_idr=25000,
+            stock_quantity=3, category_name="Fashion",
+        ),
+        user, d1,
+    ))
+    assert product.status == "draft"
+    assert asyncio.run(d1_sellers_catalog.list_public_products(db=d1)) == []
+
+    published = asyncio.run(d1_sellers_catalog.update_seller_product_status(
+        product.id, ProductStatusUpdate(status="active"), user, d1,
+    ))
+    assert published.status == "active"
+    public_product = asyncio.run(d1_sellers_catalog.get_public_product("produk-uji", d1))
+    assert public_product.id == product.id
+
+    updated = asyncio.run(d1_sellers_catalog.update_seller_product(
+        product.id, ProductUpdate(stock_quantity=0), user, d1,
+    ))
+    assert updated.stock_quantity == 0
+    assert updated.status == "draft"
