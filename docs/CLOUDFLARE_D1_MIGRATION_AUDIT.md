@@ -29,6 +29,13 @@ The current API routers depend on SQLAlchemy `Session` operations, synchronous t
 
 A D1-native persistence adapter or repository layer must be implemented and the API routers migrated to it. SQL semantics and transaction boundaries must be checked endpoint-by-endpoint. D1 does not support arbitrary SQL transaction-control statements through prepared statements; use the documented batch/transaction patterns.
 
+## Progress update (2026-12-09)
+
+- Added `backend/app/d1.py`: asynchronous D1 binding wrapper for parameterized `all`, `first`, `run`, and `batch` calls, plus a FastAPI dependency.
+- Added `backend/tests/test_d1.py`: fake-binding unit tests for the wrapper. These tests have been authored but have not yet been executed in this session.
+- Added `backend/d1_migrations/0001_auth_core.sql`: additive D1 schema for users, password reset tokens, seller applications, seller legal profiles, referral codes, and referral attributions.
+- No existing SQLAlchemy route has been switched to D1 yet. The production Wrangler entrypoint and deployment workflow remain unchanged.
+
 ## Required implementation phases
 
 1. Add a Python Worker entrypoint using `workers.asgi.entrypoint(app)`; configure Wrangler with `compatibility_flags: ["python_workers"]` and preserve static asset handling.
