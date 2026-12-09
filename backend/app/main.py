@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.db import engine
+from app.db import get_engine
 from app.api.auth import router as auth_router
 from app.api.sellers import router as sellers_router
 from app.api.catalog import router as catalog_router
@@ -91,13 +91,18 @@ def health_check() -> dict[str, str]:
 
 
 @app.get("/ready", tags=["health"])
-def readiness_check() -> dict[str, str]:
-    """Database readiness check for deployment health probes."""
+def readiness_check(request: Request) -> dict[str, str]:
+    """Check database connectivity using the request's runtime binding."""
+    engine = None
     try:
+        engine = get_engine(request)
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
-    except SQLAlchemyError as exc:
+    except (SQLAlchemyError, RuntimeError, ValueError) as exc:
         raise HTTPException(status_code=503, detail="Database is not ready") from exc
+    finally:
+        if engine is not None:
+            engine.dispose()
     return {"status": "ready", "database": "connected"}
 
 
@@ -111,6 +116,7 @@ async def add_security_headers(request: Request, call_next):
     if settings.app_env.lower() == "production":
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return response
+
 
 @app.get("/api/v1", tags=["system"])
 def api_root() -> dict[str, str]:
