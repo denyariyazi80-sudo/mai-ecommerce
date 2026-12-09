@@ -176,3 +176,10 @@ def test_review_rating_and_wishlist_uniqueness(d1_schema):
                VALUES (?, ?, ?, ?)""",
             (product_id, order_id, user_id, 6),
         )
+
+
+def test_marketplace_settlement_tracks_recovery_offsets(d1_schema):
+    columns = {
+        row[1] for row in d1_schema.execute("PRAGMA table_info(marketplace_ledger_entries)").fetchall()
+    }
+    assert "recovery_offset_idr" in columns
