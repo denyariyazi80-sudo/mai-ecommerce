@@ -69,3 +69,22 @@ jobs:
           uv sync --all-groups
           npm install --no-save wrangler@4.171.1
           uv run pywrangler deploy --dry-run
+
+      - name: Bundle full marketplace API Worker without deploying
+        run: |
+          mkdir -p .ci-api-worker
+          cp pyproject.toml .ci-api-worker/pyproject.toml
+          cp -R backend .ci-api-worker/backend
+          cat > .ci-api-worker/wrangler.jsonc <<'EOF'
+          {
+            "name": "ramein-api-ci-check",
+            "main": "backend/cloudflare_worker.py",
+            "compatibility_date": "2026-12-09",
+            "compatibility_flags": ["python_workers"],
+            "workers_dev": true
+          }
+          EOF
+          cd .ci-api-worker
+          uv sync --all-groups
+          npm install --no-save wrangler@4.171.1
+          uv run pywrangler deploy --dry-run
