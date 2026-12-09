@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.db import get_engine
+from app.db import get_engine, hyperdrive_db_lock
 from app.api.auth import router as auth_router
 from app.api.sellers import router as sellers_router
 from app.api.catalog import router as catalog_router
@@ -93,13 +93,21 @@ def health_check() -> dict[str, str]:
 
 
 @app.get("/ready", tags=["health"])
-def readiness_check(request: Request) -> dict[str, str]:
+async def readiness_check(request: Request) -> dict[str, str]:
     """Check database connectivity using the request's runtime binding."""
     engine = None
+    env = request.scope.get("env")
+    hyperdrive = getattr(env, "HYPERDRIVE", None) if env is not None else None
     try:
-        engine = get_engine(request)
-        with engine.connect() as connection:
-            connection.execute(text("SELECT 1"))
+        if hyperdrive is not None:
+            async with hyperdrive_db_lock:
+                engine = get_engine(request)
+                with engine.connect() as connection:
+                    connection.execute(text("SELECT 1"))
+        else:
+            engine = get_engine(request)
+            with engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
     except (SQLAlchemyError, RuntimeError, ValueError) as exc:
         raise HTTPException(status_code=503, detail="Database is not ready") from exc
     finally:
