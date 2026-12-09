@@ -145,8 +145,11 @@ async def review_bank_transfer_submission(
     results = await db.batch(statements)
     if not results or results[0].meta.get("changes", 0) != 1:
         raise HTTPException(status_code=409, detail="Payment submission has already been reviewed")
-    if payload.action == "verify" and results[1].meta.get("changes", 0) != 1:
-        raise HTTPException(status_code=409, detail="Order is no longer awaiting payment verification")
+    if payload.action == "verify" and results[1].meta.get("changes", 0) == 1:
+        await db.run(
+            "UPDATE affiliate_commissions SET status='pending_delivery' WHERE order_id=? AND status='pending_payment'",
+            (row["order_id"],),
+        )
     updated = await db.first("SELECT * FROM bank_transfer_submissions WHERE id=?", (submission_id,))
     order = await db.first("SELECT order_number, payment_status FROM orders WHERE id=?", (row["order_id"],))
     return _response(updated, order["order_number"]) | {"payment_status": order["payment_status"]}
