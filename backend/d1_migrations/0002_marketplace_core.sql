@@ -115,3 +115,11 @@ CREATE TABLE IF NOT EXISTS wishlist_items (
 );
 CREATE INDEX IF NOT EXISTS ix_wishlist_items_user_id ON wishlist_items(user_id);
 CREATE INDEX IF NOT EXISTS ix_wishlist_items_product_id ON wishlist_items(product_id);
+
+CREATE TABLE IF NOT EXISTS order_cancellations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL UNIQUE REFERENCES orders(id) ON DELETE RESTRICT,
+    restored_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS ix_order_cancellations_order_id ON order_cancellations(order_id);
