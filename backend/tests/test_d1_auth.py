@@ -6,8 +6,8 @@ import pytest
 from fastapi import HTTPException
 
 from app.d1 import D1Execution
-from app.api import d1_auth, d1_sellers_catalog
-from app.schemas import LoginRequest, ProductCreate, ProductStatusUpdate, ProductUpdate, RegisterRequest, StoreCreate
+from app.api import d1_auth, d1_sellers_catalog, d1_cart
+from app.schemas import CartItemCreate, CartItemUpdate, LoginRequest, ProductCreate, ProductStatusUpdate, ProductUpdate, RegisterRequest, StoreCreate
 
 
 class SQLiteD1:
@@ -228,3 +228,51 @@ def test_d1_seller_store_and_product_lifecycle(d1):
     ))
     assert updated.stock_quantity == 0
     assert updated.status == "draft"
+
+
+def test_d1_cart_and_wishlist_lifecycle(d1):
+    buyer_id = d1.connection.execute(
+        "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
+        ("buyer-cart@example.test", "buyer_cart", "Buyer Cart", "hash"),
+    ).lastrowid
+    seller_id = d1.connection.execute(
+        "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
+        ("seller-cart@example.test", "seller_cart", "Seller Cart", "hash"),
+    ).lastrowid
+    store_id = d1.connection.execute(
+        "INSERT INTO stores(owner_user_id, name, slug) VALUES (?, ?, ?)",
+        (seller_id, "Toko Cart", "toko-cart"),
+    ).lastrowid
+    product_id = d1.connection.execute(
+        """INSERT INTO products(store_id, name, slug, price_idr, stock_quantity, status)
+           VALUES (?, ?, ?, ?, ?, 'active')""",
+        (store_id, "Produk Cart", "produk-cart", 15000, 10),
+    ).lastrowid
+    d1.connection.commit()
+    buyer = {"id": buyer_id, "role": "buyer"}
+
+    cart = asyncio.run(d1_cart.add_cart_item(
+        CartItemCreate(product_id=product_id, quantity=2), buyer, d1
+    ))
+    assert cart.total_quantity == 2
+    assert cart.total_amount_idr == 30000
+
+    cart = asyncio.run(d1_cart.update_cart_item(
+        product_id, CartItemUpdate(quantity=4), buyer, d1
+    ))
+    assert cart.total_quantity == 4
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(d1_cart.update_cart_item(
+            product_id, CartItemUpdate(quantity=11), buyer, d1
+        ))
+    assert error.value.status_code == 409
+
+    saved = asyncio.run(d1_cart.add_to_wishlist(product_id, buyer, d1))
+    assert saved.product_id == product_id
+    with pytest.raises(HTTPException) as duplicate:
+        asyncio.run(d1_cart.add_to_wishlist(product_id, buyer, d1))
+    assert duplicate.value.status_code == 409
+
+    asyncio.run(d1_cart.remove_from_wishlist(product_id, buyer, d1))
+    asyncio.run(d1_cart.remove_cart_item(product_id, buyer, d1))
+    assert asyncio.run(d1_cart.get_cart(buyer, d1)).total_quantity == 0
