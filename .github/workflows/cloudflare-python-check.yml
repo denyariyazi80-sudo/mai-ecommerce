@@ -41,5 +41,12 @@ jobs:
         working-directory: backend
         run: uv run --project .. python -c "from app.main import app; print(app.title)"
 
+      - name: Verify Cloudflare Worker entrypoint imports
+        run: uv run python -c "from backend.cloudflare_worker import Default; print(Default)"
+
+      - name: Run Cloudflare database adapter tests
+        working-directory: backend
+        run: uv run --project .. pytest -q tests/test_cloudflare_db.py
+
       - name: Verify PyWrangler CLI
         run: uv run pywrangler dev --help
