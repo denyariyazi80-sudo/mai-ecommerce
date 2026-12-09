@@ -348,6 +348,7 @@ CREATE TABLE IF NOT EXISTS marketplace_ledger_entries (
     gross_amount_idr INTEGER NOT NULL,
     marketplace_fee_idr INTEGER NOT NULL,
     seller_net_idr INTEGER NOT NULL,
+    recovery_offset_idr INTEGER NOT NULL DEFAULT 0 CHECK (recovery_offset_idr >= 0),
     settlement_status TEXT NOT NULL DEFAULT 'held',
     idempotency_key TEXT NOT NULL UNIQUE,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
