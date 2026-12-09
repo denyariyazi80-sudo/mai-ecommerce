@@ -66,13 +66,13 @@ def d1(monkeypatch):
 
 def test_d1_register_buyer_and_login(d1):
     payload = RegisterRequest(
-        email="buyer@example.test",
+        email="buyer@example.com",
         full_name="Buyer Test",
         password="correct-horse-battery",
         username="buyer_test",
     )
     registered = asyncio.run(d1_auth.register(payload, d1))
-    assert registered.user.email == "buyer@example.test"
+    assert registered.user.email == "buyer@example.com"
     assert registered.user.username == "buyer_test"
     assert registered.access_token == f"token:{registered.user.id}"
 
@@ -84,7 +84,7 @@ def test_d1_register_buyer_and_login(d1):
 
 def test_d1_register_seller_creates_application_and_legal_profile(d1):
     payload = RegisterRequest(
-        email="seller@example.test",
+        email="seller@example.com",
         full_name="Seller Test",
         phone="+628123456789",
         password="correct-horse-battery",
@@ -117,25 +117,25 @@ def test_d1_register_seller_creates_application_and_legal_profile(d1):
 
 def test_d1_registration_is_atomic_when_username_conflicts(d1):
     first = RegisterRequest(
-        email="first@example.test", username="same_name",
+        email="first@example.com", username="same_name",
         full_name="First User", password="correct-horse-battery",
     )
     asyncio.run(d1_auth.register(first, d1))
     second = RegisterRequest(
-        email="second@example.test", username="same_name",
+        email="second@example.com", username="same_name",
         full_name="Second User", password="correct-horse-battery",
     )
     with pytest.raises(HTTPException) as error:
         asyncio.run(d1_auth.register(second, d1))
     assert error.value.status_code == 409
     assert asyncio.run(d1.first(
-        "SELECT id FROM users WHERE email = ?", ("second@example.test",)
+        "SELECT id FROM users WHERE email = ?", ("second@example.com",)
     )) is None
 
 
 def test_d1_referral_attribution_is_created_atomically(d1):
     referrer = RegisterRequest(
-        email="referrer@example.test", full_name="Referrer",
+        email="referrer@example.com", full_name="Referrer",
         password="correct-horse-battery",
     )
     referrer_result = asyncio.run(d1_auth.register(referrer, d1))
@@ -143,7 +143,7 @@ def test_d1_referral_attribution_is_created_atomically(d1):
         "SELECT code FROM referral_codes WHERE user_id = ?", (referrer_result.user.id,)
     ))["code"]
     referred = RegisterRequest(
-        email="referred@example.test", full_name="Referred",
+        email="referred@example.com", full_name="Referred",
         password="correct-horse-battery", referral_code=code,
     )
     result = asyncio.run(d1_auth.register(referred, d1))
@@ -159,12 +159,12 @@ def test_d1_referral_attribution_is_created_atomically(d1):
 def test_d1_password_recovery_is_single_use(d1, monkeypatch):
     monkeypatch.setattr(d1_auth.settings, "app_env", "development")
     payload = RegisterRequest(
-        email="recover@example.test", full_name="Recover User",
+        email="recover@example.com", full_name="Recover User",
         password="original-password",
     )
     asyncio.run(d1_auth.register(payload, d1))
     recovery = asyncio.run(d1_auth.forgot_password(
-        d1_auth.ForgotPasswordRequest(email="recover@example.test"), d1
+        d1_auth.ForgotPasswordRequest(email="recover@example.com"), d1
     ))
     assert recovery.development_token
 
@@ -177,7 +177,7 @@ def test_d1_password_recovery_is_single_use(d1, monkeypatch):
     logged_in = asyncio.run(d1_auth.login(
         LoginRequest(username="recover", password="replacement-password"), d1
     ))
-    assert logged_in.user.email == "recover@example.test"
+    assert logged_in.user.email == "recover@example.com"
 
     with pytest.raises(HTTPException) as error:
         asyncio.run(d1_auth.reset_password(reset, d1))
@@ -186,7 +186,7 @@ def test_d1_password_recovery_is_single_use(d1, monkeypatch):
 
 def test_d1_seller_store_and_product_lifecycle(d1):
     registration = RegisterRequest(
-        email="seller-flow@example.test", full_name="Seller Flow",
+        email="seller-flow@example.com", full_name="Seller Flow",
         password="correct-horse-battery", account_type="seller",
         business_name="Seller Flow Business", store_name="Seller Flow Store",
         product_categories=["Fashion"], nib_number="1234567890123",
@@ -235,11 +235,11 @@ def test_d1_seller_store_and_product_lifecycle(d1):
 def test_d1_cart_and_wishlist_lifecycle(d1):
     buyer_id = d1.connection.execute(
         "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
-        ("buyer-cart@example.test", "buyer_cart", "Buyer Cart", "hash"),
+        ("buyer-cart@example.com", "buyer_cart", "Buyer Cart", "hash"),
     ).lastrowid
     seller_id = d1.connection.execute(
         "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
-        ("seller-cart@example.test", "seller_cart", "Seller Cart", "hash"),
+        ("seller-cart@example.com", "seller_cart", "Seller Cart", "hash"),
     ).lastrowid
     store_id = d1.connection.execute(
         "INSERT INTO stores(owner_user_id, name, slug) VALUES (?, ?, ?)",
@@ -283,11 +283,11 @@ def test_d1_cart_and_wishlist_lifecycle(d1):
 def test_d1_review_requires_completed_purchase_and_is_unique(d1):
     buyer_id = d1.connection.execute(
         "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
-        ("review-buyer@example.test", "review_buyer", "Review Buyer", "hash"),
+        ("review-buyer@example.com", "review_buyer", "Review Buyer", "hash"),
     ).lastrowid
     seller_id = d1.connection.execute(
         "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
-        ("review-seller@example.test", "review_seller", "Review Seller", "hash"),
+        ("review-seller@example.com", "review_seller", "Review Seller", "hash"),
     ).lastrowid
     store_id = d1.connection.execute(
         "INSERT INTO stores(owner_user_id, name, slug) VALUES (?, ?, ?)",
@@ -337,11 +337,11 @@ def test_d1_review_requires_completed_purchase_and_is_unique(d1):
 def test_d1_checkout_and_cancel_restores_stock_once(d1):
     buyer_id = d1.connection.execute(
         "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
-        ("checkout-buyer@example.test", "checkout_buyer", "Checkout Buyer", "hash"),
+        ("checkout-buyer@example.com", "checkout_buyer", "Checkout Buyer", "hash"),
     ).lastrowid
     seller_id = d1.connection.execute(
         "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
-        ("checkout-seller@example.test", "checkout_seller", "Checkout Seller", "hash"),
+        ("checkout-seller@example.com", "checkout_seller", "Checkout Seller", "hash"),
     ).lastrowid
     store_id = d1.connection.execute(
         "INSERT INTO stores(owner_user_id, name, slug) VALUES (?, ?, ?)",
@@ -389,11 +389,11 @@ def test_d1_checkout_and_cancel_restores_stock_once(d1):
 def test_d1_checkout_rejects_insufficient_stock_without_partial_order(d1):
     buyer_id = d1.connection.execute(
         "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
-        ("low-stock-buyer@example.test", "low_stock_buyer", "Low Stock Buyer", "hash"),
+        ("low-stock-buyer@example.com", "low_stock_buyer", "Low Stock Buyer", "hash"),
     ).lastrowid
     seller_id = d1.connection.execute(
         "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
-        ("low-stock-seller@example.test", "low_stock_seller", "Low Stock Seller", "hash"),
+        ("low-stock-seller@example.com", "low_stock_seller", "Low Stock Seller", "hash"),
     ).lastrowid
     store_id = d1.connection.execute(
         "INSERT INTO stores(owner_user_id, name, slug) VALUES (?, ?, ?)",
@@ -424,8 +424,9 @@ def test_d1_checkout_rejects_insufficient_stock_without_partial_order(d1):
 def test_d1_saved_address_default_and_checkout(d1):
     buyer_id = d1.connection.execute(
         "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
-        ("address-buyer@example.test", "address_buyer", "Address Buyer", "hash"),
+        ("address-buyer@example.com", "address_buyer", "Address Buyer", "hash"),
     ).lastrowid
+    d1.connection.commit()
     buyer = {"id": buyer_id, "role": "buyer"}
     first = BuyerAddressCreate(
         recipient_name="Pembeli Uji", phone="+628123456789",
@@ -448,7 +449,7 @@ def test_d1_saved_address_default_and_checkout(d1):
 
     seller_id = d1.connection.execute(
         "INSERT INTO users(email, username, full_name, password_hash) VALUES (?, ?, ?, ?)",
-        ("address-seller@example.test", "address_seller", "Address Seller", "hash"),
+        ("address-seller@example.com", "address_seller", "Address Seller", "hash"),
     ).lastrowid
     store_id = d1.connection.execute(
         "INSERT INTO stores(owner_user_id, name, slug) VALUES (?, ?, ?)",
