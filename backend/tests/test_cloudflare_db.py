@@ -59,3 +59,25 @@ def test_local_environment_uses_configured_database(monkeypatch, tmp_path):
             assert connection.exec_driver_sql("SELECT 1").scalar_one() == 1
     finally:
         engine.dispose()
+
+
+def test_cloudflare_native_r2_accepts_public_url_without_s3_credentials():
+    from app.core.config import Settings
+
+    configured = Settings(
+        _env_file=None,
+        cloudflare_workers=True,
+        r2_public_base_url="https://media.example.com",
+    )
+    assert configured.r2_public_base_url == "https://media.example.com"
+
+
+def test_cloudflare_native_r2_rejects_non_https_public_url():
+    from app.core.config import Settings
+
+    with pytest.raises(ValueError, match="R2_PUBLIC_BASE_URL must use HTTPS"):
+        Settings(
+            _env_file=None,
+            cloudflare_workers=True,
+            r2_public_base_url="http://media.example.com",
+        )
