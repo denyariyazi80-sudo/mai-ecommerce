@@ -31,18 +31,13 @@ export default {
           incoming.pathname + incoming.search,
           "https://ramein-api.internal"
         );
-        const headers = new Headers(request.headers);
-        headers.delete("host");
-        headers.set("X-Forwarded-Host", incoming.host);
-        headers.set("X-Forwarded-Proto", "https");
+        // Clone the incoming request for the service binding. This preserves
+        // streamed POST bodies without relying on Node-specific duplex options.
+        const upstream = new Request(target, request);
+        upstream.headers.set("X-Forwarded-Host", incoming.host);
+        upstream.headers.set("X-Forwarded-Proto", "https");
+        upstream.headers.delete("host");
 
-        const upstream = new Request(target, {
-          method: request.method,
-          headers,
-          body: ["GET", "HEAD"].includes(request.method) ? undefined : request.body,
-          ...( ["GET", "HEAD"].includes(request.method) ? {} : { duplex: "half" }),
-          redirect: "manual"
-        });
         const response = await env.BACKEND.fetch(upstream);
         const responseHeaders = new Headers(response.headers);
         responseHeaders.set("Cache-Control", "no-store");
@@ -53,7 +48,8 @@ export default {
           statusText: response.statusText,
           headers: responseHeaders
         });
-      } catch {
+      } catch (error) {
+        console.error("RAMEIN backend proxy failed", error);
         return unavailable();
       }
     }
