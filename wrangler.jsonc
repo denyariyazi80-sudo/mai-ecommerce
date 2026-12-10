@@ -4,9 +4,12 @@
   "main": "worker/index.js",
   "compatibility_date": "2026-12-08",
   "workers_dev": true,
-  "vars": {
-    "BACKEND_ORIGIN": "https://ramein-api.denyariyazi80.workers.dev"
-  },
+  "services": [
+    {
+      "binding": "BACKEND",
+      "service": "ramein-api"
+    }
+  ],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
