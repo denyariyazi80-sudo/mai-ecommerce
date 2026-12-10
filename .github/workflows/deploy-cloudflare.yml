@@ -111,14 +111,14 @@ jobs:
           JWT_SECRET_KEY: ${{ secrets.JWT_SECRET_KEY }}
           BANK_ACCOUNT_ENCRYPTION_KEY: ${{ secrets.BANK_ACCOUNT_ENCRYPTION_KEY }}
         run: |
-          printf '%s' "$JWT_SECRET_KEY" | npx --yes wrangler@4 secret put JWT_SECRET_KEY --config wrangler.api.jsonc
-          printf '%s' "$BANK_ACCOUNT_ENCRYPTION_KEY" | npx --yes wrangler@4 secret put BANK_ACCOUNT_ENCRYPTION_KEY --config wrangler.api.jsonc
+          printf '%s' "$JWT_SECRET_KEY" | npx --yes wrangler@4.172.1 secret put JWT_SECRET_KEY --config wrangler.api.jsonc
+          printf '%s' "$BANK_ACCOUNT_ENCRYPTION_KEY" | npx --yes wrangler@4.172.1 secret put BANK_ACCOUNT_ENCRYPTION_KEY --config wrangler.api.jsonc
 
       - name: Deploy frontend Worker
         if: steps.cloudflare_credentials.outputs.available == 'true'
         run: |
           git checkout -- wrangler.jsonc
-          npx --yes wrangler@4 deploy
+          npx --yes wrangler@4.172.1 deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
