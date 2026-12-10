@@ -240,7 +240,8 @@ function App() {
         body: JSON.stringify({ email: recoveryEmail.trim().toLowerCase() }),
       })
       setRecoveryMode('reset')
-      setRecoveryMessage(data?.message || 'Jika email terdaftar, instruksi pemulihan telah dikirim. Periksa inbox dan folder spam.')
+      if (data?.development_token) setRecoveryToken(data.development_token)
+      setRecoveryMessage(data?.development_token ? 'Mode development: token pemulihan ditampilkan otomatis. Di production, periksa inbox dan folder spam.' : (data?.message || 'Jika email terdaftar, instruksi pemulihan telah dikirim. Periksa inbox dan folder spam.'))
     } catch (error) {
       setRecoveryMessage(error instanceof Error ? error.message : 'Permintaan reset password gagal. Coba kembali.')
     } finally {
