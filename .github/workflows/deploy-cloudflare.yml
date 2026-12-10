@@ -94,8 +94,6 @@ jobs:
         if: steps.cloudflare_credentials.outputs.available == 'true'
         run: |
           sed -i "s|REPLACE_WITH_HYPERDRIVE_CONFIG_ID|$CLOUDFLARE_HYPERDRIVE_ID|" wrangler.api.jsonc
-          # Pywrangler resolves Python compatibility from the default Wrangler config.
-          # Temporarily make the backend config the default for this deployment.
           cp wrangler.api.jsonc wrangler.jsonc
           uv run --all-groups pywrangler deploy
         env:
@@ -133,10 +131,11 @@ jobs:
           check_endpoint() {
             url="$1"
             label="$2"
+            expected="$3"
             body_file="$(mktemp)"
             status="$(curl --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 --output "$body_file" --write-out '%{http_code}' "$url")"
-            if [ "$status" != "200" ]; then
-              echo "::error::$label returned HTTP $status; expected HTTP 200"
+            if [ "$status" != "$expected" ]; then
+              echo "::error::$label returned HTTP $status; expected HTTP $expected"
               cat "$body_file"
               rm -f "$body_file"
               exit 1
@@ -146,9 +145,10 @@ jobs:
             echo
             rm -f "$body_file"
           }
-          check_endpoint "$RAMEIN_URL/" "Public frontend"
-          check_endpoint "$RAMEIN_API_URL/health" "Direct FastAPI health"
-          check_endpoint "$RAMEIN_API_URL/api/v1" "Direct API v1"
-          check_endpoint "$RAMEIN_API_URL/ready" "Direct Neon/Hyperdrive readiness"
-          check_endpoint "$RAMEIN_URL/health" "Frontend edge proxy health"
-          check_endpoint "$RAMEIN_URL/ready" "Frontend edge proxy database readiness"
+          check_endpoint "$RAMEIN_URL/" "Public frontend" "200"
+          check_endpoint "$RAMEIN_API_URL/health" "Direct FastAPI health" "200"
+          check_endpoint "$RAMEIN_API_URL/api/v1" "Direct API v1" "200"
+          check_endpoint "$RAMEIN_API_URL/ready" "Direct Neon/Hyperdrive readiness" "200"
+          check_endpoint "$RAMEIN_URL/health" "Frontend edge proxy health" "200"
+          check_endpoint "$RAMEIN_URL/api/v1" "Frontend edge proxy API" "200"
+          check_endpoint "$RAMEIN_URL/api/v1/auth/login" "Frontend edge proxy login route (GET must be rejected by API)" "405"
