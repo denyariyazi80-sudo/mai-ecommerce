@@ -16,7 +16,9 @@ import { RameinBrand, RameinMark } from './RameinBrand'
 import { ArrowRight, Gamepad2, Gift, Heart, Loader2, LogOut, Search, ShoppingBag, Sparkles, Store, TicketPercent, Truck, UserRound, Users, X } from 'lucide-react'
 
 // Production API calls go directly to the FastAPI Worker. This avoids an unnecessary edge-to-edge proxy hop and makes API routing explicit; local development remains same-origin.
-const API = import.meta.env.PROD ? 'https://ramein-api.denyariyazi80.workers.dev' : ''
+// Keep production API calls same-origin: the RAMEIN edge Worker securely proxies /api/* to the FastAPI Worker.
+// Local Vite development uses the /api proxy configured in vite.config.ts.
+const API = ''
 type User = { id: number; email: string; username: string; full_name: string; role: string; status: string }
 type Product = { id: number; store_id: number; name: string; slug: string; description: string; image_url?: string | null; category_name: string; price_idr: number; stock_quantity: number; status: string }
 type Cart = { items: { product_id: number; product_name: string; unit_price_idr: number; quantity: number; line_total_idr: number }[]; total_quantity: number; total_amount_idr: number }
@@ -223,7 +225,7 @@ function App() {
     } catch (error) {
       const rawMessage = error instanceof Error ? error.message : ''
       const message = /failed to fetch|networkerror|load failed/i.test(rawMessage)
-        ? 'Server belum dapat dihubungi. Pastikan backend MAI E-Commerce berjalan di port 8000 dan coba kembali.'
+        ? 'Server RAMEIN belum merespons. Periksa koneksi backend dan coba kembali.'
         : rawMessage || 'Pendaftaran atau login gagal. Periksa data yang diisi.'
       setNotice(message)
     }
