@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ramein-shell-v1';
+const CACHE_NAME = 'ramein-shell-v2';
 const APP_SHELL = ['/', '/manifest.webmanifest', '/ramein.svg'];
 
 self.addEventListener('install', (event) => {
@@ -23,25 +23,17 @@ self.addEventListener('fetch', (event) => {
   // Never cache API responses or authenticated/private application data.
   if (url.pathname.startsWith('/api/')) return;
 
-  if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).then((response) => {
-      if (response.ok) {
-        const copy = response.clone();
-        void caches.open(CACHE_NAME).then((cache) => cache.put('/', copy));
-      }
-      return response;
-    }).catch(async () => (await caches.match('/')) || Response.error()));
-    return;
-  }
-
-  event.respondWith(caches.match(request).then((cached) => {
-    if (cached) return cached;
-    return fetch(request).then((response) => {
-      if (response.ok && response.type === 'basic') {
-        const copy = response.clone();
-        void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-      }
-      return response;
-    });
+  // Always prefer the current production shell and hashed assets. Fall back
+  // to the cached copy only when the network is unavailable.
+  event.respondWith(fetch(request).then((response) => {
+    if (response.ok && response.type === 'basic') {
+      const copy = response.clone();
+      const cacheKey = request.mode === 'navigate' ? '/' : request;
+      void caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, copy));
+    }
+    return response;
+  }).catch(async () => {
+    const cacheKey = request.mode === 'navigate' ? '/' : request;
+    return (await caches.match(cacheKey)) || Response.error();
   }));
 });
