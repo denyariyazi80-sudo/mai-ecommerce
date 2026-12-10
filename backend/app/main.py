@@ -2,6 +2,7 @@ from fastapi import FastAPI, HTTPException, Request
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from pathlib import Path
+import logging
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -94,7 +95,7 @@ def health_check() -> dict[str, str]:
 
 @app.get("/ready", tags=["health"])
 async def readiness_check(request: Request) -> dict[str, str]:
-    """Check database connectivity using the request's runtime binding."""
+    """Check database connectivity and convert driver/runtime failures to HTTP 503."""
     engine = None
     env = request.scope.get("env")
     hyperdrive = getattr(env, "HYPERDRIVE", None) if env is not None else None
@@ -108,11 +109,19 @@ async def readiness_check(request: Request) -> dict[str, str]:
             engine = get_engine(request)
             with engine.connect() as connection:
                 connection.execute(text("SELECT 1"))
-    except (SQLAlchemyError, RuntimeError, ValueError) as exc:
-        raise HTTPException(status_code=503, detail="Database is not ready") from exc
+    except Exception as exc:
+        logging.getLogger(__name__).exception("RAMEIN database readiness check failed")
+        # Expose only the exception class, never connection details or credentials.
+        raise HTTPException(
+            status_code=503,
+            detail=f"Database is not ready ({type(exc).__name__})",
+        ) from exc
     finally:
         if engine is not None:
-            engine.dispose()
+            try:
+                engine.dispose()
+            except Exception:
+                logging.getLogger(__name__).exception("RAMEIN database engine disposal failed")
     return {"status": "ready", "database": "connected"}
 
 
