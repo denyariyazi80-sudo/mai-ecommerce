@@ -152,3 +152,15 @@ jobs:
           check_endpoint "$RAMEIN_URL/health" "Frontend edge proxy health" "200"
           check_endpoint "$RAMEIN_URL/api/v1" "Frontend edge proxy API" "200"
           check_endpoint "$RAMEIN_URL/api/v1/auth/login" "Frontend edge proxy login route (GET must be rejected by API)" "405"
+          login_body="$(mktemp)"
+          login_status="$(curl --silent --show-error --retry 2 --retry-all-errors --retry-delay 2 --output "$login_body" --write-out '%{http_code}' --request POST "$RAMEIN_URL/api/v1/auth/login" --header 'Content-Type: application/json' --data '{"username":"ramein-deploy-health-check","password":"not-a-real-password-123"}')"
+          if [ "$login_status" != "401" ]; then
+            echo "::error::POST login probe returned HTTP $login_status; expected HTTP 401 for intentionally invalid test credentials"
+            cat "$login_body"
+            rm -f "$login_body"
+            exit 1
+          fi
+          echo "Frontend edge proxy POST login (database-backed authentication reached): HTTP $login_status"
+          cat "$login_body"
+          echo
+          rm -f "$login_body"
