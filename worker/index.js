@@ -2,11 +2,11 @@
  * RAMEIN edge entrypoint.
  * Same-origin API routes are proxied to FastAPI; all other requests use Vite assets.
  */
-const BACKEND_PATHS = ["/api/", "/health", "/ready", "/media/"];
+const BACKEND_PATHS = ["/api", "/health", "/ready", "/media"];
 
 function isBackendPath(pathname) {
-  return BACKEND_PATHS.some((prefix) =>
-    pathname === prefix.slice(0, -1) || pathname.startsWith(prefix)
+  return BACKEND_PATHS.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
 }
 
