@@ -31,6 +31,9 @@ def _configure_worker_settings() -> None:
     settings.midtrans_is_production = str(_binding("MIDTRANS_IS_PRODUCTION", "false")).lower() == "true"
     settings.payment_finish_url = str(_binding("PAYMENT_FINISH_URL", "https://ramein.denyariyazi80.workers.dev/"))
     settings.access_token_expire_minutes = int(_binding("ACCESS_TOKEN_EXPIRE_MINUTES", "30"))
+    # Email delivery for password recovery uses the Resend API from Workers.
+    settings.email_api_key = _binding("EMAIL_API_KEY")
+    settings.email_from = _binding("EMAIL_FROM")
 
     origins = _binding("CORS_ORIGINS", '["https://ramein.denyariyazi80.workers.dev"]')
     if isinstance(origins, str):
