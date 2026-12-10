@@ -1,6 +1,6 @@
 /**
  * RAMEIN edge entrypoint.
- * Same-origin API routes are proxied to FastAPI; all other requests use Vite assets.
+ * Same-origin API routes use a Cloudflare service binding to FastAPI.
  */
 const BACKEND_PATHS = ["/api", "/health", "/ready", "/media"];
 
@@ -22,38 +22,28 @@ export default {
     const incoming = new URL(request.url);
 
     if (isBackendPath(incoming.pathname)) {
-      if (!env.BACKEND_ORIGIN) return unavailable();
-
-      let backend;
-      try {
-        backend = new URL(env.BACKEND_ORIGIN);
-      } catch {
+      if (!env.BACKEND || typeof env.BACKEND.fetch !== "function") {
         return unavailable();
       }
 
-      if (backend.protocol !== "https:" || backend.username || backend.password ||
-          backend.pathname !== "/" || backend.search || backend.hash) {
-        return unavailable();
-      }
-
-      const target = new URL(incoming.pathname + incoming.search, backend.origin);
-      const headers = new Headers(request.headers);
-      headers.delete("host");
-      headers.set("X-Forwarded-Host", incoming.host);
-      headers.set("X-Forwarded-Proto", "https");
-
       try {
-        const hasBody = !["GET", "HEAD"].includes(request.method);
+        const target = new URL(
+          incoming.pathname + incoming.search,
+          "https://ramein-api.internal"
+        );
+        const headers = new Headers(request.headers);
+        headers.delete("host");
+        headers.set("X-Forwarded-Host", incoming.host);
+        headers.set("X-Forwarded-Proto", "https");
+
         const upstream = new Request(target, {
           method: request.method,
           headers,
-          body: hasBody ? request.body : undefined,
-          // Required by Node's Fetch implementation for streamed request bodies;
-          // harmless in the Cloudflare Workers runtime.
-          ...(hasBody ? { duplex: "half" } : {}),
+          body: ["GET", "HEAD"].includes(request.method) ? undefined : request.body,
+          ...( ["GET", "HEAD"].includes(request.method) ? {} : { duplex: "half" }),
           redirect: "manual"
         });
-        const response = await fetch(upstream);
+        const response = await env.BACKEND.fetch(upstream);
         const responseHeaders = new Headers(response.headers);
         responseHeaders.set("Cache-Control", "no-store");
         responseHeaders.delete("access-control-allow-origin");
