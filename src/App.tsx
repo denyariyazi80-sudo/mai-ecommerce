@@ -33,6 +33,59 @@ const asArray = <T,>(value: unknown): T[] => {
 }
 const money = (value: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value)
 
+function PwaInstallPrompt() {
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
+  const [installed, setInstalled] = useState(() => window.matchMedia('(display-mode: standalone)').matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone))
+  const [helpOpen, setHelpOpen] = useState(false)
+
+  useEffect(() => {
+    const onPrompt = (event: Event) => {
+      event.preventDefault()
+      setInstallPrompt(event as BeforeInstallPromptEvent)
+    }
+    const onInstalled = () => {
+      setInstalled(true)
+      setInstallPrompt(null)
+      setHelpOpen(false)
+    }
+    window.addEventListener('beforeinstallprompt', onPrompt)
+    window.addEventListener('appinstalled', onInstalled)
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt)
+      window.removeEventListener('appinstalled', onInstalled)
+    }
+  }, [])
+
+  if (installed) return null
+
+  const install = async () => {
+    if (!installPrompt) {
+      setHelpOpen(value => !value)
+      return
+    }
+    await installPrompt.prompt()
+    await installPrompt.userChoice
+    setInstallPrompt(null)
+  }
+
+  return (
+    <div className="fixed bottom-5 left-4 z-40 flex max-w-[calc(100vw-2rem)] flex-col items-start gap-2">
+      {helpOpen && <div className="max-w-xs rounded-2xl border border-orange-100 bg-white p-3 text-xs leading-5 text-slate-700 shadow-xl">
+        <p className="font-bold text-mai-forest">Cara memasang RAMEIN</p>
+        <p className="mt-1">Di Chrome Android, buka menu ⋮ lalu pilih <b>Tambahkan ke layar utama</b> atau <b>Instal aplikasi</b>.</p>
+      </div>}
+      <button type="button" onClick={() => void install()} className="flex items-center gap-2 rounded-full bg-mai-forest px-4 py-3 text-sm font-bold text-white shadow-xl ring-2 ring-white">
+        <ShoppingBag size={17}/> Pasang RAMEIN
+      </button>
+    </div>
+  )
+}
+
+type BeforeInstallPromptEvent = Event & {
+  prompt: () => Promise<void>
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
+}
+
 function App() {
   const [products, setProducts] = useState<Product[]>([])
   const [catalogUnavailable, setCatalogUnavailable] = useState(false)
@@ -451,6 +504,7 @@ function App() {
       {ordersOpen && <div className="fixed inset-0 z-50 flex justify-end bg-black/40"><div className="h-full w-full max-w-lg overflow-y-auto bg-white p-5"><div className="flex items-center justify-between border-b pb-4"><h2 className="text-xl font-black text-mai-forest">Pesanan saya</h2><button onClick={() => setOrdersOpen(false)}><X/></button></div>{orders.map(order => <article key={order.order_number} className="border-b py-4"><div className="flex justify-between gap-3"><p className="font-bold">{order.order_number}</p><span className="text-xs font-bold uppercase text-mai-green">{order.status}</span></div><p className="mt-1 text-sm text-slate-500">{order.payment_status} · {order.payment_method.replace('_', ' ')} · {money(order.total_amount_idr)}</p>{(order.discount_amount_idr || 0) > 0 && <p className="mt-1 text-xs font-semibold text-emerald-700">Voucher: hemat {money(order.discount_amount_idr || 0)} dari {money(order.subtotal_amount_idr || 0)}</p>}{manualTransferFallbacks.includes(order.order_number) && order.payment_method === 'bank_transfer' && order.payment_status === 'unpaid' && <BankTransferConfirmation orderNumber={order.order_number} amount={order.total_amount_idr} request={request} notify={setNotice} />}<p className="mt-2 text-xs text-slate-500">{order.items.map(i => `${i.product_name} × ${i.quantity}`).join(', ')}</p>{order.shipments?.length > 0 && <div className="mt-3 space-y-2 rounded-xl bg-slate-50 p-3">{order.shipments.map(shipment => <div key={shipment.store_id} className="text-xs"><p className="font-bold text-mai-forest">Toko #{shipment.store_id} · {shipment.status}</p>{shipment.courier_name ? <p className="mt-1 text-slate-600">Kurir: {shipment.courier_name} · Resi: {shipment.tracking_number}</p> : <p className="mt-1 text-slate-400">Informasi resi belum tersedia.</p>}{shipment.shipped_at && <p className="text-slate-400">Dikirim: {new Date(shipment.shipped_at).toLocaleString('id-ID')}</p>}</div>)}</div>}<div className="mt-3 flex flex-wrap gap-2">{order.payment_method !== 'cod' && order.status === 'pending' && order.payment_status === 'unpaid' && <button onClick={() => void payOrder(order.order_number)} disabled={busy} className="rounded-full bg-mai-forest px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Lanjutkan pembayaran</button>}<button onClick={() => void loadOrderHistory(order.order_number)} disabled={historyLoading === order.order_number} className="rounded-full border border-mai-forest px-3 py-2 text-xs font-bold text-mai-forest disabled:opacity-50">{historyLoading === order.order_number ? 'Memuat...' : 'Riwayat status'}</button>{order.status === 'pending' && order.payment_status === 'unpaid' && <button onClick={() => void cancelOrder(order.order_number)} disabled={busy} className="rounded-full border border-red-200 px-3 py-2 text-xs font-bold text-red-600 disabled:opacity-50">Batalkan pesanan</button>}{['shipped','completed','refunded'].includes(order.status) && <button onClick={async () => { const kind = window.prompt('Ketik RETURN untuk retur barang atau DISPUTE untuk sengketa:'); if (!kind || !['RETURN','DISPUTE'].includes(kind.trim().toUpperCase())) return; const reason = window.prompt('Jelaskan masalah (minimal 10 karakter):'); if (!reason || reason.trim().length < 10) return; const evidence_url = window.prompt('Tautan foto/video bukti (opsional):') || ''; setBusy(true); try { await request(`/orders/${order.order_number}/cases`, { method: 'POST', body: JSON.stringify({ case_type: kind.trim().toUpperCase() === 'RETURN' ? 'return' : 'dispute', reason: reason.trim(), ...(evidence_url.trim() ? { evidence_url: evidence_url.trim() } : {}) }) }); setNotice('Kasus retur/sengketa dikirim ke admin untuk ditinjau.'); } catch (error) { setNotice(error instanceof Error ? error.message : 'Pengajuan kasus gagal'); } finally { setBusy(false); } }} disabled={busy} className="rounded-full border border-blue-200 px-3 py-2 text-xs font-bold text-blue-700 disabled:opacity-50">Ajukan retur / komplain</button>}{order.payment_status === 'paid' && !['cancelled','refunded'].includes(order.status) && <button onClick={async () => { const reason = window.prompt('Jelaskan alasan pengajuan refund (minimal 10 karakter):'); if (!reason || reason.trim().length < 10) return; setBusy(true); try { await request(`/orders/${order.order_number}/refund-requests`, { method: 'POST', body: JSON.stringify({ reason: reason.trim() }) }); setNotice('Pengajuan refund berhasil dikirim untuk ditinjau admin.'); } catch (error) { setNotice(error instanceof Error ? error.message : 'Pengajuan refund gagal'); } finally { setBusy(false); } }} disabled={busy} className="rounded-full border border-amber-300 px-3 py-2 text-xs font-bold text-amber-700 disabled:opacity-50">Ajukan refund</button>}{order.status === 'shipped' && order.shipments?.length > 0 && order.shipments.every(shipment => ['shipped', 'completed', 'cancelled'].includes(shipment.status)) && <button onClick={() => void confirmDelivery(order.order_number)} disabled={busy} className="rounded-full bg-mai-forest px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Konfirmasi barang diterima</button>}</div>{orderHistory[order.order_number] && <ol className="mt-3 space-y-2 border-l-2 border-mai-green pl-3">{orderHistory[order.order_number].map((entry, index) => <li key={entry.created_at + index} className="text-xs"><p className="font-bold text-mai-forest">{entry.to_status}</p><p className="text-slate-500">{entry.note} · {new Date(entry.created_at).toLocaleString('id-ID')}</p></li>)}</ol>}</article>)}{!orders.length && <p className="py-10 text-center text-sm text-slate-500">Belum ada pesanan.</p>}</div></div>}
 
       {sellerOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><div className="w-full max-w-md rounded-3xl bg-white p-6"><div className="mb-5 flex items-center justify-between"><h2 className="text-xl font-black text-mai-forest">Pengajuan seller</h2><button onClick={() => setSellerOpen(false)}><X/></button></div><form onSubmit={e => void applySeller(e)} className="space-y-3"><input required minLength={2} value={sellerForm.business_name} onChange={e => setSellerForm({...sellerForm,business_name:e.target.value,store_name:e.target.value})} placeholder="Nama usaha sesuai legalitas" className="w-full rounded-xl border px-4 py-3 text-sm"/><input required value={sellerForm.product_categories} onChange={e => setSellerForm({...sellerForm,product_categories:e.target.value})} placeholder="Produk yang dijual (contoh: Fashion, Makanan)" className="w-full rounded-xl border px-4 py-3 text-sm"/><input required minLength={8} value={sellerForm.contact_phone} onChange={e => setSellerForm({...sellerForm,contact_phone:e.target.value})} placeholder="Nomor WhatsApp" className="w-full rounded-xl border px-4 py-3 text-sm"/><input required inputMode="numeric" pattern="[0-9]{13}" maxLength={13} value={sellerForm.nib_number} onChange={e => setSellerForm({...sellerForm,nib_number:e.target.value.replace(/\D/g,'').slice(0,13)})} placeholder="NIB (13 digit)" className="w-full rounded-xl border px-4 py-3 text-sm"/><select value={sellerForm.business_entity_type} onChange={e => setSellerForm({...sellerForm,business_entity_type:e.target.value})} className="w-full rounded-xl border px-4 py-3 text-sm"><option value="perorangan">Usaha perorangan</option><option value="pt">PT</option><option value="cv">CV</option><option value="koperasi">Koperasi</option><option value="lainnya">Bentuk usaha lainnya</option></select><input required minLength={5} maxLength={10} pattern="[0-9]{5,10}" value={sellerForm.kbli_code} onChange={e => setSellerForm({...sellerForm,kbli_code:e.target.value.replace(/\D/g,'').slice(0,10)})} placeholder="Kode KBLI (5–10 digit)" className="w-full rounded-xl border px-4 py-3 text-sm"/><textarea required minLength={10} value={sellerForm.business_address} onChange={e => setSellerForm({...sellerForm,business_address:e.target.value})} placeholder="Alamat kegiatan usaha" className="w-full rounded-xl border px-4 py-3 text-sm"/><textarea value={sellerForm.description} onChange={e => setSellerForm({...sellerForm,description:e.target.value})} placeholder="Deskripsi usaha (opsional)" className="w-full rounded-xl border px-4 py-3 text-sm"/><label className="flex gap-2 text-xs"><input type="checkbox" checked={sellerForm.mall_opt_in} onChange={e => setSellerForm({...sellerForm,mall_opt_in:e.target.checked})}/> Minat program RAMEIN Mall / toko pilihan</label><label className="flex gap-2 text-xs"><input type="checkbox" checked={sellerForm.homepage_ads_opt_in} onChange={e => setSellerForm({...sellerForm,homepage_ads_opt_in:e.target.checked})}/> Minat iklan produk di halaman depan</label><label className="flex gap-2 text-xs"><input type="checkbox" checked={sellerForm.game_promotion_opt_in} onChange={e => setSellerForm({...sellerForm,game_promotion_opt_in:e.target.checked})}/> Minat promosi produk dalam game/misi</label><div className="border-t border-orange-200 pt-2"><p className="mb-2 text-xs font-bold text-slate-700">Agenda kegiatan yang diminati</p>{[['bazaar','Bazar / pameran'],['flash_sale','Flash sale / kampanye promo'],['live_shopping','Live shopping'],['seasonal_campaign','Kampanye hari besar / musiman']].map(([value,label]) => <label key={value} className="mb-1 flex gap-2 text-xs"><input type="checkbox" checked={sellerForm.event_interests.includes(value)} onChange={e => setSellerForm({...sellerForm,event_interests:e.target.checked ? [...sellerForm.event_interests,value] : sellerForm.event_interests.filter(item => item !== value)})}/>{label}</label>)}</div><p className="text-xs text-slate-500">Pilihan promosi dicatat sebagai minat. Biaya, jadwal, kurasi, dan persetujuan akan dikonfirmasi terpisah.</p><button disabled={busy} className="w-full rounded-full bg-mai-forest py-3 font-bold text-white">Kirim pengajuan & NIB</button><p className="text-xs text-slate-500">NIB dan data usaha wajib diisi. Admin akan memeriksa legalitas sebelum menyetujui seller.</p></form></div></div>}
+      <PwaInstallPrompt />
       {user && <button onClick={() => { setOrdersOpen(true); void request('/orders').then(setOrders).catch(e => setNotice(e.message)) }} className="fixed bottom-5 right-5 z-30 flex items-center gap-2 rounded-full bg-mai-green px-5 py-3 text-sm font-bold text-white shadow-xl"><UserRound size={17}/> Pesanan saya</button>}
     </main>
   )
