@@ -230,7 +230,7 @@ function App() {
     return () => { active = false }
   }, [request])
 
-  const categories = useMemo(() => ['Semua', ...Array.from(new Set(products.map(p => p.category_name))).sort()], [products])
+  const categories = useMemo(() => ['Semua', ...Array.from(new Set([...['Fashion', 'Makanan & Minuman', 'Kecantikan', 'Kesehatan', 'Rumah Tangga', 'Elektronik', 'Ibu & Anak', 'Hobi & Olahraga', 'Otomotif', 'Jasa & Lainnya'], ...products.map(p => p.category_name).filter(Boolean)])).sort((a, b) => a.localeCompare(b, 'id'))], [products])
 
   async function submitAuth(event: FormEvent) {
     event.preventDefault(); setBusy(true); setNotice('')
