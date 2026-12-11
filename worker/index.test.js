@@ -124,3 +124,33 @@ test("backend redirects are returned without being followed", async () => {
   assert.equal(response.status, 307);
   assert.equal(response.headers.get("location"), "https://login.example.test/");
 });
+
+test("HTML 404 from the service binding falls back to the public FastAPI Worker", async () => {
+  const originalFetch = globalThis.fetch;
+  let fallbackRequest;
+  globalThis.fetch = async (request) => {
+    fallbackRequest = request;
+    return Response.json({ access_token: "registered" }, { status: 201 });
+  };
+
+  try {
+    const response = await worker.fetch(
+      new Request("https://ramein.example.test/api/v1/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: "buyer-test", password: "not-a-real-password" })
+      }),
+      mockEnv(async () => new Response("<html>404 Not Found</html>", {
+        status: 404,
+        headers: { "Content-Type": "text/html" }
+      }))
+    );
+
+    assert.equal(response.status, 201);
+    assert.equal(fallbackRequest.url, "https://ramein-api.denyariyazi80.workers.dev/api/v1/auth/register");
+    assert.equal(fallbackRequest.method, "POST");
+    assert.equal(await response.json().then(body => body.access_token), "registered");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
