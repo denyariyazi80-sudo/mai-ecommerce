@@ -49,25 +49,23 @@ test("health and readiness requests use the public backend", async () => {
 });
 
 test("POST login preserves method, JSON body, and content type", async () => {
+  const originalFetch = globalThis.fetch;
   let forwarded;
   const payload = JSON.stringify({ username: "buyer@example.com", password: "strong-password-123" });
-  const response = await worker.fetch(
-    new Request("https://ramein.example.test/api/v1/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: payload
-    }),
-    mockEnv(async (request) => {
-      forwarded = request;
-      return Response.json({ access_token: "test-token" });
-    })
-  );
-
-  assert.equal(response.status, 200);
-  assert.equal(forwarded.url, "https://ramein-api.internal/api/v1/auth/login");
-  assert.equal(forwarded.method, "POST");
-  assert.equal(forwarded.headers.get("content-type"), "application/json");
-  assert.equal(await forwarded.text(), payload);
+  globalThis.fetch = async (request) => { forwarded = request; return Response.json({ access_token: "test-token" }); };
+  try {
+    const response = await worker.fetch(
+      new Request("https://ramein.example.test/api/v1/auth/login", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: payload
+      }),
+      mockEnv(async () => Response.json({ detail: "binding should not be used" }, { status: 500 }))
+    );
+    assert.equal(response.status, 200);
+    assert.equal(forwarded.url, "https://ramein-api.denyariyazi80.workers.dev/api/v1/auth/login");
+    assert.equal(forwarded.method, "POST");
+    assert.equal(forwarded.headers.get("content-type"), "application/json");
+    assert.equal(await forwarded.text(), payload);
+  } finally { globalThis.fetch = originalFetch; }
 });
 
 test("API requests fall back to the public backend when the service binding is missing", async () => {
@@ -107,56 +105,52 @@ test("non-API routes are served by static assets", async () => {
 });
 
 test("media paths and query strings are preserved", async () => {
+  const originalFetch = globalThis.fetch;
   let forwardedUrl;
-  const response = await worker.fetch(
-    new Request("https://ramein.example.test/media/products/item.webp?download=1"),
-    mockEnv(async (request) => {
-      forwardedUrl = request.url;
-      return new Response("image");
-    })
-  );
-  assert.equal(response.status, 200);
-  assert.equal(forwardedUrl, "https://ramein-api.internal/media/products/item.webp?download=1");
+  globalThis.fetch = async (request) => { forwardedUrl = request.url; return new Response("image"); };
+  try {
+    const response = await worker.fetch(
+      new Request("https://ramein.example.test/media/products/item.webp?download=1"),
+      mockEnv(async () => new Response("unused"))
+    );
+    assert.equal(response.status, 200);
+    assert.equal(forwardedUrl, "https://ramein-api.denyariyazi80.workers.dev/media/products/item.webp?download=1");
+  } finally { globalThis.fetch = originalFetch; }
 });
 
 test("backend redirects are returned without being followed", async () => {
-  const response = await worker.fetch(
-    new Request("https://ramein.example.test/api/v1/auth/login", { method: "POST" }),
-    mockEnv(async () => new Response(null, {
-      status: 307,
-      headers: { Location: "https://login.example.test/" }
-    }))
-  );
-  assert.equal(response.status, 307);
-  assert.equal(response.headers.get("location"), "https://login.example.test/");
-});
-
-test("HTML 404 from the service binding falls back to the public FastAPI Worker", async () => {
   const originalFetch = globalThis.fetch;
-  let fallbackRequest;
-  globalThis.fetch = async (request) => {
-    fallbackRequest = request;
-    return Response.json({ access_token: "registered" }, { status: 201 });
-  };
-
+  globalThis.fetch = async () => new Response(null, {
+    status: 307, headers: { Location: "https://login.example.test/" }
+  });
   try {
     const response = await worker.fetch(
-      new Request("https://ramein.example.test/api/v1/auth/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: "buyer-test", password: "not-a-real-password" })
-      }),
-      mockEnv(async () => new Response("<html>404 Not Found</html>", {
-        status: 404,
-        headers: { "Content-Type": "text/html" }
-      }))
+      new Request("https://ramein.example.test/api/v1/auth/login", { method: "POST" }),
+      mockEnv(async () => new Response(null, { status: 500 }))
     );
+    assert.equal(response.status, 307);
+    assert.equal(response.headers.get("location"), "https://login.example.test/");
+  } finally { globalThis.fetch = originalFetch; }
+});
 
-    assert.equal(response.status, 201);
-    assert.equal(fallbackRequest.url, "https://ramein-api.denyariyazi80.workers.dev/api/v1/auth/register");
-    assert.equal(fallbackRequest.method, "POST");
-    assert.equal(await response.json().then(body => body.access_token), "registered");
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+test("POST register is forwarded to the public FastAPI Worker", async () => {
+  const originalFetch = globalThis.fetch;
+  let forwarded;
+  globalThis.fetch = async (request) => {
+    forwarded = request;
+    return Response.json({ detail: "validation reached" }, { status: 422 });
+  };
+  try {
+    const payload = JSON.stringify({ username: "buyer-test", password: "not-a-real-password" });
+    const response = await worker.fetch(
+      new Request("https://ramein.example.test/api/v1/auth/register", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: payload
+      }),
+      mockEnv(async () => new Response("unused"))
+    );
+    assert.equal(response.status, 422);
+    assert.equal(forwarded.url, "https://ramein-api.denyariyazi80.workers.dev/api/v1/auth/register");
+    assert.equal(forwarded.method, "POST");
+    assert.equal(await forwarded.text(), payload);
+  } finally { globalThis.fetch = originalFetch; }
 });
