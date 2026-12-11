@@ -64,12 +64,31 @@ test("POST login preserves method, JSON body, and content type", async () => {
   assert.equal(await forwarded.text(), payload);
 });
 
-test("API requests fail closed when the service binding is missing", async () => {
-  const request = new Request("https://ramein.example.test/api/v1/auth/login", { method: "POST" });
-  const response = await worker.fetch(request, {
-    ASSETS: { fetch: async () => new Response("unexpected asset") }
-  });
-  assert.equal(response.status, 503);
+test("API requests fall back to the public backend when the service binding is missing", async () => {
+  const originalFetch = globalThis.fetch;
+  let forwarded;
+  globalThis.fetch = async (request) => {
+    forwarded = request;
+    return Response.json({ detail: "Backend authentication service unavailable" }, { status: 503 });
+  };
+
+  try {
+    const request = new Request("https://ramein.example.test/api/v1/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "test-buyer", password: "test-password-123" })
+    });
+    const response = await worker.fetch(request, {
+      ASSETS: { fetch: async () => new Response("unexpected asset") }
+    });
+
+    assert.equal(response.status, 503);
+    assert.equal(forwarded.url, "https://ramein-api.denyariyazi80.workers.dev/api/v1/auth/login");
+    assert.equal(forwarded.method, "POST");
+    assert.equal(forwarded.headers.get("content-type"), "application/json");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("non-API routes are served by static assets", async () => {
