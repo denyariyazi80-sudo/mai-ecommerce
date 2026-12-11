@@ -84,6 +84,31 @@ test("falls back to the public API origin when the service binding returns 503",
   }
 });
 
+test("falls back to the public API origin when the service binding returns a Cloudflare 404", async () => {
+  const originalFetch = globalThis.fetch;
+  let fallbackUrl;
+  globalThis.fetch = async (request) => {
+    fallbackUrl = request.url;
+    return Response.json({ status: "ready", database: "connected" }, { status: 200 });
+  };
+
+  try {
+    const response = await worker.fetch(
+      new Request("https://ramein.example.test/ready"),
+      {
+        API: { fetch: async () => new Response("There is nothing here yet", { status: 404 }) },
+        BACKEND_ORIGIN: "https://api.example.test",
+        ASSETS: { fetch: async () => new Response("unexpected asset") }
+      }
+    );
+    assert.equal(response.status, 200);
+    assert.equal(fallbackUrl, "https://api.example.test/ready");
+    assert.deepEqual(await response.json(), { status: "ready", database: "connected" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("health checks are proxied to FastAPI", async () => {
   const originalFetch = globalThis.fetch;
   let forwardedUrl;
