@@ -18,7 +18,7 @@ test("API requests are proxied through the Cloudflare service binding", async ()
   };
   try {
     const response = await worker.fetch(
-      new Request("https://ramein-api.internal/api/v1/auth/me?view=full", {
+      new Request("https://ramein.denyariyazi80.workers.dev/api/v1/auth/me?view=full", {
         headers: { Authorization: "Bearer test-token" }
       }),
       mockEnv(async (request) => { forwarded = request; return Response.json({ status: "ok" }); })
