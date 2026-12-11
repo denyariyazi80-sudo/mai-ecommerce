@@ -9,37 +9,43 @@ function mockEnv(fetchBackend) {
   };
 }
 
-test("API requests are proxied through the service binding", async () => {
+test("API requests are proxied directly to the public backend", async () => {
+  const originalFetch = globalThis.fetch;
   let forwarded;
-  const response = await worker.fetch(
-    new Request("https://ramein.denyariyazi80.workers.dev/api/v1/auth/me?view=full", {
-      headers: { Authorization: "Bearer test-token" }
-    }),
-    mockEnv(async (request) => {
-      forwarded = request;
-      return Response.json({ status: "ok" });
-    })
-  );
-
-  assert.equal(response.status, 200);
-  assert.equal(forwarded.url, "https://ramein-api.internal/api/v1/auth/me?view=full");
-  assert.equal(forwarded.headers.get("authorization"), "Bearer test-token");
-  assert.equal(forwarded.headers.get("x-forwarded-host"), "ramein.denyariyazi80.workers.dev");
-  assert.equal(response.headers.get("cache-control"), "no-store");
+  globalThis.fetch = async (request) => {
+    forwarded = request;
+    return Response.json({ status: "ok" });
+  };
+  try {
+    const response = await worker.fetch(
+      new Request("https://ramein.denyariyazi80.workers.dev/api/v1/auth/me?view=full", {
+        headers: { Authorization: "Bearer test-token" }
+      }),
+      mockEnv(async () => Response.json({ detail: "binding should not be used" }, { status: 500 }))
+    );
+    assert.equal(response.status, 200);
+    assert.equal(forwarded.url, "https://ramein-api.denyariyazi80.workers.dev/api/v1/auth/me?view=full");
+    assert.equal(forwarded.headers.get("authorization"), "Bearer test-token");
+    assert.equal(forwarded.headers.get("x-forwarded-host"), "ramein.denyariyazi80.workers.dev");
+    assert.equal(response.headers.get("cache-control"), "no-store");
+  } finally { globalThis.fetch = originalFetch; }
 });
 
-test("health and readiness requests use the backend service binding", async () => {
+test("health and readiness requests use the public backend", async () => {
+  const originalFetch = globalThis.fetch;
   const forwarded = [];
-  const env = mockEnv(async (request) => {
+  globalThis.fetch = async (request) => {
     forwarded.push(new URL(request.url).pathname);
     return Response.json({ status: "ok" });
-  });
-
-  for (const path of ["/health", "/ready"]) {
-    const response = await worker.fetch(new Request(`https://ramein.example.test${path}`), env);
-    assert.equal(response.status, 200);
-  }
-  assert.deepEqual(forwarded, ["/health", "/ready"]);
+  };
+  try {
+    const env = mockEnv(async () => Response.json({ detail: "binding should not be used" }, { status: 500 }));
+    for (const path of ["/health", "/ready"]) {
+      const response = await worker.fetch(new Request(`https://ramein.example.test${path}`), env);
+      assert.equal(response.status, 200);
+    }
+    assert.deepEqual(forwarded, ["/health", "/ready"]);
+  } finally { globalThis.fetch = originalFetch; }
 });
 
 test("POST login preserves method, JSON body, and content type", async () => {
