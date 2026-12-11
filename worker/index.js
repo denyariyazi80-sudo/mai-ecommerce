@@ -47,40 +47,31 @@ export default {
       const pathAndQuery = incoming.pathname + incoming.search;
       const serviceTarget = new URL(pathAndQuery, "https://ramein-api.internal");
       const publicTarget = new URL(pathAndQuery, BACKEND_ORIGIN);
-      let serviceError;
+      // Route same-origin API calls directly to the public FastAPI Worker.
+      // This avoids stale/misconfigured service-binding routes returning an
+      // HTML 404 before the request reaches the actual API.
+      try {
+        const upstreamRequest = makeUpstreamRequest(publicTarget, request.clone(), incoming);
+        const response = await fetch(upstreamRequest);
+        if (!(response.status === 404 &&
+          (response.headers.get("content-type") || "").toLowerCase().includes("text/html"))) {
+          return noStore(response);
+        }
+        console.error("RAMEIN public backend returned an HTML 404; trying service binding fallback");
+      } catch (error) {
+        console.error("RAMEIN public backend request failed; trying service binding fallback", error);
+      }
 
       if (env.BACKEND && typeof env.BACKEND.fetch === "function") {
         try {
-          const serviceResponse = await env.BACKEND.fetch(
-            makeUpstreamRequest(serviceTarget, request.clone(), incoming)
-          );
-          // A misrouted service binding can return Cloudflare's HTML 404 page
-          // instead of throwing. Treat that as a binding failure and retry the
-          // same request against the known public FastAPI Worker.
-          const isHtmlNotFound = serviceResponse.status === 404 &&
-            (serviceResponse.headers.get("content-type") || "").includes("text/html");
-          if (!isHtmlNotFound) return noStore(serviceResponse);
-          console.error("RAMEIN service binding returned an HTML 404; trying public backend fallback");
+          const fallbackRequest = makeUpstreamRequest(serviceTarget, request.clone(), incoming);
+          const fallbackResponse = await env.BACKEND.fetch(fallbackRequest);
+          return noStore(fallbackResponse);
         } catch (error) {
-          serviceError = error;
-          console.error("RAMEIN service binding request failed; trying public backend fallback", error);
+          console.error("RAMEIN service binding fallback failed", error);
         }
-      } else {
-        console.error("RAMEIN BACKEND service binding is missing; trying public backend fallback");
       }
-
-      // Fallback keeps login and other API calls available if the service
-      // binding is misconfigured or temporarily unavailable in production.
-      try {
-        const fallbackRequest = makeUpstreamRequest(publicTarget, request.clone(), incoming);
-        return noStore(await fetch(fallbackRequest));
-      } catch (fallbackError) {
-        console.error("RAMEIN public backend fallback failed", {
-          serviceError: serviceError ? String(serviceError) : "binding unavailable",
-          fallbackError
-        });
-        return unavailable();
-      }
+      return unavailable();
     }
 
     return env.ASSETS.fetch(request);
