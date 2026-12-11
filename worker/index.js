@@ -40,16 +40,28 @@ export default {
           redirect: "manual"
         });
         let response;
-        if (env.API && typeof env.API.fetch === "function") {
-          response = await env.API.fetch(upstream);
-        } else {
-          // Backward-compatible fallback for deployments before service binding exists.
-          if (!env.BACKEND_ORIGIN) return unavailable();
+        const fetchFallback = async () => {
+          // Use the public API origin only when the service binding is unavailable.
+          if (!env.BACKEND_ORIGIN) throw new Error("Backend origin is not configured");
           const backend = new URL(env.BACKEND_ORIGIN);
           if (backend.protocol !== "https:" || backend.username || backend.password ||
-              backend.pathname !== "/" || backend.search || backend.hash) return unavailable();
+              backend.pathname !== "/" || backend.search || backend.hash) {
+            throw new Error("Backend origin is invalid");
+          }
           const fallback = new Request(new URL(incoming.pathname + incoming.search, backend.origin), upstream);
-          response = await fetch(fallback);
+          return fetch(fallback);
+        };
+
+        if (env.API && typeof env.API.fetch === "function") {
+          try {
+            response = await env.API.fetch(upstream);
+          } catch {
+            // A stale/misconfigured service binding must not block the healthy
+            // public API origin configured for this Worker.
+            response = await fetchFallback();
+          }
+        } else {
+          response = await fetchFallback();
         }
         const responseHeaders = new Headers(response.headers);
         responseHeaders.set("Cache-Control", "no-store");
