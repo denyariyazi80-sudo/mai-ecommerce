@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" role="img" aria-label="SEHAT">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#CCFBF1"/><stop offset="1" stop-color="#fff"/></linearGradient><filter id="s"><feDropShadow dx="0" dy="12" stdDeviation="12" flood-color="#183B59" flood-opacity=".12"/></filter></defs>
+<rect width="480" height="480" rx="64" fill="url(#g)"/><circle cx="390" cy="85" r="48" fill="#0F9688" opacity=".14"/><circle cx="75" cy="370" r="34" fill="#0F9688" opacity=".13"/>
+<path d="M90 270c0-91 67-165 150-165s150 74 150 165-67 132-150 132S90 361 90 270Z" fill="#0F9688" opacity=".12"/>
+<g filter="url(#s)"><rect x="112" y="115" width="256" height="256" rx="74" fill="#fff"/><text x="240" y="285" text-anchor="middle" font-size="132" font-family="Apple Color Emoji,Segoe UI Emoji,Noto Color Emoji,sans-serif">🩺</text></g>
+<path d="M155 395h170" stroke="#0F9688" stroke-width="10" stroke-linecap="round" opacity=".5"/><text x="240" y="440" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="800" letter-spacing="3" fill="#183B59">SEHAT</text></svg>
