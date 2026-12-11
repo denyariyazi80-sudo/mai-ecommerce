@@ -18,5 +18,11 @@
   },
   "build": {
     "command": "npm run build:cloudflare"
-  }
+  },
+  "services": [
+    {
+      "binding": "API",
+      "service": "ramein-api"
+    }
+  ]
 }
