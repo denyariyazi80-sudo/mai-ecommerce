@@ -75,17 +75,24 @@ function App() {
     const headers = { ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers }
     const init: RequestInit = { ...options, headers }
     let response: Response
+    const primaryUrl = `${API}/api/v1${path}`
     try {
-      response = await fetch(`${API}/api/v1${path}`, init)
+      response = await fetch(primaryUrl, init)
     } catch (primaryError) {
-      // Recover from intermittent direct API/CORS/network failures by retrying
-      // through the same-origin Cloudflare frontend proxy.
+      // Recover from intermittent direct API/CORS/network failures through
+      // the same-origin Cloudflare frontend proxy.
       if (!API) throw primaryError
       try {
         response = await fetch(`/api/v1${path}`, init)
       } catch {
         throw primaryError
       }
+    }
+    // A gateway/edge failure can arrive as an HTTP response (not a rejected
+    // fetch). Retry those transient responses through the same-origin proxy.
+    if (API && (response.status === 502 || response.status === 503 || response.status === 504 ||
+      (response.status === 404 && (response.headers.get('content-type') || '').toLowerCase().includes('text/html')))) {
+      response = await fetch(`/api/v1${path}`, init)
     }
     const rawBody = response.status === 204 ? '' : await response.text()
     let body: any = null
@@ -140,11 +147,18 @@ function App() {
       const profile = await request('/auth/me') as User
       setUser(profile)
       localStorage.setItem('mai_user', JSON.stringify(profile))
-    } catch {
-      localStorage.removeItem('mai_access_token')
-      localStorage.removeItem('mai_user')
-      setToken('')
-      setUser(null)
+    } catch (error) {
+      // Only invalidate credentials when the API explicitly rejects the token.
+      // A temporary network/5xx failure must not erase a valid signed-in session.
+      const message = error instanceof Error ? error.message : ''
+      if (/Permintaan gagal \((401|403)\)/.test(message)) {
+        localStorage.removeItem('mai_access_token')
+        localStorage.removeItem('mai_user')
+        setToken('')
+        setUser(null)
+      } else {
+        setNotice('Koneksi RAMEIN sedang terganggu. Sesi akun tetap disimpan; coba muat ulang beberapa saat lagi.')
+      }
       return
     }
 
