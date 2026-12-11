@@ -24,7 +24,7 @@ test("API requests are proxied through the Cloudflare service binding", async ()
       mockEnv(async (request) => { forwarded = request; return Response.json({ status: "ok" }); })
     );
     assert.equal(response.status, 200);
-    assert.equal(forwarded.url, "https://ramein.example.test/api/v1/auth/me?view=full");
+    assert.equal(forwarded.url, "https://ramein.denyariyazi80.workers.dev/api/v1/auth/me?view=full");
     assert.equal(forwarded.headers.get("authorization"), "Bearer test-token");
     assert.equal(forwarded.headers.get("x-forwarded-host"), "ramein.denyariyazi80.workers.dev");
     assert.equal(response.headers.get("cache-control"), "no-store");
