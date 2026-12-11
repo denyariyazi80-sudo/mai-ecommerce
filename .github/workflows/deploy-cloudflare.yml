@@ -164,3 +164,16 @@ jobs:
           cat "$login_body"
           echo
           rm -f "$login_body"
+
+          register_body="$(mktemp)"
+          register_status="$(curl --silent --show-error --retry 2 --retry-all-errors --retry-delay 2 --output "$register_body" --write-out '%{http_code}' --request POST "$RAMEIN_URL/api/v1/auth/register" --header 'Content-Type: application/json' --data '{}')"
+          if [ "$register_status" != "422" ]; then
+            echo "::error::POST register probe returned HTTP $register_status; expected HTTP 422 for intentionally incomplete test payload"
+            cat "$register_body"
+            rm -f "$register_body"
+            exit 1
+          fi
+          echo "Frontend edge proxy POST register route reached FastAPI validation: HTTP $register_status"
+          cat "$register_body"
+          echo
+          rm -f "$register_body"
