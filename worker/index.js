@@ -51,9 +51,16 @@ export default {
 
       if (env.BACKEND && typeof env.BACKEND.fetch === "function") {
         try {
-          return noStore(await env.BACKEND.fetch(
+          const serviceResponse = await env.BACKEND.fetch(
             makeUpstreamRequest(serviceTarget, request.clone(), incoming)
-          ));
+          );
+          // A misrouted service binding can return Cloudflare's HTML 404 page
+          // instead of throwing. Treat that as a binding failure and retry the
+          // same request against the known public FastAPI Worker.
+          const isHtmlNotFound = serviceResponse.status === 404 &&
+            (serviceResponse.headers.get("content-type") || "").includes("text/html");
+          if (!isHtmlNotFound) return noStore(serviceResponse);
+          console.error("RAMEIN service binding returned an HTML 404; trying public backend fallback");
         } catch (error) {
           serviceError = error;
           console.error("RAMEIN service binding request failed; trying public backend fallback", error);
