@@ -15,10 +15,11 @@ import BankTransferConfirmation from './components/BankTransferConfirmation'
 import { RameinBrand, RameinMark } from './RameinBrand'
 import { ArrowRight, Gamepad2, Gift, Heart, Loader2, LogOut, Search, ShoppingBag, Sparkles, Store, TicketPercent, Truck, UserRound, Users, X } from 'lucide-react'
 
-// Production API calls go directly to the FastAPI Worker. This avoids an unnecessary edge-to-edge proxy hop and makes API routing explicit; local development remains same-origin.
-// Keep production API calls same-origin: the RAMEIN edge Worker securely proxies /api/* to the FastAPI Worker.
-// Local Vite development uses the /api proxy configured in vite.config.ts.
-const API = ''
+// Production calls go directly to the FastAPI Worker. This avoids the failing
+// edge-to-edge Worker service-binding hop. The API Worker explicitly allows the
+// RAMEIN origin through its production CORS_ORIGINS setting.
+// Local Vite development remains same-origin through vite.config.ts.
+const API = import.meta.env.PROD ? 'https://ramein-api.denyariyazi80.workers.dev' : ''
 type User = { id: number; email: string; username: string; full_name: string; role: string; status: string }
 type Product = { id: number; store_id: number; name: string; slug: string; description: string; image_url?: string | null; category_name: string; price_idr: number; stock_quantity: number; status: string }
 type Cart = { items: { product_id: number; product_name: string; unit_price_idr: number; quantity: number; line_total_idr: number }[]; total_quantity: number; total_amount_idr: number }
