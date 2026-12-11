@@ -45,7 +45,7 @@ export default {
 
     if (isBackendPath(incoming.pathname)) {
       const pathAndQuery = incoming.pathname + incoming.search;
-      const serviceTarget = new URL(pathAndQuery, incoming.origin);
+      const serviceTarget = new URL(pathAndQuery, "https://ramein-api.internal");
       const publicTarget = new URL(pathAndQuery, BACKEND_ORIGIN);
       // Prefer the Cloudflare service binding. Calling another Worker through
       // its workers.dev URL from the same zone can be rejected as a self-subrequest.
