@@ -40,6 +40,9 @@ export default {
           redirect: "manual"
         });
         let response;
+        // Clone before the first upstream fetch so POST bodies remain available
+        // if a service binding returns a gateway/server error.
+        const fallbackRequest = upstream.clone();
         const fetchFallback = async () => {
           // Use the public API origin only when the service binding is unavailable.
           if (!env.BACKEND_ORIGIN) throw new Error("Backend origin is not configured");
@@ -48,13 +51,18 @@ export default {
               backend.pathname !== "/" || backend.search || backend.hash) {
             throw new Error("Backend origin is invalid");
           }
-          const fallback = new Request(new URL(incoming.pathname + incoming.search, backend.origin), upstream);
+          const fallback = new Request(new URL(incoming.pathname + incoming.search, backend.origin), fallbackRequest);
           return fetch(fallback);
         };
 
         if (env.API && typeof env.API.fetch === "function") {
           try {
             response = await env.API.fetch(upstream);
+            if (response.status >= 500) {
+              // A binding can respond with 5xx without throwing. Treat that as
+              // unavailable too and retry the configured public API origin.
+              response = await fetchFallback();
+            }
           } catch {
             // A stale/misconfigured service binding must not block the healthy
             // public API origin configured for this Worker.
