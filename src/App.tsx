@@ -72,10 +72,21 @@ function App() {
   const [sellerForm, setSellerForm] = useState({ business_name: '', store_name: '', contact_phone: '', description: '', product_categories: 'Fashion', nib_number: '', business_entity_type: 'perorangan', kbli_code: '', business_address: '', mall_opt_in: false, homepage_ads_opt_in: false, game_promotion_opt_in: false, event_interests: [] as string[] })
 
   const request = useCallback(async (path: string, options: RequestInit = {}) => {
-    const response = await fetch(`${API}/api/v1${path}`, {
-      ...options,
-      headers: { ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers },
-    })
+    const headers = { ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers }
+    const init: RequestInit = { ...options, headers }
+    let response: Response
+    try {
+      response = await fetch(`${API}/api/v1${path}`, init)
+    } catch (primaryError) {
+      // Recover from intermittent direct API/CORS/network failures by retrying
+      // through the same-origin Cloudflare frontend proxy.
+      if (!API) throw primaryError
+      try {
+        response = await fetch(`/api/v1${path}`, init)
+      } catch {
+        throw primaryError
+      }
+    }
     const rawBody = response.status === 204 ? '' : await response.text()
     let body: any = null
     if (rawBody) {
