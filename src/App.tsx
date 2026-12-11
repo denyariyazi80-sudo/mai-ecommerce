@@ -15,10 +15,10 @@ import BankTransferConfirmation from './components/BankTransferConfirmation'
 import { RameinBrand, RameinMark } from './RameinBrand'
 import { ArrowRight, Gamepad2, Gift, Heart, Loader2, LogOut, Search, ShoppingBag, Sparkles, Store, TicketPercent, Truck, UserRound, Users, X } from 'lucide-react'
 
-// Keep browser API calls same-origin. The frontend Worker proxies /api/*
-// through its Cloudflare service binding to FastAPI, avoiding cross-origin
-// browser preflight/CORS failures. Local Vite uses its configured /api proxy.
-const API = ''
+// Production browser requests use the FastAPI Worker directly. The API
+// Worker allows the exact RAMEIN origin via CORS_ORIGINS. This bypasses the
+// failing frontend-to-backend Worker service-binding hop. Local Vite stays same-origin.
+const API = import.meta.env.PROD ? 'https://ramein-api.denyariyazi80.workers.dev' : ''
 type User = { id: number; email: string; username: string; full_name: string; role: string; status: string }
 type Product = { id: number; store_id: number; name: string; slug: string; description: string; image_url?: string | null; category_name: string; price_idr: number; stock_quantity: number; status: string }
 type Cart = { items: { product_id: number; product_name: string; unit_price_idr: number; quantity: number; line_total_idr: number }[]; total_quantity: number; total_amount_idr: number }
