@@ -58,9 +58,11 @@ export default {
         if (env.API && typeof env.API.fetch === "function") {
           try {
             response = await env.API.fetch(upstream);
-            if (response.status >= 500) {
-              // A binding can respond with 5xx without throwing. Treat that as
-              // unavailable too and retry the configured public API origin.
+            if (response.status >= 500 || response.status === 404) {
+              // A stale or misrouted service binding can return a Cloudflare
+              // 404 even while the public API is healthy. Retry the configured
+              // public API origin; its real response (including a real 404)
+              // is returned unchanged.
               response = await fetchFallback();
             }
           } catch {
