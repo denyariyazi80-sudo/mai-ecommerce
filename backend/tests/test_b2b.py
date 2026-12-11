@@ -1,5 +1,8 @@
 from fastapi.testclient import TestClient
 
+from app.db import get_db
+from app.models import Store, User
+
 
 def _register(client: TestClient, email: str, name: str):
     response = client.post("/api/v1/auth/register", json={
