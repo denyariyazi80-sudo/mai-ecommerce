@@ -231,3 +231,36 @@ from app.game_campaign_models import BuyerGameCampaign  # noqa: E402,F401
 from app.support_models import SupportTicket, SupportMessage  # noqa: E402,F401
 
 from app.ad_models import AdSlot, AdCampaign  # noqa: E402,F401
+
+
+class B2BRFQ(Base):
+    __tablename__ = "b2b_rfq_requests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    buyer_user_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    description: Mapped[str] = mapped_column(String(3000), nullable=False, default="")
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    unit: Mapped[str] = mapped_column(String(40), nullable=False, default="pcs")
+    target_price_idr: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    delivery_city: Mapped[str] = mapped_column(String(120), nullable=False)
+    needed_by: Mapped[date | None] = mapped_column(Date(), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="open")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class B2BQuotation(Base):
+    __tablename__ = "b2b_quotations"
+    __table_args__ = (UniqueConstraint("rfq_id", "store_id", name="uq_b2b_quote_rfq_store"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    rfq_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    store_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    seller_user_id: Mapped[int] = mapped_column(Integer, index=True, nullable=False)
+    unit_price_idr: Mapped[int] = mapped_column(Integer, nullable=False)
+    minimum_order_quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    lead_time_days: Mapped[int] = mapped_column(Integer, nullable=False, default=7)
+    notes: Mapped[str] = mapped_column(String(1000), nullable=False, default="")
+    validity_days: Mapped[int] = mapped_column(Integer, nullable=False, default=7)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="sent")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
