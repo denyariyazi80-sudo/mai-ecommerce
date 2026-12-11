@@ -88,19 +88,19 @@ jobs:
           check_json "Frontend homepage" "$FRONTEND/" "200"
           check_json "Backend API root" "$BACKEND/api/v1" "200"
 
-          # Readiness must pass through both the API origin and the public
-          # frontend proxy, and must confirm the database connection.
-          for url in "$BACKEND/ready" "$FRONTEND/ready"; do
-            body="$(mktemp)"
-            status="$(curl --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --max-time 30 -o "$body" -w '%{http_code}' "$url")"
-            echo "Readiness $url: HTTP $status"
-            cat "$body"
-            echo
-            test "$status" = "200"
-            grep -q '"status"[[:space:]]*:[[:space:]]*"ready"' "$body"
-            grep -q '"database"[[:space:]]*:[[:space:]]*"connected"' "$body"
-            rm -f "$body"
-          done
+          # Confirm the backend is ready and its database is connected.
+          body="$(mktemp)"
+          status="$(curl --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --max-time 30 -o "$body" -w '%{http_code}' "$BACKEND/ready")"
+          echo "Backend readiness: HTTP $status"
+          cat "$body"
+          echo
+          test "$status" = "200"
+          grep -q '"status"[[:space:]]*:[[:space:]]*"ready"' "$body"
+          grep -q '"database"[[:space:]]*:[[:space:]]*"connected"' "$body"
+          rm -f "$body"
+
+          # Confirm the public frontend Worker proxies the versioned API.
+          check_json "Frontend-proxied API root" "$FRONTEND/api/v1" "200"
 
           # Empty JSON intentionally triggers FastAPI validation before database access.
           # HTTP 422 proves the login route exists; HTML 404 proves the proxy/routing is wrong.
