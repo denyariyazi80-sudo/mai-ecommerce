@@ -24,7 +24,7 @@ test("API requests are proxied through the Cloudflare service binding", async ()
       mockEnv(async (request) => { forwarded = request; return Response.json({ status: "ok" }); })
     );
     assert.equal(response.status, 200);
-    assert.equal(forwarded.url, "https://ramein-api.internal/api/v1/auth/me?view=full");
+    assert.equal(forwarded.url, "https://ramein.example.test/api/v1/auth/me?view=full");
     assert.equal(forwarded.headers.get("authorization"), "Bearer test-token");
     assert.equal(forwarded.headers.get("x-forwarded-host"), "ramein.denyariyazi80.workers.dev");
     assert.equal(response.headers.get("cache-control"), "no-store");
@@ -61,7 +61,7 @@ test("POST login preserves method, JSON body, and content type through service b
       mockEnv(async (request) => { forwarded = request; return Response.json({ access_token: "test-token" }); })
     );
     assert.equal(response.status, 200);
-    assert.equal(forwarded.url, "https://ramein-api.internal/api/v1/auth/login");
+    assert.equal(forwarded.url, "https://ramein.example.test/api/v1/auth/login");
     assert.equal(forwarded.method, "POST");
     assert.equal(forwarded.headers.get("content-type"), "application/json");
     assert.equal(await forwarded.text(), payload);
@@ -114,7 +114,7 @@ test("media paths and query strings are preserved through service binding", asyn
       mockEnv(async (request) => { forwardedUrl = request.url; return new Response("image"); })
     );
     assert.equal(response.status, 200);
-    assert.equal(forwardedUrl, "https://ramein-api.internal/media/products/item.webp?download=1");
+    assert.equal(forwardedUrl, "https://ramein.example.test/media/products/item.webp?download=1");
   } finally { globalThis.fetch = originalFetch; }
 });
 
@@ -149,7 +149,7 @@ test("POST register is forwarded through the service binding", async () => {
       })
     );
     assert.equal(response.status, 422);
-    assert.equal(forwarded.url, "https://ramein-api.internal/api/v1/auth/register");
+    assert.equal(forwarded.url, "https://ramein.example.test/api/v1/auth/register");
     assert.equal(forwarded.method, "POST");
     assert.equal(await forwarded.text(), payload);
   } finally { globalThis.fetch = originalFetch; }
