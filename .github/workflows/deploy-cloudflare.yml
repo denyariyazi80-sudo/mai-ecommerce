@@ -151,7 +151,7 @@ jobs:
           check_endpoint "$RAMEIN_API_URL/ready" "Direct Neon/Hyperdrive readiness" "200"
 
           cors_headers="$(mktemp)"
-          cors_status="$(curl --silent --show-error --output /dev/null --dump-header "$cors_headers" --write-out '%{http_code}' --request OPTIONS "$RAMEIN_API_URL/api/v1/auth/login" --header 'Origin: https://ramein.denyariyazi80.workers.dev' --header 'Access-Control-Request-Method: POST' --header 'Access-Control-Request-Headers: content-type')"
+          cors_status="$(curl --silent --show-error --output /dev/null --dump-header "$cors_headers" --write-out '%{http_code}' --request OPTIONS "$RAMEIN_API_URL/api/v1/auth/login" --header 'Origin: https://ramein.denyariyazi80.workers.dev' --header 'Access-Control-Request-Method: POST' --header 'Access-Control-Request-Headers: authorization,content-type')"
           if [ "$cors_status" != "200" ] || ! grep -qi '^access-control-allow-origin: https://ramein.denyariyazi80.workers.dev' "$cors_headers"; then
             echo "::error::Direct API CORS preflight failed (HTTP $cors_status)"
             cat "$cors_headers"
