@@ -19,7 +19,8 @@ import { ArrowRight, Download, Gamepad2, Gift, Heart, Loader2, LogOut, Search, S
 // Worker allows the exact RAMEIN origin via CORS_ORIGINS. This bypasses the
 // failing frontend-to-backend Worker service-binding hop. Local Vite stays same-origin.
 const API = import.meta.env.PROD ? 'https://ramein-api.denyariyazi80.workers.dev' : ''
-type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }> }\ntype User = { id: number; email: string; username: string; full_name: string; role: string; status: string }
+type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }> }
+type User = { id: number; email: string; username: string; full_name: string; role: string; status: string }
 type Product = { id: number; store_id: number; name: string; slug: string; description: string; image_url?: string | null; category_name: string; price_idr: number; stock_quantity: number; status: string }
 type Cart = { items: { product_id: number; product_name: string; unit_price_idr: number; quantity: number; line_total_idr: number }[]; total_quantity: number; total_amount_idr: number }
 type OrderHistory = { from_status: string | null; to_status: string; note: string; created_at: string }
@@ -54,7 +55,9 @@ function App() {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('Semua')
   const [busy, setBusy] = useState(false)
-  const [notice, setNotice] = useState('')\n  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)\n  const [appInstalled, setAppInstalled] = useState(() => window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true)
+  const [notice, setNotice] = useState('')
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
+  const [appInstalled, setAppInstalled] = useState(() => window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true)
   const [authOpen, setAuthOpen] = useState(false)
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
   const [recoveryMode, setRecoveryMode] = useState<'request' | 'reset' | null>(null)
@@ -184,7 +187,25 @@ function App() {
     setSelectedAddressId(defaultAddress ? String(defaultAddress.id) : '')
   }, [request, token])
 
-  useEffect(() => {\n    const handleInstallPrompt = (event: Event) => {\n      event.preventDefault()\n      setInstallPrompt(event as InstallPromptEvent)\n    }\n    const handleInstalled = () => {\n      setAppInstalled(true)\n      setInstallPrompt(null)\n      setNotice('RAMEIN berhasil dipasang. Ikonnya sekarang tersedia di layar utama HP kamu.')\n    }\n    window.addEventListener('beforeinstallprompt', handleInstallPrompt)\n    window.addEventListener('appinstalled', handleInstalled)\n    return () => {\n      window.removeEventListener('beforeinstallprompt', handleInstallPrompt)\n      window.removeEventListener('appinstalled', handleInstalled)\n    }\n  }, [])\n\n  useEffect(() => { void loadProducts() }, [loadProducts])
+  useEffect(() => {
+    const handleInstallPrompt = (event: Event) => {
+      event.preventDefault()
+      setInstallPrompt(event as InstallPromptEvent)
+    }
+    const handleInstalled = () => {
+      setAppInstalled(true)
+      setInstallPrompt(null)
+      setNotice('RAMEIN berhasil dipasang. Ikonnya sekarang tersedia di layar utama HP kamu.')
+    }
+    window.addEventListener('beforeinstallprompt', handleInstallPrompt)
+    window.addEventListener('appinstalled', handleInstalled)
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleInstallPrompt)
+      window.removeEventListener('appinstalled', handleInstalled)
+    }
+  }, [])
+
+  useEffect(() => { void loadProducts() }, [loadProducts])
   useEffect(() => { void loadPrivateData() }, [loadPrivateData])
   useEffect(() => {
     const match = window.location.pathname.match(/^\/r\/([A-Za-z0-9]+)\/?$/)
@@ -438,7 +459,26 @@ function App() {
     finally { setBusy(false) }
   }
 
-  async function installApp() {\n    if (appInstalled) {\n      setNotice('RAMEIN sudah terpasang di perangkat ini.')\n      return\n    }\n    if (!installPrompt) {\n      setNotice('Untuk memasang RAMEIN: buka menu ⋮ Chrome, lalu pilih “Instal aplikasi” atau “Tambahkan ke layar utama”. Jika pilihan belum muncul, muat ulang halaman dan coba lagi.')\n      return\n    }\n    try {\n      await installPrompt.prompt()\n      const choice = await installPrompt.userChoice\n      setInstallPrompt(null)\n      setNotice(choice.outcome === 'accepted' ? 'RAMEIN sedang dipasang ke perangkat kamu.' : 'Pemasangan belum dilanjutkan. Kamu bisa memasangnya kapan saja melalui tombol Instal.')\n    } catch {\n      setNotice('Pemasangan belum dapat dibuka. Gunakan menu ⋮ Chrome lalu pilih “Instal aplikasi” atau “Tambahkan ke layar utama”.')\n    }\n  }\n\n  function logout() {
+  async function installApp() {
+    if (appInstalled) {
+      setNotice('RAMEIN sudah terpasang di perangkat ini.')
+      return
+    }
+    if (!installPrompt) {
+      setNotice('Untuk memasang RAMEIN: buka menu ⋮ Chrome, lalu pilih “Instal aplikasi” atau “Tambahkan ke layar utama”. Jika pilihan belum muncul, muat ulang halaman dan coba lagi.')
+      return
+    }
+    try {
+      await installPrompt.prompt()
+      const choice = await installPrompt.userChoice
+      setInstallPrompt(null)
+      setNotice(choice.outcome === 'accepted' ? 'RAMEIN sedang dipasang ke perangkat kamu.' : 'Pemasangan belum dilanjutkan. Kamu bisa memasangnya kapan saja melalui tombol Instal.')
+    } catch {
+      setNotice('Pemasangan belum dapat dibuka. Gunakan menu ⋮ Chrome lalu pilih “Instal aplikasi” atau “Tambahkan ke layar utama”.')
+    }
+  }
+
+  function logout() {
     localStorage.removeItem('mai_access_token'); localStorage.removeItem('mai_user')
     setToken(''); setUser(null); setOrders([]); setWishlistIds([]); setReferralProfile(null); setBuyerRewards(null); setCart({ items: [], total_quantity: 0, total_amount_idr: 0 })
     setNotice('Kamu sudah keluar dari akun.')
@@ -453,7 +493,8 @@ function App() {
           <form onSubmit={e => { e.preventDefault(); void loadProducts() }} className="hidden min-w-0 flex-1 items-center rounded-full border border-slate-200 bg-slate-50 px-4 py-2.5 md:flex">
             <Search size={18} className="shrink-0 text-slate-400" /><input aria-label="Cari produk" value={query} onChange={e => setQuery(e.target.value)} placeholder="Cari produk, brand, atau toko..." className="ml-3 min-w-0 w-full bg-transparent text-sm outline-none" />
           </form>
-          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">\n            {!appInstalled && <button type="button" onClick={() => void installApp()} className="inline-flex shrink-0 items-center gap-1 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-2.5 text-xs font-bold text-[#D94B2B] shadow-sm transition hover:bg-orange-100 sm:px-3" aria-label="Instal aplikasi RAMEIN"><Download size={16}/><span>Instal</span></button>}
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
+            {!appInstalled && <button type="button" onClick={() => void installApp()} className="inline-flex shrink-0 items-center gap-1 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-2.5 text-xs font-bold text-[#D94B2B] shadow-sm transition hover:bg-orange-100 sm:px-3" aria-label="Instal aplikasi RAMEIN"><Download size={16}/><span>Instal</span></button>}
             {user ? <><span className="hidden text-sm font-semibold text-slate-600 sm:block">Hai, {user.full_name.split(' ')[0]}</span><button onClick={logout} aria-label="Keluar dari akun" title="Keluar dari akun" className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-mai-forest shadow-sm"><LogOut size={18}/><span>Keluar</span></button></> : <><button onClick={() => { setAuthMode('login'); setAuthOpen(true) }} className="rounded-full px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">Masuk</button><button onClick={() => { setAuthMode('register'); setAuthOpen(true) }} className="rounded-full bg-gradient-to-r from-[#FF6B2E] to-[#F04438] px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-orange-200 transition hover:-translate-y-0.5 hover:shadow-lg">Daftar</button></>}
             <button onClick={() => setCartOpen(true)} aria-label="Keranjang belanja" className="relative shrink-0 rounded-full border border-slate-200 p-2.5 text-mai-forest"><ShoppingBag size={19}/><span className="absolute -right-1 -top-1 rounded-full bg-mai-lime px-1.5 text-[10px] font-bold">{cart.total_quantity}</span></button>
           </div>
