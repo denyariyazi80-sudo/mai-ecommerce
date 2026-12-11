@@ -54,6 +54,36 @@ test("falls back to the public API origin when the service binding throws", asyn
   }
 });
 
+test("falls back to the public API origin when the service binding returns 503", async () => {
+  const originalFetch = globalThis.fetch;
+  let fallbackRequest;
+  globalThis.fetch = async (request) => {
+    fallbackRequest = request;
+    return Response.json({ detail: "upstream ok" }, { status: 200 });
+  };
+
+  try {
+    const payload = JSON.stringify({ username: "buyer", password: "example-password" });
+    const response = await worker.fetch(
+      new Request("https://ramein.example.test/api/v1/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload
+      }),
+      {
+        API: { fetch: async () => Response.json({ detail: "binding unavailable" }, { status: 503 }) },
+        BACKEND_ORIGIN: "https://api.example.test",
+        ASSETS: { fetch: async () => new Response("unexpected asset") }
+      }
+    );
+    assert.equal(response.status, 200);
+    assert.equal(fallbackRequest.url, "https://api.example.test/api/v1/auth/login");
+    assert.equal(await fallbackRequest.text(), payload);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("health checks are proxied to FastAPI", async () => {
   const originalFetch = globalThis.fetch;
   let forwardedUrl;
