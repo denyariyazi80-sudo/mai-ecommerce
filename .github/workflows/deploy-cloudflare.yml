@@ -114,3 +114,14 @@ jobs:
             echo
             test "$code" = "422"
           done
+
+          # Exercise the real login code path with a deliberately nonexistent
+          # account. A 401 proves routing, JSON parsing, and database lookup
+          # work; 404 indicates the request is still missing the auth route.
+          for url in "$BACKEND/api/v1/auth/login" "$FRONTEND/api/v1/auth/login"; do
+            code="$(curl --silent --show-error --request POST --header 'Content-Type: application/json' --data '{"username":"__ramein_probe_invalid__","password":"not-a-real-password"}' --retry 3 --retry-all-errors --max-time 30 -o /tmp/ramein-login-probe.json -w '%{http_code}' "$url")"
+            echo "Credential-shaped login probe $url: HTTP $code"
+            cat /tmp/ramein-login-probe.json
+            echo
+            test "$code" = "401"
+          done
