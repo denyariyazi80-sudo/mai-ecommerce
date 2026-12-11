@@ -84,7 +84,7 @@ export default {
       }
       console.error("RAMEIN upstream diagnostics", { bindingFailure, fallbackFailure, path: incoming.pathname });
       return Response.json(
-        { detail: "Backend upstream unavailable", binding: bindingFailure, fallback: fallbackFailure },
+        { detail: `Backend upstream unavailable (binding=${bindingFailure}; fallback=${fallbackFailure})`, binding: bindingFailure, fallback: fallbackFailure },
         { status: 503, headers: { "Cache-Control": "no-store" } }
       );
     }
