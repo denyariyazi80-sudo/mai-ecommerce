@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ramein-shell-v1';
+const CACHE_NAME = 'ramein-shell-v2';
 const APP_SHELL = ['/', '/manifest.webmanifest', '/ramein.svg'];
 
 self.addEventListener('install', (event) => {
