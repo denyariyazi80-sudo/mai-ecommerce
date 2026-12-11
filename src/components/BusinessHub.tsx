@@ -73,14 +73,9 @@ export default function BusinessHub({ role, authenticated, request, notify, onLo
         setAdminEnrollments(pendingCourses)
         setAdminApplications(pendingPartners)
       }
-    } catch (error) {
-      // Business Hub is an optional homepage section. Older production API
-      // deployments may not yet expose its Academy/B2B listing routes; that
-      // must not surface a blocking 404 banner over the marketplace or login.
-      const message = error instanceof Error ? error.message : ''
-      if (!/404/.test(message)) {
-        notify(message || 'Data RAMEIN Business Hub belum dapat dimuat')
-      }
+    } catch {
+      // Academy/B2B is a non-critical homepage section. Its availability
+      // must never place a global error banner over the marketplace/login.
       setCourses([])
       setPartners([])
       setEnrollments([])
