@@ -27,6 +27,8 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint("seller_order_id", "buyer_user_id", name="uq_seller_review_order_buyer"),
         sa.CheckConstraint("rating >= 1 AND rating <= 5", name="ck_seller_review_rating"),
+        sa.CheckConstraint("communication_rating >= 1 AND communication_rating <= 5", name="ck_seller_review_communication"),
+        sa.CheckConstraint("fulfillment_rating >= 1 AND fulfillment_rating <= 5", name="ck_seller_review_fulfillment"),
     )
     op.create_index("ix_seller_experience_reviews_seller_order_id", "seller_experience_reviews", ["seller_order_id"])
     op.create_index("ix_seller_experience_reviews_order_id", "seller_experience_reviews", ["order_id"])
