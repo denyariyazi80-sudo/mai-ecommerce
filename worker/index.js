@@ -51,7 +51,7 @@ export default {
             forwardedRequest(request, "https://ramein-api.internal")
           );
           // A real FastAPI response (including 401/422) is authoritative.
-          if (![404, 502, 503, 504].includes(response.status)) {
+          if (![404, 502, 504].includes(response.status)) {
             return normalizeBackendResponse(response);
           }
           console.error("RAMEIN service binding returned upstream status", response.status);
