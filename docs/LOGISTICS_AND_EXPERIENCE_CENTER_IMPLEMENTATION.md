@@ -162,3 +162,19 @@ This branch now contains the initial ORM models, migration 0034, authenticated b
 ## Release handoff
 
 See `docs/RAMEIN_LOGISTICS_REVIEW_RELEASE_RUNBOOK.md` for the release sequence, operational limitations, smoke tests, and rollback rules. Do not apply migration 0034 to the live database from a development or CI environment. Keep the current production marketplace unchanged until a verified backup and controlled release window are available.
+
+
+## Courier reputation — implemented on feature branch
+
+Buyer delivery reviews are stored independently from seller experience reviews. The delivery score covers overall delivery experience, punctuality, package handling, and courier attitude. Admin moderation controls whether a delivery review is published or hidden.
+
+The public aggregate endpoint `GET /api/v1/logistics/reviews/summary` groups published delivery reviews by the recorded courier display name and returns:
+- published review count;
+- average overall rating;
+- average punctuality rating;
+- average package-handling rating;
+- average courier-attitude rating.
+
+Only aggregate scores are exposed publicly; buyer identifiers and free-text comments are not included. Hidden reviews are excluded from public aggregates. The admin Logistics & Review Center also displays a separate average score and review count for each courier based on published reviews.
+
+Limitations: grouping currently uses the courier display name recorded on the seller order, not a durable provider ID. Historical orders with missing or inconsistent courier names may appear as separate labels. This is a reputation/feedback feature, not proof of courier service quality and not a live carrier integration. Courier APIs, rate quotes, booking, labels, and webhook tracking remain outside this release.
