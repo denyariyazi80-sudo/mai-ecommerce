@@ -32,10 +32,15 @@ export default {
 
       try {
         const hasBody = !["GET", "HEAD"].includes(request.method);
+        // Keep independent body streams: a service-binding attempt may consume
+        // its request body before returning 404/5xx, but fallback still needs
+        // the exact original login payload.
+        const serviceBody = hasBody ? request.clone().body : undefined;
+        const fallbackBody = hasBody ? request.clone().body : undefined;
         const upstream = new Request(target, {
           method: request.method,
           headers,
-          body: hasBody ? request.body : undefined,
+          body: serviceBody,
           ...(hasBody ? { duplex: "half" } : {}),
           redirect: "manual"
         });
@@ -60,7 +65,7 @@ export default {
           const fallbackRequest = new Request(fallbackUrl, {
             method: request.method,
             headers,
-            body: hasBody ? request.body : undefined,
+            body: fallbackBody,
             ...(hasBody ? { duplex: "half" } : {}),
             redirect: "manual"
           });
