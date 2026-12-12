@@ -78,6 +78,8 @@ def create_seller_campaign(payload: dict, current_user: User = Depends(get_curre
         raise HTTPException(status_code=404, detail="An active product from your active store is required")
     if slot is None or not slot.is_active:
         raise HTTPException(status_code=404, detail="Ad slot is not available")
+    if slot.daily_price_idr > 0:
+        raise HTTPException(status_code=409, detail="Paid seller advertising checkout is not enabled yet; use a free pilot slot or wait for seller billing activation")
     duration = (end - start).days + 1
     calculated = duration * slot.daily_price_idr
     if budget < calculated:

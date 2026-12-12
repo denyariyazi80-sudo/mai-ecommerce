@@ -264,3 +264,6 @@ class B2BQuotation(Base):
     validity_days: Mapped[int] = mapped_column(Integer, nullable=False, default=7)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="sent")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+from app.ad_monetization_models import AdvertiserProfile, AdvertiserCampaign  # noqa: E402,F401

@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 from decimal import Decimal, InvalidOperation
+from datetime import datetime, timezone
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -13,6 +14,7 @@ from app.core.config import settings
 from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import Order, OrderItem, OrderStatusHistory, Product, SellerOrder, User
+from app.ad_monetization_models import AdvertiserCampaign
 from app.reward_campaign_models import BuyerVoucherRedemption
 from app.affiliate_commissions import void_unpaid_order_commissions
 
@@ -171,6 +173,30 @@ async def midtrans_notification(request: Request, db: Session = Depends(get_db))
         raise HTTPException(status_code=400, detail="Invalid JSON payment notification body") from exc
     if not isinstance(payload, dict) or not _verify_notification(payload):
         raise HTTPException(status_code=401, detail="Invalid payment notification signature")
+    notified_order_id = str(payload.get("order_id", ""))
+    if notified_order_id.startswith("RAD-"):
+        campaign = db.scalar(select(AdvertiserCampaign).where(AdvertiserCampaign.payment_order_id == notified_order_id))
+        if campaign is None:
+            raise HTTPException(status_code=404, detail="Advertiser campaign not found")
+        try:
+            notified_amount = Decimal(str(payload.get("gross_amount", "0")))
+        except (InvalidOperation, TypeError, ValueError):
+            raise HTTPException(status_code=422, detail="Invalid notification amount")
+        if not notified_amount.is_finite() or notified_amount != Decimal(campaign.budget_idr):
+            raise HTTPException(status_code=409, detail="Notification amount does not match advertiser campaign total")
+        transaction_status = str(payload.get("transaction_status", "")).lower()
+        fraud_status = str(payload.get("fraud_status", "")).lower()
+        if transaction_status in {"settlement", "capture"} and (transaction_status == "settlement" or fraud_status == "accept"):
+            if campaign.payment_status == "unpaid":
+                campaign.payment_status = "paid"
+                campaign.status = "pending_review"
+                campaign.paid_at = datetime.now(timezone.utc)
+                db.commit()
+        elif transaction_status in {"expire", "cancel", "deny"} and campaign.payment_status == "unpaid":
+            campaign.payment_status = "failed"
+            campaign.status = "payment_failed"
+            db.commit()
+        return {"status": "ok"}
     order = db.scalar(select(Order).where(Order.order_number == str(payload.get("order_id", ""))))
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")

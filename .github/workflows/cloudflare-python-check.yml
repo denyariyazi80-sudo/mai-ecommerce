@@ -5,6 +5,14 @@ on:
   push:
     branches:
       - feature/cloudflare-python-backend
+      - feature/ramein-monetization-complete
+    paths:
+      - "backend/**"
+      - "pyproject.toml"
+      - ".github/workflows/cloudflare-python-check.yml"
+  pull_request:
+    branches:
+      - feature/cloudflare-python-backend
     paths:
       - "backend/**"
       - "pyproject.toml"
