@@ -76,20 +76,23 @@ export default function RoleDashboard({ role, request, notify }: Props) {
         setSellerCodRemittances(Object.fromEntries(asArray<SellerOrder>(o).filter((item: SellerOrder) => item.payment_method === 'cod').map((item: SellerOrder, i: number) => [item.seller_order_id, codRows[i]])))
       } else { setProducts([]); setSellerOrders([]) }
     } else if (role === 'admin') {
+      // Load admin panels independently: one unavailable module must not blank
+      // every other panel. Keep summary null when its endpoint fails so the UI
+      // can show "unavailable" rather than misleading zero balances/counts.
       const [applicationData, legalData, bankData, payoutData, programInterestData, summaryData, orderData, paymentData, codData, accountingData, caseData, pendingRefundData, approvedRefundData] = await Promise.all([
-        request('/admin/seller-applications?application_status=pending'),
-        request('/admin/seller-legal-profiles?legal_status=pending_review'),
-        request('/admin/payout-bank-accounts?verification_status=pending_review'),
-        request('/admin/payout-requests?request_status=pending_review'),
-        request('/admin/seller-program-interests'),
-        request('/admin/dashboard/summary'),
-        request('/admin/orders?limit=100'),
-        request('/admin/payment-submissions?submission_status=pending_review'),
-        request('/admin/cod-remittances?submission_status=pending_review'),
-        request('/admin/marketplace-ledger'),
-        request('/admin/order-cases?case_status=open'),
-        request('/admin/refund-requests?request_status=pending_review'),
-        request('/admin/refund-requests?request_status=approved_pending_provider'),
+        request('/admin/seller-applications?application_status=pending').catch(() => []),
+        request('/admin/seller-legal-profiles?legal_status=pending_review').catch(() => []),
+        request('/admin/payout-bank-accounts?verification_status=pending_review').catch(() => []),
+        request('/admin/payout-requests?request_status=pending_review').catch(() => []),
+        request('/admin/seller-program-interests').catch(() => []),
+        request('/admin/dashboard/summary').catch(() => null),
+        request('/admin/orders?limit=100').catch(() => []),
+        request('/admin/payment-submissions?submission_status=pending_review').catch(() => []),
+        request('/admin/cod-remittances?submission_status=pending_review').catch(() => []),
+        request('/admin/marketplace-ledger').catch(() => null),
+        request('/admin/order-cases?case_status=open').catch(() => []),
+        request('/admin/refund-requests?request_status=pending_review').catch(() => []),
+        request('/admin/refund-requests?request_status=approved_pending_provider').catch(() => []),
       ])
       setApplications(asArray<Application>(applicationData)); setLegalProfiles(asArray<LegalProfile>(legalData)); setPendingBankAccounts(asArray<PayoutBankAccount>(bankData)); setPendingPayoutRequests(asArray<PayoutRequest>(payoutData)); setSellerProgramInterests(asArray<Application>(programInterestData)); setAdminSummary(summaryData); setAdminOrders(asArray<AdminOrder>(orderData)); setPaymentSubmissions(asArray<PaymentSubmission>(paymentData)); setCodRemittances(asArray<CodRemittance>(codData)); setAccounting(accountingData); setOrderCases(asArray<OrderCase>(caseData)); setRefundRequests([...asArray<RefundRequest>(pendingRefundData), ...asArray<RefundRequest>(approvedRefundData)])
     }
@@ -317,9 +320,9 @@ export default function RoleDashboard({ role, request, notify }: Props) {
             ['Seller', adminSummary?.sellers_total ?? 0], ['Toko aktif', adminSummary?.stores_active ?? 0],
             ['Produk aktif', adminSummary?.products_active ?? 0], ['Total pesanan', adminSummary?.orders_total ?? 0],
             ['Pesanan pending', adminSummary?.orders_pending ?? 0], ['Pesanan batal', adminSummary?.orders_cancelled ?? 0],
-          ].map(([label,value]) => <div key={String(label)} className="rounded-2xl border border-white bg-white/90 p-3"><p className="text-[11px] font-semibold text-slate-500">{label}</p><p className="mt-1 text-xl font-black text-slate-900">{Number(value).toLocaleString('id-ID')}</p></div>)}
+          ].map(([label,value]) => <div key={String(label)} className="rounded-2xl border border-white bg-white/90 p-3"><p className="text-[11px] font-semibold text-slate-500">{label}</p><p className="mt-1 text-xl font-black text-slate-900">{adminSummary ? Number(value).toLocaleString('id-ID') : 'Belum tersedia'}</p></div>)}
         </div>
-        <div className="mt-3 rounded-2xl bg-white p-4"><p className="text-xs text-slate-500">Nilai bruto pesanan tercatat (bukan pendapatan bersih / dana diterima)</p><p className="mt-1 text-2xl font-black text-orange-600">{money(adminSummary?.gross_order_value_idr || 0)}</p></div>
+        <div className="mt-3 rounded-2xl bg-white p-4"><p className="text-xs text-slate-500">Nilai bruto pesanan tercatat (bukan pendapatan bersih / dana diterima)</p><p className="mt-1 text-2xl font-black text-orange-600">{adminSummary ? money(adminSummary.gross_order_value_idr) : 'Data ringkasan belum tersedia'}</p></div>
       </section>
       <section className="rounded-2xl border bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold text-mai-forest">Retur & sengketa pembeli</h3><p className="text-xs text-slate-500">Kasus yang memerlukan pemeriksaan admin dan tanggapan seller.</p></div><button onClick={() => void refresh()} className="rounded-full border px-3 py-2 text-xs font-bold">Muat ulang</button></div>
