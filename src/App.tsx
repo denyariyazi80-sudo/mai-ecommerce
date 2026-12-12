@@ -500,6 +500,7 @@ function App() {
             { label: 'Produk', emoji: '🛍️', href: '#produk' },
             { label: 'Game', emoji: '🎮', href: '#ramein-games' },
             { label: 'Hadiah', emoji: '🎁', href: '#ramein-rewards' },
+            ...(user?.role === 'buyer' ? [{ label: 'Ulasan', emoji: '⭐', href: '#ramein-buyer-reviews' }] : []),
           ].map(item => <a key={item.label} href={item.href} className="flex min-w-[66px] flex-col items-center gap-0.5 rounded-2xl px-3 py-1.5 text-[11px] font-extrabold text-slate-700 transition hover:-translate-y-0.5 hover:bg-orange-100 focus:outline-none focus:ring-2 focus:ring-orange-300">
             <span aria-hidden="true" className="text-2xl leading-7">{item.emoji}</span><span>{item.label}</span>
           </a>)}
