@@ -1,5 +1,7 @@
 """Add RAMEIN experience reviews and logistics foundation."""
 
+from datetime import datetime, timezone
+
 from alembic import op
 import sqlalchemy as sa
 
@@ -72,7 +74,11 @@ def upgrade() -> None:
         ),
         [{"code": "manual", "display_name": "Ekspedisi manual", "integration_type": "manual",
           "enabled": True, "production_enabled": True,
-          "created_at": sa.func.now()}],
+          "created_at": datetime.now(timezone.utc)},
+         {"code": "jne", "display_name": "JNE", "integration_type": "manual", "enabled": True, "production_enabled": False, "created_at": datetime.now(timezone.utc)},
+         {"code": "jnt", "display_name": "J&T Express", "integration_type": "manual", "enabled": True, "production_enabled": False, "created_at": datetime.now(timezone.utc)},
+         {"code": "sicepat", "display_name": "SiCepat", "integration_type": "manual", "enabled": True, "production_enabled": False, "created_at": datetime.now(timezone.utc)},
+         {"code": "pos_indonesia", "display_name": "Pos Indonesia", "integration_type": "manual", "enabled": True, "production_enabled": False, "created_at": datetime.now(timezone.utc)}],
     )
 
     op.create_table(
