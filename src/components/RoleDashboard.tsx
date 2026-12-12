@@ -363,7 +363,7 @@ export default function RoleDashboard({ role, request, notify }: Props) {
       <section className="rounded-2xl border border-blue-100 bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h3 className="font-bold text-mai-forest">Manajemen pengguna · Buyer & Seller</h3><p className="text-xs text-slate-500">Daftar akun langsung dari database. Informasi sensitif seperti password tidak pernah ditampilkan.</p></div>
-          <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">{adminUsers.length} akun dimuat</span>
+          <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">{adminSummary ? adminSummary.users_total.toLocaleString('id-ID') : adminUsers.length} total akun</span>
         </div>
         <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_180px_auto]">
           <input value={adminUserQuery} onChange={e => setAdminUserQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void loadAdminUsers(0) }} placeholder="Cari nama, username, email, atau nomor HP" className="w-full rounded-xl border px-3 py-2.5 text-sm"/>
