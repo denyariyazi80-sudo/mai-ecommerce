@@ -49,19 +49,34 @@ test("health, readiness and media paths are forwarded to configured backend", as
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test("preserves backend 503 and does not hide database readiness errors", async () => {
+test("retries transient backend 503 through the internal service binding", async () => {
   const originalFetch = globalThis.fetch;
   let bindingCalled = false;
+  globalThis.fetch = async () => Response.json({ detail: "temporarily unavailable" }, { status: 503 });
+  try {
+    const response = await worker.fetch(new Request("https://ramein.example.test/api/v1/auth/login", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
+    }), {
+      BACKEND_ORIGIN: "https://api.example.test",
+      API: { fetch: async () => { bindingCalled = true; return Response.json({ detail: "Invalid input" }, { status: 422 }); } },
+      ASSETS: assets
+    });
+    assert.equal(response.status, 422);
+    assert.equal(bindingCalled, true);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("returns backend 503 when both public origin and internal binding are unavailable", async () => {
+  const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json({ detail: "Database is not ready" }, { status: 503 });
   try {
     const response = await worker.fetch(new Request("https://ramein.example.test/ready"), {
       BACKEND_ORIGIN: "https://api.example.test",
-      API: { fetch: async () => { bindingCalled = true; return Response.json({ status: "ok" }); } },
+      API: { fetch: async () => Response.json({ detail: "Database is not ready" }, { status: 503 }) },
       ASSETS: assets
     });
     assert.equal(response.status, 503);
     assert.deepEqual(await response.json(), { detail: "Database is not ready" });
-    assert.equal(bindingCalled, false);
   } finally { globalThis.fetch = originalFetch; }
 });
 
