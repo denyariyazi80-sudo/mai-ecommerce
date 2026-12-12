@@ -59,6 +59,17 @@ export default function AdminLogisticsReviewCenter({ request, notify }: Props) {
 
   if (loading) return <section className="mx-auto mt-4 max-w-7xl rounded-2xl border bg-white p-4"><Loader2 size={20} className="animate-spin text-orange-500"/></section>
 
+  const courierReputation = deliveryReviews
+    .filter(review => review.moderation_status === 'published')
+    .reduce<Record<string, { count: number; total: number }>>((groups, review) => {
+      const name = review.courier_name || 'Ekspedisi tidak diketahui'
+      const current = groups[name] || { count: 0, total: 0 }
+      current.count += 1
+      current.total += review.rating
+      groups[name] = current
+      return groups
+    }, {})
+
   const ReviewList = ({ title, type, rows }: { title: string; type: 'seller' | 'delivery'; rows: Review[] }) => <div className="space-y-2">
     <h3 className="text-sm font-black text-slate-800">{title} ({rows.length})</h3>
     {!rows.length && <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">Belum ada ulasan.</p>}
@@ -78,6 +89,15 @@ export default function AdminLogisticsReviewCenter({ request, notify }: Props) {
     <div className="mt-4 grid gap-4 lg:grid-cols-2">
       <div className="space-y-2"><h3 className="flex items-center gap-2 text-sm font-black"><Truck size={16}/> Provider kurir</h3>{providers.map(provider => <div key={provider.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-3"><div><p className="text-sm font-bold">{provider.display_name}</p><p className="text-[11px] text-slate-500">{provider.integration_type} · API produksi: {provider.production_enabled ? 'aktif' : 'belum aktif'}</p></div><button type="button" disabled={saving === `provider-${provider.id}`} onClick={() => void toggleProvider(provider)} className={`rounded-full px-3 py-2 text-xs font-bold ${provider.enabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{provider.enabled ? 'Aktif' : 'Nonaktif'}</button></div>)}</div>
       <div className="space-y-2"><h3 className="flex items-center gap-2 text-sm font-black"><Truck size={16}/> Pengiriman terbaru</h3>{shipments.slice(0, 8).map(item => <div key={item.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 p-3 text-xs"><span>#{item.seller_order_id} · {item.courier_code} · {item.tracking_number || 'Belum ada resi'}</span><b>{item.status}</b></div>)}{!shipments.length && <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">Belum ada pengiriman tercatat.</p>}</div>
+    </div>
+    <div className="mt-5 rounded-xl border border-sky-100 p-3">
+      <h3 className="mb-3 flex items-center gap-2 text-sm font-black"><Star size={16}/> Reputasi ekspedisi (ulasan terpublikasi)</h3>
+      {Object.entries(courierReputation).length === 0
+        ? <p className="text-xs text-slate-500">Belum ada ulasan ekspedisi yang dipublikasikan.</p>
+        : <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{Object.entries(courierReputation).sort((a, b) => b[1].total / b[1].count - a[1].total / a[1].count).map(([name, score]) =>
+          <div key={name} className="rounded-lg bg-slate-50 p-3"><p className="text-sm font-bold">{name}</p><p className="mt-1 text-lg font-black text-amber-600">★ {(score.total / score.count).toFixed(2)} / 5</p><p className="text-[11px] text-slate-500">{score.count} ulasan buyer</p></div>
+        )}</div>}
+      <p className="mt-2 text-[11px] text-slate-500">Rating ekspedisi dihitung terpisah dari rating seller. Ulasan tersembunyi tidak ikut perhitungan.</p>
     </div>
     <div className="mt-5 grid gap-5 lg:grid-cols-2"><ReviewList title="Ulasan seller" type="seller" rows={sellerReviews}/><ReviewList title="Ulasan kurir" type="delivery" rows={deliveryReviews}/></div>
     <p className="mt-4 text-[11px] text-slate-500">Aktivasi provider di sini hanya mengizinkan pencatatan manual. Integrasi API produksi tetap memerlukan persetujuan mitra, kredensial resmi, dan pengujian webhook.</p>
