@@ -71,7 +71,10 @@ test("falls back to the public API origin when the service binding returns 503",
         body: payload
       }),
       {
-        API: { fetch: async () => Response.json({ detail: "binding unavailable" }, { status: 503 }) },
+        API: { fetch: async (request) => {
+          await request.text(); // simulate the binding consuming the POST stream
+          return Response.json({ detail: "binding unavailable" }, { status: 503 });
+        } },
         BACKEND_ORIGIN: "https://api.example.test",
         ASSETS: { fetch: async () => new Response("unexpected asset") }
       }
