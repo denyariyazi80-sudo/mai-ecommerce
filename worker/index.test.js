@@ -74,6 +74,34 @@ test("returns 503 when API service binding is not configured", async () => {
   assert.equal(response.status, 503);
 });
 
+test("falls back to public API when service binding responds with 404", async () => {
+  const originalFetch = globalThis.fetch;
+  let fallbackCalled = false;
+  globalThis.fetch = async (request) => {
+    fallbackCalled = true;
+    assert.equal(request.url, "https://ramein-api.denyariyazi80.workers.dev/api/v1/auth/login");
+    return Response.json({ detail: "Username atau password salah" }, { status: 401 });
+  };
+  try {
+    const response = await worker.fetch(
+      new Request("https://ramein.example.test/api/v1/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: "buyer", password: "example-password" })
+      }),
+      {
+        API: { fetch: async () => Response.json({ detail: "Not Found" }, { status: 404 }) },
+        BACKEND_ORIGIN: "https://ramein-api.denyariyazi80.workers.dev",
+        ASSETS: assets
+      }
+    );
+    assert.equal(response.status, 401);
+    assert.equal(fallbackCalled, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("falls back to the public API Worker when service binding throws and preserves login body", async () => {
   const originalFetch = globalThis.fetch;
   let fallbackRequest;
