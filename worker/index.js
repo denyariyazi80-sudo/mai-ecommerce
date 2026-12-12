@@ -1,10 +1,9 @@
 /**
  * RAMEIN edge entrypoint.
- * Prefer the private Cloudflare service binding for the API. Use the public
- * API hostname only as a fallback if the service binding cannot route.
+ * Forward browser API traffic to the configured FastAPI origin. The service
+ * binding is retained only as a fallback for network/routing failures.
  */
 const BACKEND_PATHS = ["/api/", "/health", "/ready", "/media/"];
-const PUBLIC_BACKEND_ORIGIN = "https://ramein-api.denyariyazi80.workers.dev";
 
 function isBackendPath(pathname) {
   return BACKEND_PATHS.some((prefix) =>
@@ -41,37 +40,51 @@ function normalizeBackendResponse(response) {
   });
 }
 
+function validBackendOrigin(value) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== "https:" || url.pathname !== "/" || url.search || url.hash) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
 export default {
   async fetch(request, env) {
     const incoming = new URL(request.url);
     if (isBackendPath(incoming.pathname)) {
+      const backendOrigin = validBackendOrigin(env.BACKEND_ORIGIN);
+      if (backendOrigin) {
+        try {
+          const response = await fetch(forwardedRequest(request, backendOrigin));
+          // Preserve genuine FastAPI responses, especially DB/readiness 503s.
+          if (![404, 502, 504].includes(response.status)) {
+            return normalizeBackendResponse(response);
+          }
+          console.error("RAMEIN configured backend returned routing status", response.status);
+        } catch (error) {
+          console.error("RAMEIN configured backend request failed", error);
+        }
+      }
+
+      // Private service binding is a fallback only when the configured origin
+      // is absent or cannot route. Do not mask a real upstream 503.
       if (env.API) {
         try {
           const response = await env.API.fetch(
             forwardedRequest(request, "https://ramein-api.internal")
           );
-          // A real FastAPI response (including 401/422) is authoritative.
           if (![404, 502, 504].includes(response.status)) {
             return normalizeBackendResponse(response);
           }
-          console.error("RAMEIN service binding returned upstream status", response.status);
+          console.error("RAMEIN service binding returned routing status", response.status);
         } catch (error) {
           console.error("RAMEIN service binding failed", error);
         }
       }
-
-      try {
-        const response = await fetch(forwardedRequest(request, PUBLIC_BACKEND_ORIGIN));
-        // Do not disguise Cloudflare's placeholder 404 as a FastAPI response.
-        if (response.status === 404) {
-          console.error("RAMEIN public API Worker returned 404; private binding was unavailable");
-          return unavailable();
-        }
-        return normalizeBackendResponse(response);
-      } catch (error) {
-        console.error("RAMEIN public API fallback failed", error);
-        return unavailable();
-      }
+      return unavailable();
     }
 
     const assetResponse = await env.ASSETS.fetch(request);
