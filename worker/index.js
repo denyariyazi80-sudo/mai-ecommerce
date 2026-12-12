@@ -39,40 +39,12 @@ export default {
           ...(hasBody ? { duplex: "half" } : {}),
           redirect: "manual"
         });
-        let response;
-        // Clone before the first upstream fetch so POST bodies remain available
-        // if a service binding returns a gateway/server error.
-        const fallbackRequest = upstream.clone();
-        const fetchFallback = async () => {
-          // Use the public API origin only when the service binding is unavailable.
-          if (!env.BACKEND_ORIGIN) throw new Error("Backend origin is not configured");
-          const backend = new URL(env.BACKEND_ORIGIN);
-          if (backend.protocol !== "https:" || backend.username || backend.password ||
-              backend.pathname !== "/" || backend.search || backend.hash) {
-            throw new Error("Backend origin is invalid");
-          }
-          const fallback = new Request(new URL(incoming.pathname + incoming.search, backend.origin), fallbackRequest);
-          return fetch(fallback);
-        };
-
-        if (env.API && typeof env.API.fetch === "function") {
-          try {
-            response = await env.API.fetch(upstream);
-            if (response.status >= 500 || response.status === 404) {
-              // A stale or misrouted service binding can return a Cloudflare
-              // 404 even while the public API is healthy. Retry the configured
-              // public API origin; its real response (including a real 404)
-              // is returned unchanged.
-              response = await fetchFallback();
-            }
-          } catch {
-            // A stale/misconfigured service binding must not block the healthy
-            // public API origin configured for this Worker.
-            response = await fetchFallback();
-          }
-        } else {
-          response = await fetchFallback();
-        }
+        // Route API traffic directly to the configured public API origin.
+        // Production browser reports showed the internal service binding path
+        // returning 404 even while the API origin itself handled login. Avoid
+        // that inconsistent binding route for now; preserve method, body,
+        // query, and headers through the cloned request.
+        const response = await fetchFallback();
         const responseHeaders = new Headers(response.headers);
         responseHeaders.set("Cache-Control", "no-store");
         responseHeaders.delete("access-control-allow-origin");
