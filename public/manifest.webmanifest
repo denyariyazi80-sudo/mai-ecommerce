@@ -11,6 +11,6 @@
   "background_color": "#FFF8ED",
   "theme_color": "#183B59",
   "icons": [
-    { "src": "/ramein.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    { "src": "/ramein.svg?v=5", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
   ]
 }
