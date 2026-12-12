@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy import func
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -7,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.dependencies import get_current_user
 from app.experience_models import DeliveryExperienceReview, SellerExperienceReview
-from app.models import Order, OrderItem, Product, ProductReview, SellerOrder, User
+from app.models import Order, OrderItem, Product, ProductReview, SellerOrder, Store, User
 
 router = APIRouter(tags=["buyer experience reviews"])
 
@@ -128,3 +129,80 @@ def submit_experience_review(
         db.rollback()
         raise HTTPException(status_code=409, detail="Review already exists or conflicts with an existing product review")
     return {"status": "submitted", "seller_order_id": seller_order.id, "message": "Terima kasih. Ulasan Anda berhasil disimpan."}
+
+
+
+class ReviewModerationUpdate(BaseModel):
+    moderation_status: str = Field(pattern=r"^(published|hidden)$")
+
+
+@router.get("/stores/{store_id}/reviews")
+def list_store_experience_reviews(store_id: int, db: Session = Depends(get_db)):
+    store = db.get(Store, store_id)
+    if store is None or store.status != "active":
+        raise HTTPException(status_code=404, detail="Store not found")
+    rows = db.scalars(
+        select(SellerExperienceReview)
+        .where(SellerExperienceReview.store_id == store_id, SellerExperienceReview.moderation_status == "published")
+        .order_by(SellerExperienceReview.created_at.desc())
+        .limit(100)
+    ).all()
+    average = db.scalar(select(func.avg(SellerExperienceReview.rating)).where(
+        SellerExperienceReview.store_id == store_id,
+        SellerExperienceReview.moderation_status == "published",
+    ))
+    return {
+        "store_id": store_id,
+        "average_rating": round(float(average), 2) if average is not None else None,
+        "review_count": len(rows),
+        "reviews": [{
+            "id": row.id, "rating": row.rating,
+            "communication_rating": row.communication_rating,
+            "fulfillment_rating": row.fulfillment_rating,
+            "comment": row.comment, "created_at": row.created_at.isoformat(),
+        } for row in rows],
+    }
+
+
+@router.get("/admin/reviews")
+def admin_review_queue(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Administrator access is required")
+    seller_rows = db.scalars(select(SellerExperienceReview).order_by(SellerExperienceReview.created_at.desc()).limit(300)).all()
+    delivery_rows = db.scalars(select(DeliveryExperienceReview).order_by(DeliveryExperienceReview.created_at.desc()).limit(300)).all()
+    return {
+        "seller_reviews": [{
+            "id": row.id, "seller_order_id": row.seller_order_id, "store_id": row.store_id,
+            "buyer_user_id": row.buyer_user_id, "rating": row.rating, "comment": row.comment,
+            "moderation_status": row.moderation_status, "created_at": row.created_at.isoformat(),
+        } for row in seller_rows],
+        "delivery_reviews": [{
+            "id": row.id, "seller_order_id": row.seller_order_id, "buyer_user_id": row.buyer_user_id,
+            "courier_name": row.courier_name, "rating": row.rating, "comment": row.comment,
+            "moderation_status": row.moderation_status, "created_at": row.created_at.isoformat(),
+        } for row in delivery_rows],
+    }
+
+
+@router.patch("/admin/reviews/{review_type}/{review_id}")
+def moderate_experience_review(
+    review_type: str,
+    review_id: int,
+    payload: ReviewModerationUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Administrator access is required")
+    model = {"seller": SellerExperienceReview, "delivery": DeliveryExperienceReview}.get(review_type)
+    if model is None:
+        raise HTTPException(status_code=404, detail="Review type not found")
+    review = db.get(model, review_id)
+    if review is None:
+        raise HTTPException(status_code=404, detail="Review not found")
+    review.moderation_status = payload.moderation_status
+    db.commit()
+    return {"id": review.id, "review_type": review_type, "moderation_status": review.moderation_status}
