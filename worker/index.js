@@ -40,7 +40,7 @@ export default {
             forwardedRequest(request, "https://ramein-api.internal")
           );
           // Only retry through the public API worker for upstream gateway errors.
-          if (![502, 503, 504].includes(response.status)) {
+          if (![404, 502, 503, 504].includes(response.status)) {
             const responseHeaders = new Headers(response.headers);
             responseHeaders.set("Cache-Control", "no-store");
             responseHeaders.delete("access-control-allow-origin");
