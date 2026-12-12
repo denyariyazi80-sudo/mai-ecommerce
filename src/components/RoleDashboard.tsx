@@ -343,7 +343,7 @@ export default function RoleDashboard({ role, request, notify }: Props) {
   }
 
   if (role !== 'seller' && role !== 'admin') return null
-  const panel = (title: string, body: ReactNode) => <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8"><h2 className="mb-4 text-2xl font-black text-mai-forest">{title}</h2>{body}</section>
+  const panel = (title: string, body: ReactNode) => <section id={role === 'admin' ? 'ramein-admin-users' : undefined} className="mx-auto max-w-7xl scroll-mt-28 px-4 py-8 sm:px-6 lg:px-8"><h2 className="mb-4 text-2xl font-black text-mai-forest">{title}</h2>{body}</section>
 
   if (role === 'admin') return panel('Admin marketplace · Legalitas & moderasi seller',
     <div className="space-y-6">
