@@ -91,3 +91,51 @@ def buyer_tracking(order_number: str, user: User = Depends(get_current_user), db
             "events": [{"status": event.status, "description": event.description, "occurred_at": event.occurred_at.isoformat()} for event in events],
         })
     return {"order_number": order.order_number, "shipments": results}
+
+
+
+class CourierProviderUpdate(BaseModel):
+    enabled: bool
+
+
+@router.get("/admin/providers")
+def admin_list_providers(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Administrator access is required")
+    providers = db.scalars(select(CourierProvider).order_by(CourierProvider.display_name)).all()
+    return [{
+        "id": item.id, "code": item.code, "display_name": item.display_name,
+        "integration_type": item.integration_type, "enabled": item.enabled,
+        "production_enabled": item.production_enabled,
+    } for item in providers]
+
+
+@router.patch("/admin/providers/{provider_id}")
+def admin_update_provider(
+    provider_id: int,
+    payload: CourierProviderUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Administrator access is required")
+    provider = db.get(CourierProvider, provider_id)
+    if provider is None:
+        raise HTTPException(status_code=404, detail="Courier provider not found")
+    provider.enabled = payload.enabled
+    # Production API activation is intentionally separate and cannot be toggled here.
+    db.commit()
+    return {"id": provider.id, "code": provider.code, "enabled": provider.enabled, "production_enabled": provider.production_enabled}
+
+
+@router.get("/admin/shipments")
+def admin_list_shipments(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Administrator access is required")
+    shipments = db.scalars(select(Shipment).order_by(Shipment.created_at.desc()).limit(500)).all()
+    return [{
+        "id": item.id, "seller_order_id": item.seller_order_id, "courier_code": item.courier_code,
+        "service_name": item.service_name, "tracking_number": item.tracking_number,
+        "status": item.status, "shipping_cost_idr": item.shipping_cost_idr,
+        "created_at": item.created_at.isoformat(),
+    } for item in shipments]
