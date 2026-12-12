@@ -76,7 +76,7 @@ test("returns backend 503 when both public origin and internal binding are unava
       ASSETS: assets
     });
     assert.equal(response.status, 503);
-    assert.deepEqual(await response.json(), { detail: "Database is not ready" });
+    assert.deepEqual(await response.json(), { detail: "Layanan RAMEIN sedang tidak tersedia. Silakan coba kembali." });
   } finally { globalThis.fetch = originalFetch; }
 });
 
