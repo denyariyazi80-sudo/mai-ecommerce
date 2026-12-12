@@ -45,6 +45,25 @@ test("health, readiness and media paths are forwarded", async () => {
   assert.deepEqual(seen, ["/health", "/ready", "/media/products/item.webp?download=1"]);
 });
 
+test("preserves FastAPI 503 responses instead of masking database readiness errors", async () => {
+  const originalFetch = globalThis.fetch;
+  let fallbackCalled = false;
+  globalThis.fetch = async () => { fallbackCalled = true; return new Response("placeholder", { status: 404 }); };
+  try {
+    const response = await worker.fetch(new Request("https://ramein.example.test/api/v1/auth/login", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: "buyer", password: "example-password" })
+    }), {
+      API: { fetch: async () => Response.json({ detail: "Database is not ready" }, { status: 503 }) },
+      ASSETS: assets
+    });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { detail: "Database is not ready" });
+    assert.equal(fallbackCalled, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("falls back to public API when service binding returns a routing error", async () => {
   const originalFetch = globalThis.fetch;
   let fallbackRequest;
