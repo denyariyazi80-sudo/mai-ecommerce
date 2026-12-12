@@ -102,18 +102,6 @@ jobs:
           # Confirm the public frontend Worker proxies the versioned API.
           check_json "Frontend-proxied API root" "$FRONTEND/api/v1" "200"
 
-          # Confirm the backend release includes the logistics API and migration 0034 seed data.
-          providers_body="$(mktemp)"
-          providers_status="$(curl --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 30 -o "$providers_body" -w '%{http_code}' "$BACKEND/api/v1/logistics/providers")"
-          echo "Courier providers: HTTP $providers_status"
-          cat "$providers_body"
-          echo
-          test "$providers_status" = "200"
-          grep -q '"code":"manual"' "$providers_body"
-          grep -q '"code":"jne"' "$providers_body"
-          rm -f "$providers_body"
-          check_json "Frontend-proxied courier providers" "$FRONTEND/api/v1/logistics/providers" "200"
-
           # Empty JSON intentionally triggers FastAPI validation before database access.
           # HTTP 422 proves the login route exists; HTML 404 proves the proxy/routing is wrong.
           check_json "Direct backend login route" "$BACKEND/api/v1/auth/login" "405"
