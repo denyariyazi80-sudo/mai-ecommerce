@@ -29,6 +29,7 @@ function Stars({ value, onChange, label }: { value: number; onChange: (value: nu
 export default function BuyerExperienceReview({ request, notify }: Props) {
   const [orders, setOrders] = useState<EligibleOrder[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [activeId, setActiveId] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState({
@@ -39,9 +40,15 @@ export default function BuyerExperienceReview({ request, notify }: Props) {
 
   const refresh = useCallback(async () => {
     setLoading(true)
-    try { setOrders(await request('/reviews/eligible') as EligibleOrder[]) }
-    catch (error) { notify(error instanceof Error ? `Ulasan belum dapat dimuat: ${error.message}` : 'Ulasan belum dapat dimuat.') }
-    finally { setLoading(false) }
+    try {
+      const eligible = await request('/reviews/eligible') as EligibleOrder[]
+      setOrders(Array.isArray(eligible) ? eligible : [])
+      setLoadError('')
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Layanan ulasan belum tersedia.'
+      setLoadError(message)
+      notify(`Ulasan belum dapat dimuat: ${message}`)
+    } finally { setLoading(false) }
   }, [request, notify])
 
   useEffect(() => { void refresh() }, [refresh])
@@ -82,11 +89,11 @@ export default function BuyerExperienceReview({ request, notify }: Props) {
   }
 
   if (loading) return <section className="mx-auto mt-4 max-w-7xl rounded-2xl border border-slate-200 bg-white p-4"><Loader2 className="animate-spin text-orange-500" size={20}/></section>
-  if (!orders.length) return null
-
-  return <section className="mx-auto mt-4 max-w-7xl rounded-2xl border border-orange-200 bg-white p-4 shadow-sm sm:p-5">
+  return <section id="ramein-buyer-reviews" className="mx-auto mt-4 max-w-7xl rounded-2xl border border-orange-200 bg-white p-4 shadow-sm sm:p-5">
     <div className="mb-3 flex items-center gap-3"><div className="rounded-xl bg-orange-100 p-3 text-orange-600"><PackageCheck size={22}/></div><div><h2 className="font-black text-[#183B59]">Pengalaman Belanja RAMEIN</h2><p className="text-xs text-slate-500">Bagikan pengalaman setelah pesanan selesai.</p></div></div>
-    {!active && <div className="space-y-2">{orders.map(order => <div key={order.seller_order_id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-3">
+    {loadError && <div role="alert" className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800"><p className="font-bold">Layanan ulasan belum tersambung</p><p className="mt-1">Daftar pesanan yang bisa dinilai belum dapat diambil dari server. Silakan coba muat ulang setelah layanan tersedia.</p><button type="button" onClick={() => void refresh()} className="mt-2 rounded-full border border-amber-300 px-3 py-1.5 font-bold">Coba lagi</button></div>}
+    {!active && orders.length === 0 && !loadError && <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Belum ada pesanan selesai yang menunggu ulasan. Setelah pesanan diterima atau selesai, ulasan produk, seller, dan jasa pengiriman akan muncul di sini.</div>}
+    {!active && orders.length > 0 && <div className="space-y-2">{orders.map(order => <div key={order.seller_order_id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-3">
       <div><p className="text-sm font-bold text-slate-800">{order.order_number}</p><p className="text-xs text-slate-500">{order.products.map(item => item.product_name).join(', ')}</p><p className="mt-1 text-xs text-slate-500">{order.seller_reviewed ? 'Seller sudah dinilai' : 'Seller belum dinilai'} · {order.delivery_reviewed ? 'Pengiriman sudah dinilai' : 'Pengiriman belum dinilai'}</p></div>
       <button type="button" onClick={() => setActiveId(order.seller_order_id)} className="rounded-full bg-[#183B59] px-4 py-2 text-xs font-bold text-white">Beri penilaian</button>
     </div>)}</div>}
