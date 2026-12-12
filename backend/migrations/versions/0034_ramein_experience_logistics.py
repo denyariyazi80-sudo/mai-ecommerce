@@ -12,6 +12,43 @@ depends_on = None
 
 
 def upgrade() -> None:
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    required_tables = {
+        "seller_experience_reviews",
+        "delivery_experience_reviews",
+        "courier_providers",
+        "shipments",
+        "shipment_events",
+    }
+    existing_tables = set(inspector.get_table_names())
+    # Some legacy deployments create ORM metadata before Alembic revisions.
+    # If the complete feature schema is already present, seed missing provider
+    # choices and let Alembic record this revision without recreating tables.
+    if required_tables.issubset(existing_tables):
+        existing_codes = set(bind.execute(sa.text("SELECT code FROM courier_providers")).scalars())
+        now = datetime.now(timezone.utc)
+        provider_rows = [
+            ("manual", "Ekspedisi manual"),
+            ("jne", "JNE"),
+            ("jnt", "J&T Express"),
+            ("sicepat", "SiCepat"),
+            ("pos_indonesia", "Pos Indonesia"),
+        ]
+        for code, display_name in provider_rows:
+            if code not in existing_codes:
+                bind.execute(sa.text(
+                    "INSERT INTO courier_providers "
+                    "(code, display_name, integration_type, enabled, production_enabled, created_at) "
+                    "VALUES (:code, :display_name, 'manual', :enabled, :production_enabled, :created_at)"
+                ), {
+                    "code": code,
+                    "display_name": display_name,
+                    "enabled": True,
+                    "production_enabled": code == "manual",
+                    "created_at": now,
+                })
+        return
     op.create_table(
         "seller_experience_reviews",
         sa.Column("id", sa.Integer(), primary_key=True),
