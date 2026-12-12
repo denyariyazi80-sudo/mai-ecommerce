@@ -74,7 +74,17 @@ def record_verified_order_payment(db: Session, order: Order) -> None:
 
 
 def release_completed_order_proceeds(db: Session, order_id: int) -> None:
-    """Move held seller net proceeds to available after buyer delivery confirmation."""
+    """Release seller proceeds only after verified payment and completed delivery.
+
+    This is an internal marketplace ledger release, not a regulated escrow or a
+    movement of funds held by the payment provider.
+    """
+    order = db.scalar(
+        select(Order).where(Order.id == order_id).execution_options(populate_existing=True)
+    )
+    if order is None or order.payment_status != "paid" or order.status != "completed":
+        return
+
     entries = db.scalars(select(MarketplaceLedgerEntry).where(
         MarketplaceLedgerEntry.order_id == order_id,
         MarketplaceLedgerEntry.settlement_status == "held",
