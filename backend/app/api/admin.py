@@ -115,6 +115,67 @@ def reject_seller_application(
 
 
 
+@router.get("/users")
+def admin_list_users(
+    role: str | None = None,
+    status_filter: str | None = None,
+    q: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+    _admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Return a safe, paginated user directory for the admin console."""
+    from sqlalchemy import or_
+
+    if role and role not in {"buyer", "seller", "admin"}:
+        raise HTTPException(status_code=422, detail="Invalid user role")
+    if status_filter and status_filter not in {"active", "inactive", "suspended"}:
+        raise HTTPException(status_code=422, detail="Invalid user status")
+    if limit < 1 or limit > 100:
+        raise HTTPException(status_code=422, detail="Limit must be between 1 and 100")
+    if offset < 0:
+        raise HTTPException(status_code=422, detail="Offset must be zero or greater")
+
+    query = (
+        select(User, Store.name, SellerApplication.status)
+        .outerjoin(Store, Store.owner_user_id == User.id)
+        .outerjoin(SellerApplication, SellerApplication.user_id == User.id)
+        .order_by(User.created_at.desc(), User.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    if role:
+        query = query.where(User.role == role)
+    if status_filter:
+        query = query.where(User.status == status_filter)
+    if q and q.strip():
+        term = f"%{q.strip()}%"
+        query = query.where(or_(
+            User.full_name.ilike(term),
+            User.username.ilike(term),
+            User.email.ilike(term),
+            User.phone.ilike(term),
+        ))
+
+    rows = db.execute(query).all()
+    return [
+        {
+            "id": user.id,
+            "full_name": user.full_name,
+            "username": user.username,
+            "email": user.email,
+            "phone": user.phone,
+            "role": user.role,
+            "status": user.status,
+            "created_at": user.created_at.isoformat(),
+            "store_name": store_name,
+            "seller_application_status": application_status,
+        }
+        for user, store_name, application_status in rows
+    ]
+
+
 @router.get("/dashboard/summary")
 def admin_dashboard_summary(
     _admin: User = Depends(require_admin),
