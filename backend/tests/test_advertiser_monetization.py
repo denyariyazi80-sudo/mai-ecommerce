@@ -41,3 +41,32 @@ def test_public_external_ad_endpoint_returns_list(client):
     response = client.get("/api/v1/advertiser/ads?placement=homepage")
     assert response.status_code == 200
     assert isinstance(response.json(), list)
+
+
+def test_revenue_overview_is_admin_only_and_reports_zero_safe_totals(client):
+    buyer_headers = _register(client, "revenue-overview-buyer@example.com")
+    denied = client.get("/api/v1/admin/revenue-overview", headers=buyer_headers)
+    assert denied.status_code == 403
+
+    from app.models import User
+    from app.security import get_password_hash
+    from app.db import SessionLocal
+    with SessionLocal() as db:
+        admin = User(email="revenue-overview-admin@example.com", username="revenueadmin",
+                     full_name="Revenue Admin", password_hash=get_password_hash("strong-password-123"),
+                     role="admin", status="active")
+        db.add(admin)
+        db.commit()
+    admin_headers = _register(client, "revenue-overview-admin-login@example.com")
+    # Registration creates a buyer; elevate only this isolated test account.
+    with SessionLocal() as db:
+        account = db.query(User).filter(User.email == "revenue-overview-admin-login@example.com").one()
+        account.role = "admin"
+        db.commit()
+    response = client.get("/api/v1/admin/revenue-overview", headers=admin_headers)
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["currency"] == "IDR"
+    assert "recorded_revenue_idr" in payload
+    assert "affiliate_costs" in payload
+    assert payload["not_included_yet"]
