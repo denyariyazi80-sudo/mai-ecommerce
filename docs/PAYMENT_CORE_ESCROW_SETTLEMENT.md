@@ -52,3 +52,7 @@ COD is a separate collection flow: delivery/courier collection is reconciled fir
 - Seller release is guarded by persisted order state: payment must be paid and delivery completed.
 - COD remittance updates and refreshes payment state before creating/releasing accounting entries, avoiding stale ORM state.
 - A regression test verifies unpaid completed orders remain held and release is idempotent after payment is verified.
+
+
+## CI coverage
+The `feature/midtrans-held-settlement` branch runs the same backend, frontend, Worker-routing, and deployment-configuration checks as the mainline CI workflow.
