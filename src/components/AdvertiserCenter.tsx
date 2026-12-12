@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 
 type Requester = (path: string, options?: RequestInit) => Promise<any>
 type Slot = { id:number; name:string; placement:string; daily_price_idr:number; description:string }
@@ -27,7 +28,7 @@ export default function AdvertiserCenter({role,request,notify}:{role:string;requ
  const selected=slots.find(s=>String(s.id)===form.slot_id)
  const days=Math.max(1,Math.ceil((new Date(form.end_date).getTime()-new Date(form.start_date).getTime())/86400000)+1)
  const estimate=(selected?.daily_price_idr||0)*days
- async function submitProfile(e:React.FormEvent){e.preventDefault();setBusy(true);try{await request('/advertiser/profile',{method:'POST',body:JSON.stringify(profileForm)});notify('Profil pengiklan dikirim untuk verifikasi admin.');await refresh()}catch(e){notify(e instanceof Error?e.message:'Gagal mengirim profil')}finally{setBusy(false)}}
+ async function submitProfile(e:FormEvent){e.preventDefault();setBusy(true);try{await request('/advertiser/profile',{method:'POST',body:JSON.stringify(profileForm)});notify('Profil pengiklan dikirim untuk verifikasi admin.');await refresh()}catch(e){notify(e instanceof Error?e.message:'Gagal mengirim profil')}finally{setBusy(false)}}
  async function submitCampaign(e:React.FormEvent){e.preventDefault();setBusy(true);try{const c=await request('/advertiser/ad-campaigns',{method:'POST',body:JSON.stringify({...form,slot_id:Number(form.slot_id)})});const payment=await request('/advertiser/ad-campaigns/'+c.id+'/payment-gateway',{method:'POST'});window.location.assign(payment.redirect_url)}catch(e){notify(e instanceof Error?e.message:'Gagal membuat campaign')}finally{setBusy(false)}}
  async function reviewProfile(id:number,action:'approve'|'reject'){setBusy(true);try{await request('/admin/advertiser-profiles/'+id+'/review',{method:'POST',body:JSON.stringify({action})});await refresh();notify('Status profil pengiklan diperbarui.')}catch(e){notify(e instanceof Error?e.message:'Gagal meninjau profil')}finally{setBusy(false)}}
  async function reviewCampaign(id:number,action:'approve'|'reject'|'pause'){setBusy(true);try{await request('/admin/advertiser-campaigns/'+id+'/review',{method:'POST',body:JSON.stringify({action})});await refresh();notify('Status campaign pengiklan diperbarui.')}catch(e){notify(e instanceof Error?e.message:'Gagal meninjau campaign')}finally{setBusy(false)}}
