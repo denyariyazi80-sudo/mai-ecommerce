@@ -17,19 +17,35 @@ export default function RameinAcademy({ request, notify, onClose, role }: { requ
 
   const refresh = useCallback(async () => {
     setError('')
+    // The public course catalog must not be hidden by a separate session or
+    // enrollment failure. Load each resource independently and report the
+    // specific part that could not be reached.
     try {
-      const [catalog, enrollments] = await Promise.all([
-        request('/academy/courses', { headers: {} }) as Promise<Course[]>,
-        request('/academy/enrollments/me') as Promise<Enrollment[]>,
-      ])
+      const catalog = await request('/academy/courses', { headers: {} }) as Course[]
       setCourses(Array.isArray(catalog) ? catalog : [])
+    } catch (e) {
+      setCourses([])
+      setError(e instanceof Error ? `Katalog kelas gagal dimuat: ${e.message}` : 'Katalog kelas gagal dimuat.')
+    }
+
+    try {
+      const enrollments = await request('/academy/enrollments/me') as Enrollment[]
       setMine(Array.isArray(enrollments) ? enrollments : [])
-      if (role === 'admin') {
+    } catch (e) {
+      setMine([])
+      setError(previous => [previous, e instanceof Error ? `Status pendaftaran tidak dapat dimuat: ${e.message}` : 'Status pendaftaran tidak dapat dimuat.'].filter(Boolean).join(' '))
+    }
+
+    if (role === 'admin') {
+      try {
         const adminQueue = await request('/admin/academy/enrollments') as Enrollment[]
         setQueue(Array.isArray(adminQueue) ? adminQueue : [])
+      } catch (e) {
+        setQueue([])
+        setError(previous => [previous, e instanceof Error ? `Antrean verifikasi admin gagal dimuat: ${e.message}` : 'Antrean verifikasi admin gagal dimuat.'].filter(Boolean).join(' '))
       }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Data Academy belum dapat dimuat.')
+    } else {
+      setQueue([])
     }
   }, [request, role])
 
