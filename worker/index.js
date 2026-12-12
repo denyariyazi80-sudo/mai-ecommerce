@@ -22,55 +22,19 @@ export default {
     const incoming = new URL(request.url);
 
     if (isBackendPath(incoming.pathname)) {
-      // Service bindings route directly to the named Worker and avoid a public
-      // workers.dev-to-workers.dev subrequest, which can return Cloudflare 404.
-      const target = new URL(incoming.pathname + incoming.search, "https://ramein-api.internal");
-      const headers = new Headers(request.headers);
-      headers.delete("host");
-      headers.set("X-Forwarded-Host", incoming.host);
-      headers.set("X-Forwarded-Proto", "https");
-
+      // Use the API Worker service binding for all same-origin API traffic.
+      // Rebuild the request from the original Request so POST bodies, headers,
+      // and method are preserved without manually transferring stream bodies.
       try {
-        const hasBody = !["GET", "HEAD"].includes(request.method);
-        // Keep independent body streams: a service-binding attempt may consume
-        // its request body before returning 404/5xx, but fallback still needs
-        // the exact original login payload.
-        const serviceBody = hasBody ? request.clone().body : undefined;
-        const fallbackBody = hasBody ? request.clone().body : undefined;
-        const upstream = new Request(target, {
-          method: request.method,
-          headers,
-          body: serviceBody,
-          ...(hasBody ? { duplex: "half" } : {}),
-          redirect: "manual"
-        });
+        const target = new URL(
+          incoming.pathname + incoming.search,
+          "https://ramein-api.denyariyazi80.workers.dev"
+        );
+        const upstream = new Request(target, request.clone());
+        const response = env.API
+          ? await env.API.fetch(upstream)
+          : await fetch(upstream);
 
-        let response;
-        try {
-          response = env.API
-            ? await env.API.fetch(upstream)
-            : null;
-        } catch {
-          response = null;
-        }
-
-        // A Cloudflare service-binding 404/5xx can be an edge routing error,
-        // not the FastAPI response. Retry against the configured public API.
-        if (!response || response.status === 404 || response.status >= 500) {
-          const backendOrigin = env.BACKEND_ORIGIN;
-          if (!backendOrigin) return unavailable();
-          const origin = new URL(backendOrigin);
-          if (origin.protocol !== "https:") return unavailable();
-          const fallbackUrl = new URL(incoming.pathname + incoming.search, origin);
-          const fallbackRequest = new Request(fallbackUrl, {
-            method: request.method,
-            headers,
-            body: fallbackBody,
-            ...(hasBody ? { duplex: "half" } : {}),
-            redirect: "manual"
-          });
-          response = await fetch(fallbackRequest);
-        }
         const responseHeaders = new Headers(response.headers);
         responseHeaders.set("Cache-Control", "no-store");
         responseHeaders.delete("access-control-allow-origin");
