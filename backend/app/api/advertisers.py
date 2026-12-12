@@ -199,6 +199,42 @@ def admin_advertiser_campaigns(status_filter: str = "all", user: User = Depends(
     return [_campaign_payload(row, db.get(AdSlot, row.slot_id)) for row in rows]
 
 
+@router.get("/advertiser/ads")
+def public_advertiser_ads(placement: str = "homepage", limit: int = 6, db: Session = Depends(get_db)):
+    if placement not in {"homepage", "category", "game"} or limit < 1 or limit > 12:
+        raise HTTPException(status_code=422, detail="Invalid advertising placement or limit")
+    today = date.today()
+    rows = db.execute(select(AdvertiserCampaign, AdSlot).join(
+        AdSlot, AdvertiserCampaign.slot_id == AdSlot.id
+    ).where(
+        AdvertiserCampaign.status == "approved",
+        AdvertiserCampaign.payment_status == "paid",
+        AdSlot.is_active.is_(True),
+        AdSlot.placement == placement,
+        AdvertiserCampaign.start_date <= today,
+        AdvertiserCampaign.end_date >= today,
+    ).order_by(AdvertiserCampaign.created_at.desc()).limit(limit)).all()
+    result = []
+    for campaign, slot in rows:
+        campaign.impressions += 1
+        result.append({"id": campaign.id, "title": campaign.title, "creative_url": campaign.creative_url,
+                       "slot_name": slot.name, "placement": slot.placement})
+    if result:
+        db.commit()
+    return result
+
+
+@router.post("/advertiser/ads/{campaign_id}/click")
+def public_advertiser_ad_click(campaign_id: int, db: Session = Depends(get_db)):
+    campaign = db.get(AdvertiserCampaign, campaign_id)
+    today = date.today()
+    if campaign is None or campaign.status != "approved" or campaign.payment_status != "paid" or campaign.start_date > today or campaign.end_date < today:
+        raise HTTPException(status_code=404, detail="Sponsored campaign is not live")
+    campaign.clicks += 1
+    db.commit()
+    return {"recorded": True, "destination_url": campaign.destination_url}
+
+
 @router.get("/admin/advertiser-profiles")
 def admin_advertiser_profiles(status_filter: str = "pending_review", user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if user.role != "admin":
