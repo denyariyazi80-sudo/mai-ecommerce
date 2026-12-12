@@ -10,6 +10,7 @@ from app.models import CartItem, Order, OrderItem, OrderStatusHistory, Product, 
 from app.address_models import BuyerAddress
 from app.accounting import release_completed_order_proceeds
 from app.reward_models import BuyerPointLedgerEntry
+from app.logistics_models import Shipment
 from app.reward_campaign_models import BuyerVoucher, BuyerVoucherRedemption
 from app.affiliate_models import AffiliateProfile, AffiliateProductLink, AffiliateCommission
 from app.affiliate_commissions import void_unpaid_order_commissions, release_order_commissions
@@ -375,6 +376,10 @@ def confirm_order_delivery(
     for seller_order in seller_orders:
         if seller_order.status == "shipped":
             seller_order.status = "completed"
+        shipment = db.scalar(select(Shipment).where(Shipment.seller_order_id == seller_order.id))
+        if shipment is not None:
+            shipment.status = "delivered"
+            shipment.delivered_at = datetime.now(timezone.utc)
     release_completed_order_proceeds(db, order.id)
     if order.payment_status == "paid":
         release_order_commissions(db, order.id)

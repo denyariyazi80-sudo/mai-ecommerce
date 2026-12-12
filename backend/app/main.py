@@ -35,6 +35,9 @@ from app.api.media import router as media_router
 from app.api.ads import router as ads_router
 from app.api.business_hub import router as business_hub_router
 
+from app.api.experience_reviews import router as experience_reviews_router
+from app.api.logistics import router as logistics_router
+
 MEDIA_DIR = Path(settings.media_dir).expanduser() if settings.media_dir else Path(__file__).resolve().parents[1] / "media"
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -74,6 +77,9 @@ app.include_router(support_router, prefix="/api/v1")
 app.include_router(media_router, prefix="/api/v1")
 app.include_router(ads_router, prefix="/api/v1")
 app.include_router(business_hub_router, prefix="/api/v1")
+
+app.include_router(experience_reviews_router, prefix="/api/v1")
+app.include_router(logistics_router, prefix="/api/v1")
 app.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
 
 app.add_middleware(

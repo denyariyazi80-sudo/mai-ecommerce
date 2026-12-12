@@ -158,3 +158,14 @@ Repository: https://github.com/denyariyazi80-sudo/mai-ecommerce
 - Only admin-approved partners appear in the public B2B directory. This approval is an internal RAMEIN partner review, not a government certification or guarantee of supplier quality.
 - Academy payment verification is manual in this foundation release; automated payment collection, course content delivery/LMS, attendance and certificates are not yet implemented.
 - MAI consulting/legal services remain a separate service relationship and accounting stream; Academy membership is not a condition for legal verification or B2B eligibility.
+
+
+## RAMEIN Logistics & Experience Review Center
+
+The feature branch `feature/ramein-logistics-review-center` adds:
+- Buyer shipment tracking and post-delivery product, seller, and courier experience reviews.
+- Seller manual courier/resi capture.
+- Admin shipment monitoring, courier provider enable/disable for manual recording, and seller/delivery review moderation.
+- Alembic revision `0034_ramein_experience_logistics`.
+
+Courier choices are manual-recording only until commercial approval, credentials, sandbox validation, and production activation are completed with each courier. No automatic shipping fee, API booking, label generation, pickup, webhook tracking, or review-point award is enabled by this foundation. See `docs/LOGISTICS_AND_EXPERIENCE_CENTER_IMPLEMENTATION.md` for rollout and safety boundaries.
