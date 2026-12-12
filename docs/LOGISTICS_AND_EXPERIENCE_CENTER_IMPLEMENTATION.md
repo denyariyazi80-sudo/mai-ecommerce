@@ -148,4 +148,12 @@ Implement ManualCourierAdapter first (current seller enters courier and AWB). Ad
 
 ## Current implementation boundary
 
-This branch now contains the initial ORM models, migration 0034, authenticated buyer review submission/eligibility APIs, seller manual courier/resi entry, buyer-owned shipment tracking API, and buyer/seller UI components. These changes are not yet merged or deployed. The review UI is available only when the API returns eligible completed seller-orders. Courier provider rows are seeded as manual-recording options; JNE/J&T are not connected to their live APIs. No rate shopping, automatic booking, label generation, live webhook tracking, shipping charge calculation, admin moderation dashboard, or review reward issuance is active yet. No production courier credentials or partner account have been activated.
+This branch now contains the initial ORM models, migration 0034, authenticated buyer review submission/eligibility APIs, seller manual courier/resi entry, buyer-owned shipment tracking API, and buyer/seller UI components. These changes are not yet merged or deployed. The review UI is available only when the API returns eligible completed seller-orders. Courier provider rows are seeded as manual-recording options; JNE/J&T are not connected to their live APIs. No rate shopping, automatic booking, label generation, live webhook tracking, shipping charge calculation, admin moderation dashboard, or review reward issuance is active yet. No production courier credentials or partner account have been activated. Seller dispatch and buyer delivery confirmation now synchronize the local shipment status without changing payment or settlement rules.
+
+
+## Validation and deployment note
+
+- Feature branch is isolated from main; the changes have not been merged or deployed to the production Worker.
+- The GitHub Actions workflow currently returned no run record for the feature commits, so backend tests, migration execution, and frontend typecheck/build have not yet been independently confirmed by CI.
+- Vercel reported a build-rate-limit failure for the preview deployment. This is an account/build quota response, not evidence of a source-code test failure; retry preview after the quota resets.
+- Do not run production Alembic migration or deploy the Worker until CI is green and the database backup/rollback window is prepared.
