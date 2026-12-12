@@ -1,6 +1,6 @@
 # RAMEIN Logistics & Experience Center — Technical Implementation Plan
 
-Status: implementation specification; not yet enabled in production.
+Status: initial backend and buyer/seller frontend foundations added on this feature branch; production activation pending CI, migration validation, admin operations UI, and partner credentials.
 Branch: feature/ramein-logistics-review-center
 
 ## Goals and safety boundaries
@@ -146,6 +146,6 @@ Implement ManualCourierAdapter first (current seller enters courier and AWB). Ad
 - If logistics API fails, manual tracking and order history still work.
 - Frontend build and Cloudflare worker tests pass.
 
-## Not yet done
+## Current implementation boundary
 
-This document is a safe implementation plan, not a claim that the features are live. No database schema, production courier credential, shipping charge, or partner account has been activated by this commit.
+This branch now contains the initial ORM models, migration 0034, authenticated buyer review submission/eligibility APIs, seller manual courier/resi entry, buyer-owned shipment tracking API, and buyer/seller UI components. These changes are not yet merged or deployed. The review UI is available only when the API returns eligible completed seller-orders. Courier provider rows are seeded as manual-recording options; JNE/J&T are not connected to their live APIs. No rate shopping, automatic booking, label generation, live webhook tracking, shipping charge calculation, admin moderation dashboard, or review reward issuance is active yet. No production courier credentials or partner account have been activated.
