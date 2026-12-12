@@ -1,0 +1,65 @@
+name: Check RAMEIN Academy database
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-academy-database:
+    name: Read-only Academy schema check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Inspect production database (read-only)
+        working-directory: backend
+        env:
+          PYTHONPATH: .
+          DATABASE_URL: ${{ secrets.CLOUDFLARE_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DATABASE_URL:-}" ]; then
+            echo "::error::Repository secret CLOUDFLARE_DATABASE_URL is empty or unavailable."
+            exit 1
+          fi
+          python - <<'PY'
+          import os
+          from sqlalchemy import create_engine, inspect, text
+          from sqlalchemy.engine import make_url
+
+          raw_url = os.environ["DATABASE_URL"]
+          url = make_url(raw_url)
+          if url.drivername not in {"postgresql", "postgresql+psycopg"}:
+              raise SystemExit("Configured secret is not a supported PostgreSQL URL; no database changes were made.")
+
+          engine = create_engine(raw_url, pool_pre_ping=True)
+          with engine.connect() as connection:
+              current = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one_or_none()
+              inspector = inspect(connection)
+              tables = set(inspector.get_table_names())
+              print(f"Current Alembic revision: {current or 'not initialized'}")
+              for table in ("academy_courses", "academy_enrollments", "b2b_partner_applications"):
+                  print(f"{table}: {'PRESENT' if table in tables else 'MISSING'}")
+              if "academy_courses" in tables:
+                  count = connection.execute(text("SELECT count(*) FROM academy_courses")).scalar_one()
+                  published = connection.execute(text("SELECT count(*) FROM academy_courses WHERE is_published IS TRUE")).scalar_one()
+                  print(f"Academy courses total: {count}; published: {published}")
+                  if "academy_enrollments" in tables:
+                      enrollments = connection.execute(text("SELECT count(*) FROM academy_enrollments")).scalar_one()
+                      print(f"Academy enrollments total: {enrollments}")
+          engine.dispose()
+          PY
