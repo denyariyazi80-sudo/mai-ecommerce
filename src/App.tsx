@@ -304,7 +304,7 @@ function App() {
     } catch (error) {
       const rawMessage = error instanceof Error ? error.message : ''
       const message = /failed to fetch|networkerror|load failed/i.test(rawMessage)
-        ? 'Server belum dapat dihubungi. Pastikan backend MAI E-Commerce berjalan di port 8000 dan coba kembali.'
+        ? 'Server RAMEIN belum dapat dihubungi. Periksa koneksi internet atau coba muat ulang halaman beberapa saat lagi.'
         : rawMessage || 'Pendaftaran atau login gagal. Periksa data yang diisi.'
       setNotice(message)
     }
