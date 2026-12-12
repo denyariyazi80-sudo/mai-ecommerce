@@ -20,7 +20,7 @@ def campaign_payload(c, slot=None, product=None):
 
 @router.get("/ad-slots")
 def list_active_ad_slots(db: Session = Depends(get_db)):
-    rows = db.scalars(select(AdSlot).where(AdSlot.is_active.is_(True)).order_by(AdSlot.id)).all()
+    rows = db.scalars(select(AdSlot).where(AdSlot.is_active.is_(True), AdSlot.placement.in_(["homepage", "category", "game"])).order_by(AdSlot.id)).all()
     return [{"id": s.id, "code": s.code, "name": s.name, "placement": s.placement, "description": s.description, "daily_price_idr": s.daily_price_idr, "max_active_campaigns": s.max_active_campaigns} for s in rows]
 
 @router.get("/ads")
