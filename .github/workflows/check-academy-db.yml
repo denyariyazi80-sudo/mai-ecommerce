@@ -2,6 +2,10 @@ name: Check RAMEIN Academy database
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/check-academy-db.yml'
 
 permissions:
   contents: read
