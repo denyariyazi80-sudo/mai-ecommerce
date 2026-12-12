@@ -52,6 +52,9 @@ export default function RoleDashboard({ role, request, notify }: Props) {
   const [adminUsers, setAdminUsers] = useState<AdminUser[]>([])
   const [adminUserQuery, setAdminUserQuery] = useState('')
   const [adminUserRole, setAdminUserRole] = useState('all')
+  const [adminUserOffset, setAdminUserOffset] = useState(0)
+  const [adminUsersHasMore, setAdminUsersHasMore] = useState(false)
+  const [adminUsersLoading, setAdminUsersLoading] = useState(false)
   const [adminOrders, setAdminOrders] = useState<AdminOrder[]>([])
   const [paymentSubmissions, setPaymentSubmissions] = useState<PaymentSubmission[]>([])
   const [orderCases, setOrderCases] = useState<OrderCase[]>([])
@@ -106,11 +109,29 @@ export default function RoleDashboard({ role, request, notify }: Props) {
         request('/admin/order-cases?case_status=open').catch(() => []),
         request('/admin/refund-requests?request_status=pending_review').catch(() => []),
         request('/admin/refund-requests?request_status=approved_pending_provider').catch(() => []),
-        request('/admin/users?limit=100').catch(() => []),
+        request('/admin/users?limit=100&offset=0').catch(() => []),
       ])
-      setApplications(asArray<Application>(applicationData)); setLegalProfiles(asArray<LegalProfile>(legalData)); setPendingBankAccounts(asArray<PayoutBankAccount>(bankData)); setPendingPayoutRequests(asArray<PayoutRequest>(payoutData)); setSellerProgramInterests(asArray<Application>(programInterestData)); setAdminSummary(summaryData); setAdminOrders(asArray<AdminOrder>(orderData)); setPaymentSubmissions(asArray<PaymentSubmission>(paymentData)); setCodRemittances(asArray<CodRemittance>(codData)); setAccounting(accountingData); setPaymentOperations(paymentOperationsData); setOrderCases(asArray<OrderCase>(caseData)); setRefundRequests([...asArray<RefundRequest>(pendingRefundData), ...asArray<RefundRequest>(approvedRefundData)]); setAdminUsers(asArray<AdminUser>(userData))
+      setApplications(asArray<Application>(applicationData)); setLegalProfiles(asArray<LegalProfile>(legalData)); setPendingBankAccounts(asArray<PayoutBankAccount>(bankData)); setPendingPayoutRequests(asArray<PayoutRequest>(payoutData)); setSellerProgramInterests(asArray<Application>(programInterestData)); setAdminSummary(summaryData); setAdminOrders(asArray<AdminOrder>(orderData)); setPaymentSubmissions(asArray<PaymentSubmission>(paymentData)); setCodRemittances(asArray<CodRemittance>(codData)); setAccounting(accountingData); setPaymentOperations(paymentOperationsData); setOrderCases(asArray<OrderCase>(caseData)); setRefundRequests([...asArray<RefundRequest>(pendingRefundData), ...asArray<RefundRequest>(approvedRefundData)]); setAdminUsers(asArray<AdminUser>(userData)); setAdminUserOffset(0); setAdminUsersHasMore(asArray<AdminUser>(userData).length === 100)
     }
   }, [request, role])
+  const loadAdminUsers = useCallback(async (nextOffset = 0) => {
+    setAdminUsersLoading(true)
+    try {
+      const params = new URLSearchParams({ limit: '100', offset: String(nextOffset) })
+      if (adminUserRole !== 'all') params.set('role', adminUserRole)
+      if (adminUserQuery.trim()) params.set('q', adminUserQuery.trim())
+      const rows = await request('/admin/users?' + params.toString())
+      const users = asArray<AdminUser>(rows)
+      setAdminUsers(users)
+      setAdminUserOffset(nextOffset)
+      setAdminUsersHasMore(users.length === 100)
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Gagal memuat daftar pengguna')
+    } finally {
+      setAdminUsersLoading(false)
+    }
+  }, [request, adminUserRole, adminUserQuery, notify])
+
   useEffect(() => { void refresh().catch(e => notify(e instanceof Error ? e.message : 'Gagal memuat dashboard')) }, [refresh, notify])
 
   async function saveProgramPreferences(event: FormEvent) {
@@ -344,17 +365,21 @@ export default function RoleDashboard({ role, request, notify }: Props) {
           <div><h3 className="font-bold text-mai-forest">Manajemen pengguna · Buyer & Seller</h3><p className="text-xs text-slate-500">Daftar akun langsung dari database. Informasi sensitif seperti password tidak pernah ditampilkan.</p></div>
           <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">{adminUsers.length} akun dimuat</span>
         </div>
-        <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_180px]">
-          <input value={adminUserQuery} onChange={e => setAdminUserQuery(e.target.value)} placeholder="Cari nama, username, email, atau nomor HP" className="w-full rounded-xl border px-3 py-2.5 text-sm"/>
+        <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_180px_auto]">
+          <input value={adminUserQuery} onChange={e => setAdminUserQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void loadAdminUsers(0) }} placeholder="Cari nama, username, email, atau nomor HP" className="w-full rounded-xl border px-3 py-2.5 text-sm"/>
           <select value={adminUserRole} onChange={e => setAdminUserRole(e.target.value)} className="rounded-xl border px-3 py-2.5 text-sm"><option value="all">Semua role</option><option value="buyer">Buyer</option><option value="seller">Seller</option><option value="admin">Admin</option></select>
+          <button type="button" disabled={adminUsersLoading} onClick={() => void loadAdminUsers(0)} className="rounded-xl bg-mai-forest px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{adminUsersLoading ? 'Memuat…' : 'Cari pengguna'}</button>
         </div>
         <div className="mt-3 space-y-2">
-          {adminUsers.filter(u => (adminUserRole === 'all' || u.role === adminUserRole) && [u.full_name,u.username,u.email,u.phone].join(' ').toLowerCase().includes(adminUserQuery.toLowerCase().trim())).length ? adminUsers.filter(u => (adminUserRole === 'all' || u.role === adminUserRole) && [u.full_name,u.username,u.email,u.phone].join(' ').toLowerCase().includes(adminUserQuery.toLowerCase().trim())).map(u => <article key={u.id} className="flex flex-col gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between">
+          {adminUsers.length ? adminUsers.map(u => <article key={u.id} className="flex flex-col gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0"><p className="font-bold text-slate-900">{u.full_name} <span className="text-xs font-normal text-slate-500">(@{u.username})</span></p><p className="break-all text-xs text-slate-600">{u.email}{u.phone ? ' · '+u.phone : ''}</p><p className="mt-1 text-[11px] text-slate-500">Terdaftar {new Date(u.created_at).toLocaleString('id-ID')}{u.store_name ? ' · Toko: '+u.store_name : ''}{u.seller_application_status ? ' · Pengajuan: '+u.seller_application_status : ''}</p></div>
             <div className="flex shrink-0 items-center gap-2"><span className={u.role === 'seller' ? 'rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800' : u.role === 'admin' ? 'rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-800' : 'rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-800'}>{u.role.toUpperCase()}</span><span className={u.status === 'active' ? 'rounded-full bg-green-50 px-2 py-1 text-xs text-green-700' : 'rounded-full bg-rose-50 px-2 py-1 text-xs text-rose-700'}>{u.status}</span></div>
-          </article>) : <p className="py-5 text-center text-sm text-slate-500">{adminUsers.length ? 'Tidak ada pengguna yang cocok dengan pencarian/filter.' : 'Data pengguna belum tersedia. Muat ulang setelah API admin terbaru aktif.'}</p>}
+          </article>) : <p className="py-5 text-center text-sm text-slate-500">{adminUsersLoading ? 'Memuat daftar pengguna…' : 'Belum ada pengguna pada halaman/filter ini. Coba ubah pencarian atau filter.'}</p>}
         </div>
-        <p className="mt-3 text-[11px] text-slate-500">Menampilkan maksimal 100 akun terbaru. Filter pencarian bekerja pada data yang dimuat. Daftar hanya dapat diakses oleh admin.</p>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] text-slate-500">Menampilkan ${adminUsers.length} akun · Halaman ${Math.floor(adminUserOffset / 100) + 1} · Maksimal 100 akun per halaman.</p>
+          <div className="flex gap-2"><button type="button" disabled={adminUsersLoading || adminUserOffset === 0} onClick={() => void loadAdminUsers(Math.max(0, adminUserOffset - 100))} className="rounded-full border px-4 py-2 text-xs font-bold disabled:opacity-40">Sebelumnya</button><button type="button" disabled={adminUsersLoading || !adminUsersHasMore} onClick={() => void loadAdminUsers(adminUserOffset + 100)} className="rounded-full border px-4 py-2 text-xs font-bold disabled:opacity-40">Berikutnya</button></div>
+        </div>
       </section>
       <section className="rounded-2xl border bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold text-mai-forest">Retur & sengketa pembeli</h3><p className="text-xs text-slate-500">Kasus yang memerlukan pemeriksaan admin dan tanggapan seller.</p></div><button onClick={() => void refresh()} className="rounded-full border px-3 py-2 text-xs font-bold">Muat ulang</button></div>
