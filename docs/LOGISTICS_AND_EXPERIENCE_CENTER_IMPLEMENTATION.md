@@ -1,6 +1,6 @@
 # RAMEIN Logistics & Experience Center — Technical Implementation Plan
 
-Status: initial backend and buyer/seller frontend foundations added on this feature branch; production activation pending CI, migration validation, admin operations UI, and partner credentials.
+Status: feature implementation and admin operations UI are present on this isolated feature branch. CI at commit ea215dff8ee03a1c29dca66533ccfeedddf4abc5 passed backend tests, migration upgrade, frontend build, Worker routing/dry-run, and container validation. Production release remains gated by verified live database backup, controlled migration window, deployment smoke tests, and partner credentials for carrier APIs.
 Branch: feature/ramein-logistics-review-center
 
 ## Goals and safety boundaries
@@ -157,3 +157,8 @@ This branch now contains the initial ORM models, migration 0034, authenticated b
 - The GitHub Actions workflow currently returned no run record for the feature commits, so backend tests, migration execution, and frontend typecheck/build have not yet been independently confirmed by CI.
 - Vercel reported a build-rate-limit failure for the preview deployment. This is an account/build quota response, not evidence of a source-code test failure; retry preview after the quota resets.
 - Do not run production Alembic migration or deploy the Worker until CI is green and the database backup/rollback window is prepared.
+
+
+## Release handoff
+
+See `docs/RAMEIN_LOGISTICS_REVIEW_RELEASE_RUNBOOK.md` for the release sequence, operational limitations, smoke tests, and rollback rules. Do not apply migration 0034 to the live database from a development or CI environment. Keep the current production marketplace unchanged until a verified backup and controlled release window are available.
