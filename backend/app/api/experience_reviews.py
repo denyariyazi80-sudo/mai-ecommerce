@@ -99,9 +99,15 @@ def submit_experience_review(
         existing = db.scalar(select(ProductReview.id).where(
             ProductReview.user_id == user.id, ProductReview.product_id == product_id,
         ))
-        if existing:
-            raise HTTPException(status_code=409, detail=f"Product {product_id} has already been reviewed")
+        # A legacy product review must not block a buyer from reviewing the seller
+        # and courier for this completed seller order. Keep the existing product
+        # review and only create one when this buyer has not rated the product yet.
     for line in lines:
+        existing_product_review = db.scalar(select(ProductReview.id).where(
+            ProductReview.user_id == user.id, ProductReview.product_id == line.product_id,
+        ))
+        if existing_product_review:
+            continue
         db.add(ProductReview(
             product_id=line.product_id, order_id=order.id, user_id=user.id,
             rating=payload.product_ratings[line.product_id], title="Ulasan pembelian",
@@ -147,14 +153,16 @@ def list_store_experience_reviews(store_id: int, db: Session = Depends(get_db)):
         .order_by(SellerExperienceReview.created_at.desc())
         .limit(100)
     ).all()
-    average = db.scalar(select(func.avg(SellerExperienceReview.rating)).where(
+    published_filter = (
         SellerExperienceReview.store_id == store_id,
         SellerExperienceReview.moderation_status == "published",
-    ))
+    )
+    average = db.scalar(select(func.avg(SellerExperienceReview.rating)).where(*published_filter))
+    review_count = db.scalar(select(func.count(SellerExperienceReview.id)).where(*published_filter)) or 0
     return {
         "store_id": store_id,
         "average_rating": round(float(average), 2) if average is not None else None,
-        "review_count": len(rows),
+        "review_count": int(review_count),
         "reviews": [{
             "id": row.id, "rating": row.rating,
             "communication_rating": row.communication_rating,
