@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.db import get_db
 from app.dependencies import get_current_user
-from app.models import AdSlot, User
+from app.models import AdCampaign, AdSlot, User
 from app.ad_monetization_models import AdvertiserCampaign, AdvertiserProfile
 
 router = APIRouter(tags=["advertiser monetization"])
@@ -99,13 +99,19 @@ def create_advertiser_campaign(payload: dict, user: User = Depends(get_current_u
         raise HTTPException(status_code=404, detail="Advertising slot is unavailable")
     days = (end - start).days + 1
     amount = days * slot.daily_price_idr
-    occupied_seller = db.scalar(select(func.count()).select_from(__import__("app.ad_monetization_models", fromlist=["AdvertiserCampaign"]).AdvertiserCampaign).where(
-        __import__("app.ad_monetization_models", fromlist=["AdvertiserCampaign"]).AdvertiserCampaign.slot_id == slot.id,
-        __import__("app.ad_monetization_models", fromlist=["AdvertiserCampaign"]).AdvertiserCampaign.status.in_(["pending_review", "approved"]),
-        __import__("app.ad_monetization_models", fromlist=["AdvertiserCampaign"]).AdvertiserCampaign.start_date <= end,
-        __import__("app.ad_monetization_models", fromlist=["AdvertiserCampaign"]).AdvertiserCampaign.end_date >= start,
+    occupied_external = db.scalar(select(func.count()).select_from(AdvertiserCampaign).where(
+        AdvertiserCampaign.slot_id == slot.id,
+        AdvertiserCampaign.status.in_(["pending_payment", "pending_review", "approved"]),
+        AdvertiserCampaign.start_date <= end,
+        AdvertiserCampaign.end_date >= start,
     )) or 0
-    if occupied_seller >= slot.max_active_campaigns:
+    occupied_seller = db.scalar(select(func.count()).select_from(AdCampaign).where(
+        AdCampaign.slot_id == slot.id,
+        AdCampaign.status.in_(["pending_review", "approved"]),
+        AdCampaign.start_date <= end,
+        AdCampaign.end_date >= start,
+    )) or 0
+    if occupied_external + occupied_seller >= slot.max_active_campaigns:
         raise HTTPException(status_code=409, detail="Advertising slot is full for the selected dates")
     if amount < 1:
         raise HTTPException(status_code=409, detail="This slot is currently a free pilot slot; external paid booking is not enabled")
@@ -282,6 +288,23 @@ def review_advertiser_campaign(campaign_id: int, payload: dict, user: User = Dep
         raise HTTPException(status_code=422, detail="Action must be approve, reject, or pause")
     if campaign.payment_status != "paid":
         raise HTTPException(status_code=409, detail="Campaign must be paid before approval")
+    if action == "approve":
+        slot = db.get(AdSlot, campaign.slot_id)
+        external_overlap = db.scalar(select(func.count()).select_from(AdvertiserCampaign).where(
+            AdvertiserCampaign.id != campaign.id,
+            AdvertiserCampaign.slot_id == campaign.slot_id,
+            AdvertiserCampaign.status.in_(["pending_review", "approved"]),
+            AdvertiserCampaign.start_date <= campaign.end_date,
+            AdvertiserCampaign.end_date >= campaign.start_date,
+        )) or 0
+        seller_overlap = db.scalar(select(func.count()).select_from(AdCampaign).where(
+            AdCampaign.slot_id == campaign.slot_id,
+            AdCampaign.status.in_(["pending_review", "approved"]),
+            AdCampaign.start_date <= campaign.end_date,
+            AdCampaign.end_date >= campaign.start_date,
+        )) or 0
+        if slot is None or not slot.is_active or external_overlap + seller_overlap >= slot.max_active_campaigns:
+            raise HTTPException(status_code=409, detail="Advertising slot capacity is no longer available")
     campaign.status = {"approve": "approved", "reject": "rejected", "pause": "paused"}[action]
     campaign.admin_note = str(payload.get("note", "")).strip()[:500]
     db.commit()
