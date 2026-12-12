@@ -58,7 +58,7 @@ def upgrade() -> None:
     op.create_table(
         "courier_providers",
         sa.Column("id", sa.Integer(), primary_key=True),
-        sa.Column("code", sa.String(40), nullable=False, unique=True),
+        sa.Column("code", sa.String(40), nullable=False),
         sa.Column("display_name", sa.String(100), nullable=False),
         sa.Column("integration_type", sa.String(20), nullable=False, server_default="manual"),
         sa.Column("enabled", sa.Boolean(), nullable=False, server_default=sa.false()),
