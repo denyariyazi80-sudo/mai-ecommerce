@@ -187,11 +187,21 @@ function App() {
       const profile = await request('/auth/me') as User
       setUser(profile)
       localStorage.setItem('mai_user', JSON.stringify(profile))
-    } catch {
-      localStorage.removeItem('mai_access_token')
-      localStorage.removeItem('mai_user')
-      setToken('')
-      setUser(null)
+    } catch (error) {
+      // Only an explicit authentication rejection invalidates the session.
+      // A transient API/database/network failure must not silently log users out.
+      const message = error instanceof Error ? error.message : ''
+      if (/Valid bearer token required|401|unauthorized|not authenticated/i.test(message)) {
+        localStorage.removeItem('mai_access_token')
+        localStorage.removeItem('mai_user')
+        setToken('')
+        setUser(null)
+      } else {
+        const cached = localStorage.getItem('mai_user')
+        if (cached) {
+          try { setUser(JSON.parse(cached) as User) } catch { setUser(null) }
+        }
+      }
       return
     }
 
@@ -276,10 +286,21 @@ function App() {
             } : {}),
           }
       const data = await request(endpoint, { method: 'POST', body: JSON.stringify(payload) }) as AuthResponse
+      // Verify the returned token against /auth/me before closing the login
+      // dialog. This catches token/session problems at the point of login.
+      const profileResponse = await fetch(`${API}/api/v1/auth/me`, {
+        headers: { Authorization: `Bearer ${data.access_token}` },
+      })
+      const profileBody = await profileResponse.json().catch(() => null)
+      if (!profileResponse.ok) {
+        const detail = profileBody?.detail
+        throw new Error(typeof detail === 'string' ? `Sesi login belum valid: ${detail}` : `Login diterima tetapi verifikasi sesi gagal (HTTP ${profileResponse.status}).`)
+      }
+      const verifiedUser = profileBody as User
       localStorage.setItem('mai_access_token', data.access_token)
-      localStorage.setItem('mai_user', JSON.stringify(data.user))
-      setToken(data.access_token); setUser(data.user); setAuthOpen(false)
-      setNotice(authMode === 'register' && authForm.account_type === 'seller' ? `Akun berhasil dibuat. Pengajuan seller ${sellerForm.store_name || sellerForm.business_name} menunggu pemeriksaan NIB dan admin.` : `Selamat datang, ${data.user.full_name}!`)
+      localStorage.setItem('mai_user', JSON.stringify(verifiedUser))
+      setToken(data.access_token); setUser(verifiedUser); setAuthOpen(false)
+      setNotice(authMode === 'register' && authForm.account_type === 'seller' ? `Akun berhasil dibuat. Pengajuan seller ${sellerForm.store_name || sellerForm.business_name} menunggu pemeriksaan NIB dan admin.` : `Selamat datang, ${verifiedUser.full_name}!`)
     } catch (error) {
       const rawMessage = error instanceof Error ? error.message : ''
       const message = /failed to fetch|networkerror|load failed/i.test(rawMessage)
