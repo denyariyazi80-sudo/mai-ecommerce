@@ -199,6 +199,18 @@ def admin_advertiser_campaigns(status_filter: str = "all", user: User = Depends(
     return [_campaign_payload(row, db.get(AdSlot, row.slot_id)) for row in rows]
 
 
+@router.get("/admin/advertiser-profiles")
+def admin_advertiser_profiles(status_filter: str = "pending_review", user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Administrator access is required")
+    query = select(AdvertiserProfile).order_by(AdvertiserProfile.created_at.desc())
+    if status_filter != "all":
+        if status_filter not in {"pending_review", "approved", "rejected"}:
+            raise HTTPException(status_code=422, detail="Invalid advertiser profile status")
+        query = query.where(AdvertiserProfile.status == status_filter)
+    return [_profile_payload(row) for row in db.scalars(query).all()]
+
+
 @router.post("/admin/advertiser-profiles/{profile_id}/review")
 def review_advertiser_profile(profile_id: int, payload: dict, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if user.role != "admin":
