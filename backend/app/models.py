@@ -234,3 +234,6 @@ from app.ad_models import AdSlot, AdCampaign  # noqa: E402,F401
 
 
 from app.business_hub_models import AcademyCourse, AcademyEnrollment, B2BPartnerApplication  # noqa: E402,F401
+
+from app.experience_models import SellerExperienceReview, DeliveryExperienceReview  # noqa: E402,F401
+from app.logistics_models import CourierProvider, Shipment, ShipmentEvent  # noqa: E402,F401
