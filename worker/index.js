@@ -39,12 +39,33 @@ export default {
           ...(hasBody ? { duplex: "half" } : {}),
           redirect: "manual"
         });
-        // Route API traffic directly to the configured public API origin.
-        // Production browser reports showed the internal service binding path
-        // returning 404 even while the API origin itself handled login. Avoid
-        // that inconsistent binding route for now; preserve method, body,
-        // query, and headers through the cloned request.
-        const response = await fetchFallback();
+
+        let response;
+        try {
+          response = env.API
+            ? await env.API.fetch(upstream)
+            : null;
+        } catch {
+          response = null;
+        }
+
+        // A Cloudflare service-binding 404/5xx can be an edge routing error,
+        // not the FastAPI response. Retry against the configured public API.
+        if (!response || response.status === 404 || response.status >= 500) {
+          const backendOrigin = env.BACKEND_ORIGIN;
+          if (!backendOrigin) return unavailable();
+          const origin = new URL(backendOrigin);
+          if (origin.protocol !== "https:") return unavailable();
+          const fallbackUrl = new URL(incoming.pathname + incoming.search, origin);
+          const fallbackRequest = new Request(fallbackUrl, {
+            method: request.method,
+            headers,
+            body: hasBody ? request.body : undefined,
+            ...(hasBody ? { duplex: "half" } : {}),
+            redirect: "manual"
+          });
+          response = await fetch(fallbackRequest);
+        }
         const responseHeaders = new Headers(response.headers);
         responseHeaders.set("Cache-Control", "no-store");
         responseHeaders.delete("access-control-allow-origin");
