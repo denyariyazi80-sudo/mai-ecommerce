@@ -16,6 +16,13 @@ type PayoutRequest = { id: number; amount_idr: number; status: string; bank_name
 type AdminSummary = { users_total: number; buyers_total: number; sellers_total: number; seller_applications_pending: number; stores_active: number; products_total: number; products_active: number; orders_total: number; orders_pending: number; orders_cancelled: number; gross_order_value_idr: number }
 type AdminOrder = { order_number: string; user_id: number; status: string; payment_status: string; payment_method: string; total_amount_idr: number; created_at: string; seller_orders: { store_id: number; status: string; total_amount_idr: number }[] }
 type AccountingSummary = { totals: { gross_amount_idr: number; marketplace_fee_idr: number; seller_net_idr: number }; entries: { id: number; order_id: number; seller_order_id: number; seller_user_id: number; payment_method: string; gross_amount_idr: number; marketplace_fee_idr: number; seller_net_idr: number; settlement_status: string }[] }
+type PaymentOperations = {
+  provider: string; settlement_model: string; external_escrow_enabled: boolean
+  ledger: { gross_sales_idr: number; marketplace_fee_idr: number; seller_net_idr: number; held: { entry_count: number; gross_amount_idr: number; marketplace_fee_idr: number; seller_net_idr: number }; released: { entry_count: number; seller_net_idr: number } }
+  seller_wallets: { pending_balance_idr: number; available_balance_idr: number; reserved_balance_idr: number; recovery_due_balance_idr: number }
+  payout_queue: Record<string, { count: number; amount_idr: number }>
+  manual_review: { bank_transfer: { pending_count: number; pending_amount_idr: number }; cod_remittance: { pending_count: number; pending_amount_idr: number } }
+}
 type CodRemittance = { id: number; seller_order_id: number; order_number: string; store_id: number; amount_idr: number; courier_name: string; courier_reference: string; status: string; review_note: string }
 type PaymentSubmission = { id: number; order_number: string; buyer_user_id: number; amount_idr: number; payer_name: string; transfer_reference: string; status: string; review_note: string; created_at: string; reviewed_at?: string | null }
 type OrderCase = { id: number; order_number: string; buyer_user_id: number; case_type: string; reason: string; evidence_url: string; status: string; seller_response: string; admin_note: string }
@@ -48,6 +55,7 @@ export default function RoleDashboard({ role, request, notify }: Props) {
   const [sellerCases, setSellerCases] = useState<OrderCase[]>([])
   const [codRemittances, setCodRemittances] = useState<CodRemittance[]>([])
   const [accounting, setAccounting] = useState<AccountingSummary | null>(null)
+  const [paymentOperations, setPaymentOperations] = useState<PaymentOperations | null>(null)
   const [codReferences, setCodReferences] = useState<Record<number, string>>({})
   const [sellerCodRemittances, setSellerCodRemittances] = useState<Record<number, CodRemittance | null>>({})
   const [adminOrderFilter, setAdminOrderFilter] = useState('all')
@@ -79,7 +87,7 @@ export default function RoleDashboard({ role, request, notify }: Props) {
       // Load admin panels independently: one unavailable module must not blank
       // every other panel. Keep summary null when its endpoint fails so the UI
       // can show "unavailable" rather than misleading zero balances/counts.
-      const [applicationData, legalData, bankData, payoutData, programInterestData, summaryData, orderData, paymentData, codData, accountingData, caseData, pendingRefundData, approvedRefundData] = await Promise.all([
+      const [applicationData, legalData, bankData, payoutData, programInterestData, summaryData, orderData, paymentData, codData, accountingData, paymentOperationsData, caseData, pendingRefundData, approvedRefundData] = await Promise.all([
         request('/admin/seller-applications?application_status=pending').catch(() => []),
         request('/admin/seller-legal-profiles?legal_status=pending_review').catch(() => []),
         request('/admin/payout-bank-accounts?verification_status=pending_review').catch(() => []),
@@ -90,11 +98,12 @@ export default function RoleDashboard({ role, request, notify }: Props) {
         request('/admin/payment-submissions?submission_status=pending_review').catch(() => []),
         request('/admin/cod-remittances?submission_status=pending_review').catch(() => []),
         request('/admin/marketplace-ledger').catch(() => null),
+        request('/admin/payment-operations').catch(() => null),
         request('/admin/order-cases?case_status=open').catch(() => []),
         request('/admin/refund-requests?request_status=pending_review').catch(() => []),
         request('/admin/refund-requests?request_status=approved_pending_provider').catch(() => []),
       ])
-      setApplications(asArray<Application>(applicationData)); setLegalProfiles(asArray<LegalProfile>(legalData)); setPendingBankAccounts(asArray<PayoutBankAccount>(bankData)); setPendingPayoutRequests(asArray<PayoutRequest>(payoutData)); setSellerProgramInterests(asArray<Application>(programInterestData)); setAdminSummary(summaryData); setAdminOrders(asArray<AdminOrder>(orderData)); setPaymentSubmissions(asArray<PaymentSubmission>(paymentData)); setCodRemittances(asArray<CodRemittance>(codData)); setAccounting(accountingData); setOrderCases(asArray<OrderCase>(caseData)); setRefundRequests([...asArray<RefundRequest>(pendingRefundData), ...asArray<RefundRequest>(approvedRefundData)])
+      setApplications(asArray<Application>(applicationData)); setLegalProfiles(asArray<LegalProfile>(legalData)); setPendingBankAccounts(asArray<PayoutBankAccount>(bankData)); setPendingPayoutRequests(asArray<PayoutRequest>(payoutData)); setSellerProgramInterests(asArray<Application>(programInterestData)); setAdminSummary(summaryData); setAdminOrders(asArray<AdminOrder>(orderData)); setPaymentSubmissions(asArray<PaymentSubmission>(paymentData)); setCodRemittances(asArray<CodRemittance>(codData)); setAccounting(accountingData); setPaymentOperations(paymentOperationsData); setOrderCases(asArray<OrderCase>(caseData)); setRefundRequests([...asArray<RefundRequest>(pendingRefundData), ...asArray<RefundRequest>(approvedRefundData)])
     }
   }, [request, role])
   useEffect(() => { void refresh().catch(e => notify(e instanceof Error ? e.message : 'Gagal memuat dashboard')) }, [refresh, notify])
@@ -336,6 +345,27 @@ export default function RoleDashboard({ role, request, notify }: Props) {
       <section className="rounded-2xl border bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold text-mai-forest">Manajemen pesanan</h3><p className="text-xs text-slate-500">Pantau pembayaran dan pemenuhan per toko. Pembayaran belum diverifikasi gateway.</p></div><select value={adminOrderFilter} onChange={e => setAdminOrderFilter(e.target.value)} className="rounded-xl border px-3 py-2 text-sm"><option value="all">Semua status</option><option value="pending">Pending</option><option value="processing">Diproses</option><option value="shipped">Dikirim</option><option value="completed">Selesai</option><option value="cancelled">Dibatalkan</option></select></div>
         <div className="mt-3 space-y-3">{adminOrders.filter(o => adminOrderFilter === 'all' || o.status === adminOrderFilter).length ? adminOrders.filter(o => adminOrderFilter === 'all' || o.status === adminOrderFilter).map(o => <article key={o.order_number} className="rounded-2xl border border-slate-100 bg-slate-50 p-4"><div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-bold text-slate-900">{o.order_number}</p><p className="text-xs text-slate-500">Pembeli #{o.user_id} · {new Date(o.created_at).toLocaleString('id-ID')}</p></div><span className="rounded-full bg-white px-3 py-1 text-xs font-bold uppercase text-slate-700">{o.status}</span></div><div className="mt-3 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-amber-100 px-2 py-1 font-semibold text-amber-800">Pembayaran: {o.payment_status}</span><span className="rounded-full bg-white px-2 py-1 text-slate-600">Metode: {o.payment_method}</span></div><div className="mt-3 flex flex-wrap items-center justify-between gap-2"><div className="text-xs text-slate-500">{o.seller_orders.map((so,i) => <span key={so.store_id}>Toko #{so.store_id}: {so.status}{i < o.seller_orders.length-1 ? ' · ' : ''}</span>)}</div><strong className="text-sm text-slate-900">{money(o.total_amount_idr)}</strong></div></article>) : <p className="py-5 text-center text-sm text-slate-500">Tidak ada pesanan untuk filter ini.</p>}</div>
+      </section>
+      <section className="rounded-2xl border border-emerald-200 bg-white p-5 lg:col-span-2">
+        <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-bold text-mai-forest">Payment Core · Midtrans & Settlement</h3><p className="mt-1 text-xs text-slate-500">Monitoring pembayaran, saldo tertahan, kewajiban seller, dan antrean pencairan. Angka merupakan ledger internal RAMEIN.</p></div><span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">Model HOLD</span></div>
+        {paymentOperations ? <>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">Penjualan tercatat</p><p className="mt-1 font-black">{money(paymentOperations.ledger.gross_sales_idr)}</p></div>
+            <div className="rounded-xl bg-amber-50 p-3"><p className="text-xs text-amber-800">Saldo seller tertahan</p><p className="mt-1 font-black text-amber-900">{money(paymentOperations.seller_wallets.pending_balance_idr)}</p><p className="text-[11px] text-amber-800">{paymentOperations.ledger.held.entry_count} transaksi belum dilepas</p></div>
+            <div className="rounded-xl bg-emerald-50 p-3"><p className="text-xs text-emerald-800">Saldo seller tersedia</p><p className="mt-1 font-black text-emerald-900">{money(paymentOperations.seller_wallets.available_balance_idr)}</p></div>
+            <div className="rounded-xl bg-sky-50 p-3"><p className="text-xs text-sky-800">Dana pencairan dicadangkan</p><p className="mt-1 font-black text-sky-900">{money(paymentOperations.seller_wallets.reserved_balance_idr)}</p></div>
+          </div>
+          <div className="mt-3 grid gap-3 md:grid-cols-3">
+            <div className="rounded-xl border p-3"><p className="text-xs text-slate-500">Pendapatan fee marketplace</p><p className="font-bold">{money(paymentOperations.ledger.marketplace_fee_idr)}</p></div>
+            <div className="rounded-xl border p-3"><p className="text-xs text-slate-500">Hak bersih seller tercatat</p><p className="font-bold">{money(paymentOperations.ledger.seller_net_idr)}</p></div>
+            <div className="rounded-xl border p-3"><p className="text-xs text-slate-500">Kewajiban recovery/refund</p><p className="font-bold">{money(paymentOperations.seller_wallets.recovery_due_balance_idr)}</p></div>
+          </div>
+          <div className="mt-3 grid gap-3 md:grid-cols-2">
+            <div className="rounded-xl border p-3"><h4 className="text-sm font-bold">Antrean verifikasi pembayaran</h4><p className="mt-2 text-sm">Transfer bank: <b>{paymentOperations.manual_review.bank_transfer.pending_count}</b> · {money(paymentOperations.manual_review.bank_transfer.pending_amount_idr)}</p><p className="text-sm">Setoran COD: <b>{paymentOperations.manual_review.cod_remittance.pending_count}</b> · {money(paymentOperations.manual_review.cod_remittance.pending_amount_idr)}</p></div>
+            <div className="rounded-xl border p-3"><h4 className="text-sm font-bold">Antrean payout seller</h4>{Object.entries(paymentOperations.payout_queue).length ? Object.entries(paymentOperations.payout_queue).map(([status, row]) => <p key={status} className="mt-1 text-sm">{status.replaceAll('_',' ')}: <b>{row.count}</b> · {money(row.amount_idr)}</p>) : <p className="mt-2 text-sm text-slate-500">Belum ada permintaan payout.</p>}</div>
+          </div>
+          <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900">Midtrans adalah payment gateway. Saldo HOLD ini masih merupakan pencatatan kewajiban internal, bukan escrow eksternal terpisah. Pencairan otomatis belum aktif dan tetap menunggu dukungan mitra pembayaran yang disetujui.</p>
+        </> : <p className="mt-3 text-sm text-slate-500">Ringkasan Payment Operations belum tersedia. Panel lain tetap dapat digunakan.</p>}
       </section>
       <section className="rounded-2xl border border-emerald-200 bg-white p-5"><h3 className="mb-1 font-bold text-mai-forest">Buku besar marketplace</h3><p className="mb-3 text-xs text-slate-500">Ringkasan nilai transaksi terverifikasi yang dicatat sistem. Angka ini merupakan catatan pembukuan internal, bukan bukti saldo rekening bank.</p><div className="grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">Nilai penjualan bruto</p><p className="font-black">{accounting ? money(accounting.totals.gross_amount_idr) : 'Belum tersedia'}</p></div><div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">Komisi marketplace</p><p className="font-black">{accounting ? money(accounting.totals.marketplace_fee_idr) : 'Belum tersedia'}</p></div><div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">Hak bersih seller</p><p className="font-black">{accounting ? money(accounting.totals.seller_net_idr) : 'Belum tersedia'}</p></div></div><div className="mt-3 space-y-2">{accounting?.entries.slice(0,8).map(entry => <div key={entry.id} className="flex flex-wrap justify-between gap-2 border-b py-2 text-xs"><span>Pesanan #{entry.order_id} · Seller #{entry.seller_user_id} · {entry.payment_method.toUpperCase()}</span><span className="font-semibold">{money(entry.gross_amount_idr)} · Fee {money(entry.marketplace_fee_idr)} · {entry.settlement_status === 'held' ? 'Ditahan' : 'Dirilis'}</span></div>)}</div></section>
       <section className="rounded-2xl border border-sky-200 bg-white p-5">
