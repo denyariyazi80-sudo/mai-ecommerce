@@ -18,6 +18,7 @@ export default function RameinGameCenter({ request, notify, onBalance }: Props) 
   const [memoryAnswer, setMemoryAnswer] = useState('')
   const [quizQuestion, setQuizQuestion] = useState('Ibu kota Provinsi Jawa Barat adalah?')
   const [busy, setBusy] = useState(false)
+  const [loadError, setLoadError] = useState('')
   const [answer, setAnswer] = useState('')
   const [scratchProgress, setScratchProgress] = useState(0)
   const [scratchResult, setScratchResult] = useState<Result | null>(null)
@@ -27,15 +28,35 @@ export default function RameinGameCenter({ request, notify, onBalance }: Props) 
   const scratchMoves = useRef(0)
 
   const refresh = async () => {
+    const errors: string[] = []
     try {
-      const [data, board, active, missionData] = await Promise.all([request('/games/me'), request('/games/leaderboard'), request('/games/campaigns/active'), request('/games/missions')])
+      const data = await request('/games/me')
       setGames(asArray<Game>(data?.games))
+    } catch (error) {
+      errors.push(error instanceof Error ? `Status permainan: ${error.message}` : 'Status permainan gagal dimuat.')
+    }
+    try {
+      const board = await request('/games/leaderboard')
       setLeaders(asArray<Leader>(board))
-      setCampaigns(asArray<Campaign>(active))
-      setMissions(missionData)
-      const quiz = asArray<Campaign>(active).find(item => item.game_type === 'quiz')
+    } catch {
+      setLeaders([])
+    }
+    try {
+      const active = await request('/games/campaigns/active')
+      const list = asArray<Campaign>(active)
+      setCampaigns(list)
+      const quiz = list.find(item => item.game_type === 'quiz')
       if (quiz?.question) setQuizQuestion(quiz.question)
-    } catch { /* The game area remains usable when the leaderboard is temporarily unavailable. */ }
+    } catch (error) {
+      errors.push(error instanceof Error ? `Kampanye permainan: ${error.message}` : 'Kampanye permainan gagal dimuat.')
+    }
+    try {
+      setMissions(await request('/games/missions'))
+    } catch (error) {
+      setMissions(null)
+      errors.push(error instanceof Error ? `Misi permainan: ${error.message}` : 'Misi permainan gagal dimuat.')
+    }
+    setLoadError(errors.join(' '))
   }
   useEffect(() => { void refresh() }, [])
 
@@ -88,6 +109,7 @@ export default function RameinGameCenter({ request, notify, onBalance }: Props) 
   }
 
   return <section className="mx-auto mt-4 max-w-7xl rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 to-white p-4 shadow-sm">
+    {loadError && <p role="alert" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">{loadError} Bagian lain tetap dapat digunakan.</p>}
     <div className="mb-4 flex items-center gap-2"><Gamepad2 className="text-violet-700"/><div><h3 className="font-black text-mai-forest">RAMEIN Game Center</h3><p className="text-xs text-slate-500">Main gratis setiap hari, kumpulkan poin, tukarkan dengan voucher.</p></div></div>
     <div className="grid gap-3 md:grid-cols-3">
       <article className="rounded-xl border bg-white p-4"><Sparkles className="mb-2 text-orange-500"/><h4 className="font-bold">Scratch & Win</h4><p className="my-2 text-xs text-slate-500">Usap kartu dengan jari atau mouse sampai hadiah terbuka.</p>
