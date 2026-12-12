@@ -60,10 +60,10 @@ export default {
         try {
           const response = await fetch(forwardedRequest(request, backendOrigin));
           // Preserve genuine FastAPI responses, especially DB/readiness 503s.
-          if (![404, 502, 504].includes(response.status)) {
+          if (![404, 502, 503, 504].includes(response.status)) {
             return normalizeBackendResponse(response);
           }
-          console.error("RAMEIN configured backend returned routing status", response.status);
+          console.error("RAMEIN configured backend returned retryable status", response.status);
         } catch (error) {
           console.error("RAMEIN configured backend request failed", error);
         }
@@ -76,10 +76,10 @@ export default {
           const response = await env.API.fetch(
             forwardedRequest(request, "https://ramein-api.internal")
           );
-          if (![404, 502, 504].includes(response.status)) {
+          if (![404, 502, 503, 504].includes(response.status)) {
             return normalizeBackendResponse(response);
           }
-          console.error("RAMEIN service binding returned routing status", response.status);
+          console.error("RAMEIN service binding returned unavailable status", response.status);
         } catch (error) {
           console.error("RAMEIN service binding failed", error);
         }
