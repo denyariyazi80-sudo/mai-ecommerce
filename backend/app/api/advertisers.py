@@ -99,6 +99,14 @@ def create_advertiser_campaign(payload: dict, user: User = Depends(get_current_u
         raise HTTPException(status_code=404, detail="Advertising slot is unavailable")
     days = (end - start).days + 1
     amount = days * slot.daily_price_idr
+    occupied_seller = db.scalar(select(func.count()).select_from(__import__("app.ad_monetization_models", fromlist=["AdvertiserCampaign"]).AdvertiserCampaign).where(
+        __import__("app.ad_monetization_models", fromlist=["AdvertiserCampaign"]).AdvertiserCampaign.slot_id == slot.id,
+        __import__("app.ad_monetization_models", fromlist=["AdvertiserCampaign"]).AdvertiserCampaign.status.in_(["pending_review", "approved"]),
+        __import__("app.ad_monetization_models", fromlist=["AdvertiserCampaign"]).AdvertiserCampaign.start_date <= end,
+        __import__("app.ad_monetization_models", fromlist=["AdvertiserCampaign"]).AdvertiserCampaign.end_date >= start,
+    )) or 0
+    if occupied_seller >= slot.max_active_campaigns:
+        raise HTTPException(status_code=409, detail="Advertising slot is full for the selected dates")
     if amount < 1:
         raise HTTPException(status_code=409, detail="This slot is currently a free pilot slot; external paid booking is not enabled")
     order_id = f"RAD-{secrets.token_hex(12)}"
