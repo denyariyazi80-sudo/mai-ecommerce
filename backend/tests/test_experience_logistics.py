@@ -46,3 +46,9 @@ def test_buyer_cannot_bootstrap_courier_providers(client: TestClient):
         headers={"Authorization": f"Bearer {token}"},
     )
     assert response.status_code == 403
+
+
+def test_public_courier_review_summary_is_aggregate_only(client: TestClient):
+    response = client.get("/api/v1/logistics/reviews/summary")
+    assert response.status_code == 200
+    assert response.json() == {"couriers": []}
