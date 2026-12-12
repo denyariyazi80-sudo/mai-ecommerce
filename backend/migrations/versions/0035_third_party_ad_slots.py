@@ -35,6 +35,5 @@ def upgrade() -> None:
 def downgrade() -> None:
     bind = op.get_bind()
     if "ad_slots" in sa.inspect(bind).get_table_names():
-        bind.execute(sa.text("DELETE FROM ad_slots WHERE code IN :codes").bindparams(
-            sa.bindparam("codes", expanding=True)
-        ), {"codes": [row[0] for row in SLOTS]})
+        for code, *_ in SLOTS:
+            bind.execute(sa.text("DELETE FROM ad_slots WHERE code = :code"), {"code": code})
