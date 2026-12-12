@@ -26,11 +26,11 @@ export default function SellerLogisticsCenter({ request, notify }: Props) {
   useEffect(() => { void refresh() }, [refresh])
 
   const updateForm = (id: number, patch: Partial<{ courier_code: string; service_name: string; tracking_number: string; shipping_cost_idr: string }>) => {
-    setForms(current => ({ ...current, [id]: { courier_code: 'jne', service_name: '', tracking_number: '', shipping_cost_idr: '', ...current[id], ...patch } }))
+    setForms(current => ({ ...current, [id]: { courier_code: providers[0]?.code || 'manual', service_name: '', tracking_number: '', shipping_cost_idr: '', ...current[id], ...patch } }))
   }
 
   const save = async (order: SellerOrder) => {
-    const form = forms[order.seller_order_id] || { courier_code: 'jne', service_name: '', tracking_number: '', shipping_cost_idr: '' }
+    const form = forms[order.seller_order_id] || { courier_code: providers[0]?.code || 'manual', service_name: '', tracking_number: '', shipping_cost_idr: '' }
     setSaving(order.seller_order_id)
     try {
       await request(`/logistics/seller-orders/${order.seller_order_id}/manual-shipment`, {
