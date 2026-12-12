@@ -24,9 +24,8 @@ function forwardedRequest(request, target) {
   headers.delete("host");
   headers.set("X-Forwarded-Host", incoming.host);
   headers.set("X-Forwarded-Proto", "https");
-  return new Request(new URL(incoming.pathname + incoming.search, target), request.clone()).method === request.method
-    ? new Request(new Request(new URL(incoming.pathname + incoming.search, target), request.clone()), { headers })
-    : unavailable();
+  const upstream = new Request(new URL(incoming.pathname + incoming.search, target), request.clone());
+  return new Request(upstream, { headers });
 }
 
 export default {
