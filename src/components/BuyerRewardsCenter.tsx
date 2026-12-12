@@ -15,11 +15,20 @@ export default function BuyerRewardsCenter({ request, notify, onBalance }: Props
   const [vouchers, setVouchers] = useState<Voucher[]>([])
   const [redemptions, setRedemptions] = useState<Redemption[]>([])
   const [busy, setBusy] = useState<number | null>(null)
+  const [loadError, setLoadError] = useState('')
   const refresh = async () => {
+    const errors: string[] = []
+    try { setMissions(asArray<Mission>(await request('/rewards/missions'))) }
+    catch (error) { setMissions([]); errors.push(error instanceof Error ? `Misi reward: ${error.message}` : 'Misi reward gagal dimuat.') }
+    try { setVouchers(asArray<Voucher>(await request('/rewards/vouchers'))) }
+    catch (error) { setVouchers([]); errors.push(error instanceof Error ? `Voucher: ${error.message}` : 'Voucher gagal dimuat.') }
     try {
-      const [m, v, r, history] = await Promise.all([request('/rewards/missions'), request('/rewards/vouchers'), request('/rewards/me'), request('/rewards/redemptions')])
-      setMissions(asArray<Mission>(m)); setVouchers(asArray<Voucher>(v)); setRedemptions(asArray<Redemption>(history)); onBalance(r.balance_points)
-    } catch { /* Keep the storefront usable when rewards are temporarily unavailable. */ }
+      const balance = await request('/rewards/me')
+      onBalance(Number(balance.balance_points || 0))
+    } catch (error) { errors.push(error instanceof Error ? `Saldo poin: ${error.message}` : 'Saldo poin gagal dimuat.') }
+    try { setRedemptions(asArray<Redemption>(await request('/rewards/redemptions'))) }
+    catch (error) { setRedemptions([]); errors.push(error instanceof Error ? `Riwayat voucher: ${error.message}` : 'Riwayat voucher gagal dimuat.') }
+    setLoadError(errors.join(' '))
   }
   useEffect(() => { void refresh() }, [])
   const claim = async (id: number) => {
@@ -35,6 +44,7 @@ export default function BuyerRewardsCenter({ request, notify, onBalance }: Props
     finally { setBusy(null) }
   }
   return <section className="mx-auto mt-4 grid max-w-7xl gap-4 lg:grid-cols-2">
+    {loadError && <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 lg:col-span-2">{loadError}</p>}
     <div className="rounded-2xl border bg-white p-4 shadow-sm"><div className="mb-3 flex items-center gap-2"><CheckCircle2 className="text-emerald-600"/><h3 className="font-black text-mai-forest">Misi RAMEIN</h3></div>
       {missions.length ? <div className="space-y-2">{missions.map(m=><article key={m.id} className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3"><div><p className="text-sm font-bold">{m.title}</p><p className="text-xs text-slate-500">{m.description} · +{m.reward_points} poin</p></div><button disabled={m.claimed_today || busy===m.id} onClick={()=>void claim(m.id)} className="shrink-0 rounded-full bg-mai-forest px-3 py-2 text-xs font-bold text-white disabled:bg-slate-300">{m.claimed_today ? 'Selesai hari ini' : 'Ambil poin'}</button></article>)}</div> : <p className="text-sm text-slate-500">Belum ada misi aktif. Nantikan misi berikutnya!</p>}
     </div>
