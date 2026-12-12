@@ -377,7 +377,7 @@ export default function RoleDashboard({ role, request, notify }: Props) {
           </article>) : <p className="py-5 text-center text-sm text-slate-500">{adminUsersLoading ? 'Memuat daftar pengguna…' : 'Belum ada pengguna pada halaman/filter ini. Coba ubah pencarian atau filter.'}</p>}
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[11px] text-slate-500">Menampilkan ${adminUsers.length} akun · Halaman ${Math.floor(adminUserOffset / 100) + 1} · Maksimal 100 akun per halaman.</p>
+          <p className="text-[11px] text-slate-500">Menampilkan {adminUsers.length} akun · Halaman {Math.floor(adminUserOffset / 100) + 1} · Maksimal 100 akun per halaman.</p>
           <div className="flex gap-2"><button type="button" disabled={adminUsersLoading || adminUserOffset === 0} onClick={() => void loadAdminUsers(Math.max(0, adminUserOffset - 100))} className="rounded-full border px-4 py-2 text-xs font-bold disabled:opacity-40">Sebelumnya</button><button type="button" disabled={adminUsersLoading || !adminUsersHasMore} onClick={() => void loadAdminUsers(adminUserOffset + 100)} className="rounded-full border px-4 py-2 text-xs font-bold disabled:opacity-40">Berikutnya</button></div>
         </div>
       </section>
