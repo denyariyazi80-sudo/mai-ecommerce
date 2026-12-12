@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { BookOpen, CheckCircle2, Clock3, GraduationCap, ShieldCheck, X } from 'lucide-react'
 
 type Course = { id: number; slug: string; title: string; description: string; category: string; level: string; duration_hours: number; price_idr: number }
@@ -15,7 +15,7 @@ export default function RameinAcademy({ request, notify, onClose, role }: { requ
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     setError('')
     try {
       const [catalog, enrollments] = await Promise.all([
@@ -31,9 +31,9 @@ export default function RameinAcademy({ request, notify, onClose, role }: { requ
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Data Academy belum dapat dimuat.')
     }
-  }
+  }, [request, role])
 
-  useEffect(() => { void refresh() }, [])
+  useEffect(() => { void refresh() }, [refresh])
 
   const enroll = async (course: Course) => {
     setBusy(true)
