@@ -1,0 +1,95 @@
+name: Apply RAMEIN Academy database migration
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/apply-academy-migration.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ramein-production-academy-migration
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Apply additive Academy schema to Neon
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify production migration starting point
+        working-directory: backend
+        env:
+          PYTHONPATH: .
+          DATABASE_URL: ${{ secrets.CLOUDFLARE_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DATABASE_URL:-}" ]; then
+            echo "::error::CLOUDFLARE_DATABASE_URL is missing."
+            exit 1
+          fi
+          python - <<'PY'
+          import os
+          from sqlalchemy import create_engine, inspect, text
+          engine = create_engine(os.environ["DATABASE_URL"], pool_pre_ping=True)
+          with engine.connect() as conn:
+              inspector = inspect(conn)
+              if "alembic_version" not in inspector.get_table_names():
+                  raise SystemExit("No alembic_version table; refusing automatic migration.")
+              revisions = set(conn.execute(text("SELECT version_num FROM alembic_version")).scalars())
+              print("Current database revisions:", sorted(revisions))
+              if revisions != {"0032_b2b_rfq_quotations"}:
+                  raise SystemExit("Unexpected production revision; refusing automatic migration.")
+              if "users" not in inspector.get_table_names() or "stores" not in inspector.get_table_names():
+                  raise SystemExit("Required marketplace tables are missing; refusing migration.")
+          engine.dispose()
+          PY
+
+      - name: Apply migrations to production
+        working-directory: backend
+        env:
+          PYTHONPATH: .
+          DATABASE_URL: ${{ secrets.CLOUDFLARE_DATABASE_URL }}
+        run: alembic upgrade head
+
+      - name: Verify Academy tables and seeded courses
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ secrets.CLOUDFLARE_DATABASE_URL }}
+        run: |
+          python - <<'PY'
+          import os
+          from sqlalchemy import create_engine, inspect, text
+          engine = create_engine(os.environ["DATABASE_URL"], pool_pre_ping=True)
+          with engine.connect() as conn:
+              inspector = inspect(conn)
+              tables = set(inspector.get_table_names())
+              required = {"academy_courses", "academy_enrollments", "b2b_partner_applications"}
+              missing = required - tables
+              if missing:
+                  raise SystemExit(f"Missing Academy tables after migration: {sorted(missing)}")
+              revision = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+              courses = conn.execute(text("SELECT count(*) FROM academy_courses WHERE is_published IS TRUE")).scalar_one()
+              print(f"Current Alembic revision: {revision}")
+              print(f"Academy tables verified: {', '.join(sorted(required))}")
+              print(f"Published Academy courses: {courses}")
+              if courses < 3:
+                  raise SystemExit("Expected at least three published starter courses.")
+          engine.dispose()
+          PY
