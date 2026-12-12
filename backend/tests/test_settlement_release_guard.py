@@ -71,6 +71,7 @@ def test_held_seller_proceeds_release_only_after_paid_and_completed():
 
             # Delivery confirmation alone must never release an unpaid order.
             release_completed_order_proceeds(db, order.id)
+            db.commit()
             db.refresh(wallet)
             db.refresh(entry)
             assert wallet.pending_balance_idr == 97_000
