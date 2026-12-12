@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import Order, OrderItem, OrderStatusHistory, Product, SellerOrder, Store, User
+from app.logistics_models import Shipment
 from app.schemas import OrderItemResponse, SellerOrderResponse, SellerOrderStatusUpdate, SellerShipmentUpdate
 
 router = APIRouter(prefix="/seller", tags=["seller order management"])
@@ -126,6 +127,10 @@ def update_seller_order_status(
         if not seller_order.courier_name or not seller_order.tracking_number:
             raise HTTPException(status_code=409, detail="Add courier and tracking number before marking the order as shipped")
         seller_order.shipped_at = datetime.now(timezone.utc)
+        shipment = db.scalar(select(Shipment).where(Shipment.seller_order_id == seller_order.id))
+        if shipment is not None:
+            shipment.status = "in_transit"
+            shipment.shipped_at = seller_order.shipped_at
 
     claimed = db.execute(
         update(SellerOrder)
