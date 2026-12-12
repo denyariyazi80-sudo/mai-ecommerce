@@ -1,0 +1,130 @@
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.dependencies import get_current_user
+from app.experience_models import DeliveryExperienceReview, SellerExperienceReview
+from app.models import Order, OrderItem, Product, ProductReview, SellerOrder, User
+
+router = APIRouter(tags=["buyer experience reviews"])
+
+
+class ExperienceReviewCreate(BaseModel):
+    seller_order_id: int = Field(gt=0)
+    product_ratings: dict[int, int] = Field(min_length=1, max_length=30)
+    seller_rating: int = Field(ge=1, le=5)
+    seller_communication_rating: int = Field(ge=1, le=5)
+    seller_fulfillment_rating: int = Field(ge=1, le=5)
+    seller_comment: str = Field(default="", max_length=2000)
+    delivery_rating: int = Field(ge=1, le=5)
+    delivery_punctuality_rating: int = Field(ge=1, le=5)
+    delivery_handling_rating: int = Field(ge=1, le=5)
+    courier_attitude_rating: int = Field(ge=1, le=5)
+    delivery_comment: str = Field(default="", max_length=2000)
+
+
+@router.get("/reviews/eligible")
+def eligible_reviews(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rows = db.execute(
+        select(SellerOrder, Order.order_number)
+        .join(Order, Order.id == SellerOrder.order_id)
+        .where(Order.user_id == user.id, SellerOrder.status.in_(["completed", "delivered"]))
+        .order_by(SellerOrder.created_at.desc())
+    ).all()
+    result = []
+    for seller_order, order_number in rows:
+        seller_review = db.scalar(select(SellerExperienceReview.id).where(
+            SellerExperienceReview.seller_order_id == seller_order.id,
+            SellerExperienceReview.buyer_user_id == user.id,
+        ))
+        delivery_review = db.scalar(select(DeliveryExperienceReview.id).where(
+            DeliveryExperienceReview.seller_order_id == seller_order.id,
+            DeliveryExperienceReview.buyer_user_id == user.id,
+        ))
+        if seller_review and delivery_review:
+            continue
+        lines = db.scalars(select(OrderItem).where(OrderItem.seller_order_id == seller_order.id)).all()
+        result.append({
+            "seller_order_id": seller_order.id,
+            "order_number": order_number,
+            "store_id": seller_order.store_id,
+            "courier_name": seller_order.courier_name or "Belum ditentukan",
+            "tracking_number": seller_order.tracking_number,
+            "status": seller_order.status,
+            "products": [{"product_id": line.product_id, "product_name": line.product_name} for line in lines],
+            "seller_reviewed": bool(seller_review),
+            "delivery_reviewed": bool(delivery_review),
+        })
+    return result
+
+
+@router.post("/seller-orders/{seller_order_id}/experience-review", status_code=201)
+def submit_experience_review(
+    seller_order_id: int,
+    payload: ExperienceReviewCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if payload.seller_order_id != seller_order_id:
+        raise HTTPException(status_code=422, detail="Seller order id does not match request path")
+    seller_order = db.get(SellerOrder, seller_order_id)
+    if seller_order is None:
+        raise HTTPException(status_code=404, detail="Seller order not found")
+    order = db.get(Order, seller_order.order_id)
+    if order is None or order.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if seller_order.status not in {"completed", "delivered"}:
+        raise HTTPException(status_code=409, detail="Review is available after delivery is completed")
+    existing_seller = db.scalar(select(SellerExperienceReview.id).where(
+        SellerExperienceReview.seller_order_id == seller_order.id,
+        SellerExperienceReview.buyer_user_id == user.id,
+    ))
+    existing_delivery = db.scalar(select(DeliveryExperienceReview.id).where(
+        DeliveryExperienceReview.seller_order_id == seller_order.id,
+        DeliveryExperienceReview.buyer_user_id == user.id,
+    ))
+    if existing_seller or existing_delivery:
+        raise HTTPException(status_code=409, detail="This order has already been reviewed")
+    lines = db.scalars(select(OrderItem).where(OrderItem.seller_order_id == seller_order.id)).all()
+    purchased = {line.product_id for line in lines}
+    if not purchased or set(payload.product_ratings.keys()) != purchased:
+        raise HTTPException(status_code=422, detail="Rate every product in this seller order exactly once")
+    for product_id, rating in payload.product_ratings.items():
+        if rating < 1 or rating > 5:
+            raise HTTPException(status_code=422, detail="Product ratings must be between 1 and 5")
+        existing = db.scalar(select(ProductReview.id).where(
+            ProductReview.user_id == user.id, ProductReview.product_id == product_id,
+        ))
+        if existing:
+            raise HTTPException(status_code=409, detail=f"Product {product_id} has already been reviewed")
+    for line in lines:
+        db.add(ProductReview(
+            product_id=line.product_id, order_id=order.id, user_id=user.id,
+            rating=payload.product_ratings[line.product_id], title="Ulasan pembelian",
+            comment="",
+        ))
+    db.add(SellerExperienceReview(
+        seller_order_id=seller_order.id, order_id=order.id, store_id=seller_order.store_id,
+        buyer_user_id=user.id, rating=payload.seller_rating,
+        communication_rating=payload.seller_communication_rating,
+        fulfillment_rating=payload.seller_fulfillment_rating,
+        comment=payload.seller_comment.strip(),
+    ))
+    db.add(DeliveryExperienceReview(
+        seller_order_id=seller_order.id, buyer_user_id=user.id,
+        courier_name=seller_order.courier_name or "Belum ditentukan",
+        rating=payload.delivery_rating,
+        punctuality_rating=payload.delivery_punctuality_rating,
+        handling_rating=payload.delivery_handling_rating,
+        courier_attitude_rating=payload.courier_attitude_rating,
+        comment=payload.delivery_comment.strip(),
+    ))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Review already exists or conflicts with an existing product review")
+    return {"status": "submitted", "seller_order_id": seller_order.id, "message": "Terima kasih. Ulasan Anda berhasil disimpan."}
