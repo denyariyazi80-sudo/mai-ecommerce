@@ -15,6 +15,9 @@ from app.db import get_db
 from app.dependencies import get_current_user
 from app.models import AdCampaign, AdSlot, User
 from app.ad_monetization_models import AdvertiserCampaign, AdvertiserProfile
+from app.marketplace_ledger_models import MarketplaceLedgerEntry
+from app.refund_models import MarketplaceLedgerAdjustment
+from app.affiliate_models import AffiliateCommission
 
 router = APIRouter(tags=["advertiser monetization"])
 
@@ -322,3 +325,54 @@ def advertising_revenue(user: User = Depends(get_current_user), db: Session = De
     return {"advertiser_revenue_paid_idr": int(paid), "advertiser_revenue_pending_idr": int(pending),
             "paid_campaigns": db.scalar(select(func.count(AdvertiserCampaign.id)).where(AdvertiserCampaign.payment_status == "paid")) or 0,
             "active_campaigns": db.scalar(select(func.count(AdvertiserCampaign.id)).where(AdvertiserCampaign.status == "approved")) or 0}
+
+
+@router.get("/admin/revenue-overview")
+def admin_revenue_overview(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Report only recorded platform revenue and separately identify affiliate payout obligations."""
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Administrator access is required")
+
+    marketplace_fee_gross = db.scalar(select(func.coalesce(func.sum(MarketplaceLedgerEntry.marketplace_fee_idr), 0))) or 0
+    marketplace_fee_reversals = db.scalar(select(func.coalesce(func.sum(MarketplaceLedgerAdjustment.fee_reversal_idr), 0))) or 0
+    marketplace_fee_net = int(marketplace_fee_gross + marketplace_fee_reversals)
+
+    advertiser_paid = db.scalar(select(func.coalesce(func.sum(AdvertiserCampaign.budget_idr), 0)).where(
+        AdvertiserCampaign.payment_status == "paid"
+    )) or 0
+    advertiser_pending = db.scalar(select(func.coalesce(func.sum(AdvertiserCampaign.budget_idr), 0)).where(
+        AdvertiserCampaign.payment_status == "unpaid"
+    )) or 0
+
+    affiliate_payable = db.scalar(select(func.coalesce(func.sum(AffiliateCommission.commission_amount_idr), 0)).where(
+        AffiliateCommission.status.in_(["pending_delivery", "payable"])
+    )) or 0
+    affiliate_reversed = db.scalar(select(func.coalesce(func.sum(AffiliateCommission.commission_amount_idr), 0)).where(
+        AffiliateCommission.status == "reversed"
+    )) or 0
+
+    recorded_revenue = marketplace_fee_net + int(advertiser_paid)
+    return {
+        "currency": "IDR",
+        "recorded_revenue_idr": recorded_revenue,
+        "revenue_streams": {
+            "marketplace_fee_gross_idr": int(marketplace_fee_gross),
+            "marketplace_fee_refunds_idr": int(marketplace_fee_reversals),
+            "marketplace_fee_net_idr": marketplace_fee_net,
+            "external_advertising_paid_idr": int(advertiser_paid),
+        },
+        "pending_cash_in": {
+            "external_advertising_unpaid_idr": int(advertiser_pending),
+        },
+        "affiliate_costs": {
+            "commission_payable_idr": int(affiliate_payable),
+            "commission_reversed_idr": int(affiliate_reversed),
+        },
+        "net_after_recorded_affiliate_obligations_idr": recorded_revenue - int(affiliate_payable),
+        "not_included_yet": [
+            "seller advertising revenue (seller paid-slot checkout is not enabled)",
+            "B2B/service fees without a verified payment ledger",
+            "reward sponsorship and other unrecorded income or expenses",
+        ],
+        "note": "Only verified marketplace ledger fees and paid advertiser campaigns are counted as revenue; affiliate commissions are shown separately as obligations, not double-counted as revenue.",
+    }
