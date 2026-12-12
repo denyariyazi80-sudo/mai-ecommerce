@@ -2,12 +2,13 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.dependencies import get_current_user
 from app.logistics_models import CourierProvider, Shipment, ShipmentEvent
+from app.experience_models import DeliveryExperienceReview
 from app.models import Order, SellerOrder, Store, User
 
 router = APIRouter(prefix="/logistics", tags=["logistics"])
@@ -139,3 +140,31 @@ def admin_list_shipments(user: User = Depends(get_current_user), db: Session = D
         "status": item.status, "shipping_cost_idr": item.shipping_cost_idr,
         "created_at": item.created_at.isoformat(),
     } for item in shipments]
+
+
+@router.get("/reviews/summary")
+def public_courier_review_summary(db: Session = Depends(get_db)):
+    """Public, aggregate-only courier reputation; hidden reviews are excluded."""
+    rows = db.execute(
+        select(
+            DeliveryExperienceReview.courier_name,
+            func.count(DeliveryExperienceReview.id).label("review_count"),
+            func.avg(DeliveryExperienceReview.rating).label("average_rating"),
+            func.avg(DeliveryExperienceReview.punctuality_rating).label("average_punctuality"),
+            func.avg(DeliveryExperienceReview.handling_rating).label("average_handling"),
+            func.avg(DeliveryExperienceReview.courier_attitude_rating).label("average_attitude"),
+        )
+        .where(DeliveryExperienceReview.moderation_status == "published")
+        .group_by(DeliveryExperienceReview.courier_name)
+        .order_by(func.avg(DeliveryExperienceReview.rating).desc(), func.count(DeliveryExperienceReview.id).desc())
+    ).all()
+    return {
+        "couriers": [{
+            "courier_name": row.courier_name,
+            "review_count": int(row.review_count),
+            "average_rating": round(float(row.average_rating), 2),
+            "average_punctuality": round(float(row.average_punctuality), 2),
+            "average_handling": round(float(row.average_handling), 2),
+            "average_attitude": round(float(row.average_attitude), 2),
+        } for row in rows]
+    }
