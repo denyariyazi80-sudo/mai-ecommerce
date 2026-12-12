@@ -13,6 +13,7 @@ type PayoutBankAccount = { id: number; bank_code: string; bank_name: string; acc
 type WalletData = { available_balance_idr: number; pending_balance_idr: number; reserved_balance_idr: number; recovery_due_balance_idr: number; withdrawal_minimum_idr: number; payout_available: boolean }
 type WalletEntry = { id: number; entry_type: string; balance_bucket: string; amount_idr: number; source_type: string; source_id: string; description: string; created_at: string }
 type PayoutRequest = { id: number; amount_idr: number; status: string; bank_name: string; masked_account_number: string; seller_note?: string | null; admin_note?: string | null; created_at: string }
+type AdminUser = { id: number; full_name: string; username: string; email: string; phone: string; role: string; status: string; created_at: string; store_name?: string | null; seller_application_status?: string | null }
 type AdminSummary = { users_total: number; buyers_total: number; sellers_total: number; seller_applications_pending: number; stores_active: number; products_total: number; products_active: number; orders_total: number; orders_pending: number; orders_cancelled: number; gross_order_value_idr: number }
 type AdminOrder = { order_number: string; user_id: number; status: string; payment_status: string; payment_method: string; total_amount_idr: number; created_at: string; seller_orders: { store_id: number; status: string; total_amount_idr: number }[] }
 type AccountingSummary = { totals: { gross_amount_idr: number; marketplace_fee_idr: number; seller_net_idr: number }; entries: { id: number; order_id: number; seller_order_id: number; seller_user_id: number; payment_method: string; gross_amount_idr: number; marketplace_fee_idr: number; seller_net_idr: number; settlement_status: string }[] }
@@ -48,6 +49,9 @@ export default function RoleDashboard({ role, request, notify }: Props) {
   const [payoutRequests, setPayoutRequests] = useState<PayoutRequest[]>([])
   const [pendingPayoutRequests, setPendingPayoutRequests] = useState<PayoutRequest[]>([])
   const [adminSummary, setAdminSummary] = useState<AdminSummary | null>(null)
+  const [adminUsers, setAdminUsers] = useState<AdminUser[]>([])
+  const [adminUserQuery, setAdminUserQuery] = useState('')
+  const [adminUserRole, setAdminUserRole] = useState('all')
   const [adminOrders, setAdminOrders] = useState<AdminOrder[]>([])
   const [paymentSubmissions, setPaymentSubmissions] = useState<PaymentSubmission[]>([])
   const [orderCases, setOrderCases] = useState<OrderCase[]>([])
@@ -87,7 +91,7 @@ export default function RoleDashboard({ role, request, notify }: Props) {
       // Load admin panels independently: one unavailable module must not blank
       // every other panel. Keep summary null when its endpoint fails so the UI
       // can show "unavailable" rather than misleading zero balances/counts.
-      const [applicationData, legalData, bankData, payoutData, programInterestData, summaryData, orderData, paymentData, codData, accountingData, paymentOperationsData, caseData, pendingRefundData, approvedRefundData] = await Promise.all([
+      const [applicationData, legalData, bankData, payoutData, programInterestData, summaryData, orderData, paymentData, codData, accountingData, paymentOperationsData, caseData, pendingRefundData, approvedRefundData, userData] = await Promise.all([
         request('/admin/seller-applications?application_status=pending').catch(() => []),
         request('/admin/seller-legal-profiles?legal_status=pending_review').catch(() => []),
         request('/admin/payout-bank-accounts?verification_status=pending_review').catch(() => []),
@@ -102,8 +106,9 @@ export default function RoleDashboard({ role, request, notify }: Props) {
         request('/admin/order-cases?case_status=open').catch(() => []),
         request('/admin/refund-requests?request_status=pending_review').catch(() => []),
         request('/admin/refund-requests?request_status=approved_pending_provider').catch(() => []),
+        request('/admin/users?limit=100').catch(() => []),
       ])
-      setApplications(asArray<Application>(applicationData)); setLegalProfiles(asArray<LegalProfile>(legalData)); setPendingBankAccounts(asArray<PayoutBankAccount>(bankData)); setPendingPayoutRequests(asArray<PayoutRequest>(payoutData)); setSellerProgramInterests(asArray<Application>(programInterestData)); setAdminSummary(summaryData); setAdminOrders(asArray<AdminOrder>(orderData)); setPaymentSubmissions(asArray<PaymentSubmission>(paymentData)); setCodRemittances(asArray<CodRemittance>(codData)); setAccounting(accountingData); setPaymentOperations(paymentOperationsData); setOrderCases(asArray<OrderCase>(caseData)); setRefundRequests([...asArray<RefundRequest>(pendingRefundData), ...asArray<RefundRequest>(approvedRefundData)])
+      setApplications(asArray<Application>(applicationData)); setLegalProfiles(asArray<LegalProfile>(legalData)); setPendingBankAccounts(asArray<PayoutBankAccount>(bankData)); setPendingPayoutRequests(asArray<PayoutRequest>(payoutData)); setSellerProgramInterests(asArray<Application>(programInterestData)); setAdminSummary(summaryData); setAdminOrders(asArray<AdminOrder>(orderData)); setPaymentSubmissions(asArray<PaymentSubmission>(paymentData)); setCodRemittances(asArray<CodRemittance>(codData)); setAccounting(accountingData); setPaymentOperations(paymentOperationsData); setOrderCases(asArray<OrderCase>(caseData)); setRefundRequests([...asArray<RefundRequest>(pendingRefundData), ...asArray<RefundRequest>(approvedRefundData)]); setAdminUsers(asArray<AdminUser>(userData))
     }
   }, [request, role])
   useEffect(() => { void refresh().catch(e => notify(e instanceof Error ? e.message : 'Gagal memuat dashboard')) }, [refresh, notify])
@@ -333,6 +338,23 @@ export default function RoleDashboard({ role, request, notify }: Props) {
           ].map(([label,value]) => <div key={String(label)} className="rounded-2xl border border-white bg-white/90 p-3"><p className="text-[11px] font-semibold text-slate-500">{label}</p><p className="mt-1 text-xl font-black text-slate-900">{adminSummary ? Number(value).toLocaleString('id-ID') : 'Belum tersedia'}</p></div>)}
         </div>
         <div className="mt-3 rounded-2xl bg-white p-4"><p className="text-xs text-slate-500">Nilai bruto pesanan tercatat (bukan pendapatan bersih / dana diterima)</p><p className="mt-1 text-2xl font-black text-orange-600">{adminSummary ? money(adminSummary.gross_order_value_idr) : 'Data ringkasan belum tersedia'}</p></div>
+      </section>
+      <section className="rounded-2xl border border-blue-100 bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><h3 className="font-bold text-mai-forest">Manajemen pengguna · Buyer & Seller</h3><p className="text-xs text-slate-500">Daftar akun langsung dari database. Informasi sensitif seperti password tidak pernah ditampilkan.</p></div>
+          <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">{adminUsers.length} akun dimuat</span>
+        </div>
+        <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_180px]">
+          <input value={adminUserQuery} onChange={e => setAdminUserQuery(e.target.value)} placeholder="Cari nama, username, email, atau nomor HP" className="w-full rounded-xl border px-3 py-2.5 text-sm"/>
+          <select value={adminUserRole} onChange={e => setAdminUserRole(e.target.value)} className="rounded-xl border px-3 py-2.5 text-sm"><option value="all">Semua role</option><option value="buyer">Buyer</option><option value="seller">Seller</option><option value="admin">Admin</option></select>
+        </div>
+        <div className="mt-3 space-y-2">
+          {adminUsers.filter(u => (adminUserRole === 'all' || u.role === adminUserRole) && [u.full_name,u.username,u.email,u.phone].join(' ').toLowerCase().includes(adminUserQuery.toLowerCase().trim())).length ? adminUsers.filter(u => (adminUserRole === 'all' || u.role === adminUserRole) && [u.full_name,u.username,u.email,u.phone].join(' ').toLowerCase().includes(adminUserQuery.toLowerCase().trim())).map(u => <article key={u.id} className="flex flex-col gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0"><p className="font-bold text-slate-900">{u.full_name} <span className="text-xs font-normal text-slate-500">(@{u.username})</span></p><p className="break-all text-xs text-slate-600">{u.email}{u.phone ? ' · '+u.phone : ''}</p><p className="mt-1 text-[11px] text-slate-500">Terdaftar {new Date(u.created_at).toLocaleString('id-ID')}{u.store_name ? ' · Toko: '+u.store_name : ''}{u.seller_application_status ? ' · Pengajuan: '+u.seller_application_status : ''}</p></div>
+            <div className="flex shrink-0 items-center gap-2"><span className={u.role === 'seller' ? 'rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800' : u.role === 'admin' ? 'rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-800' : 'rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-800'}>{u.role.toUpperCase()}</span><span className={u.status === 'active' ? 'rounded-full bg-green-50 px-2 py-1 text-xs text-green-700' : 'rounded-full bg-rose-50 px-2 py-1 text-xs text-rose-700'}>{u.status}</span></div>
+          </article>) : <p className="py-5 text-center text-sm text-slate-500">{adminUsers.length ? 'Tidak ada pengguna yang cocok dengan pencarian/filter.' : 'Data pengguna belum tersedia. Muat ulang setelah API admin terbaru aktif.'}</p>}
+        </div>
+        <p className="mt-3 text-[11px] text-slate-500">Menampilkan maksimal 100 akun terbaru. Filter pencarian bekerja pada data yang dimuat. Daftar hanya dapat diakses oleh admin.</p>
       </section>
       <section className="rounded-2xl border bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-bold text-mai-forest">Retur & sengketa pembeli</h3><p className="text-xs text-slate-500">Kasus yang memerlukan pemeriksaan admin dan tanggapan seller.</p></div><button onClick={() => void refresh()} className="rounded-full border px-3 py-2 text-xs font-bold">Muat ulang</button></div>
