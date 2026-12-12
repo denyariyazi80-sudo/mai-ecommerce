@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - feature/cloudflare-python-backend
+      - feature/ramein-monetization-complete
     paths:
       - "backend/**"
       - "pyproject.toml"
