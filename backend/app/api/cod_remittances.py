@@ -135,7 +135,6 @@ def review_cod_remittance(remittance_id: int, payload: CodRemittanceReview, admi
                 all_remitted = False
                 break
         if all_remitted:
-            record_verified_order_payment(db, order)
             unpaid = db.execute(
                 update(Order).where(
                     Order.id == order.id, Order.payment_method == "cod",
@@ -145,6 +144,9 @@ def review_cod_remittance(remittance_id: int, payload: CodRemittanceReview, admi
             if unpaid.rowcount != 1:
                 db.rollback()
                 raise HTTPException(status_code=409, detail="COD order payment state has changed")
+            # Refresh because the conditional SQL update bypasses the ORM identity map.
+            db.refresh(order, attribute_names=["payment_status"])
+            record_verified_order_payment(db, order)
             mark_order_commissions_paid(db, order.id)
             # COD may be settled after the buyer has already confirmed delivery.
             # In that case release affiliate commissions and award buyer points now;
