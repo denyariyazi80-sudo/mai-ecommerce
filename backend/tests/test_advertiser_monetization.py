@@ -44,29 +44,32 @@ def test_public_external_ad_endpoint_returns_list(client):
 
 
 def test_revenue_overview_is_admin_only_and_reports_zero_safe_totals(client):
+    from app.db import get_db
+    from app.main import app
+    from app.models import User
+
     buyer_headers = _register(client, "revenue-overview-buyer@example.com")
     denied = client.get("/api/v1/admin/revenue-overview", headers=buyer_headers)
     assert denied.status_code == 403
 
-    from app.models import User
-    from app.security import get_password_hash
-    from app.db import SessionLocal
-    with SessionLocal() as db:
-        admin = User(email="revenue-overview-admin@example.com", username="revenueadmin",
-                     full_name="Revenue Admin", password_hash=get_password_hash("strong-password-123"),
-                     role="admin", status="active")
-        db.add(admin)
+    admin = client.post("/api/v1/auth/register", json={
+        "email": "revenue-overview-admin@example.com",
+        "full_name": "Revenue Admin",
+        "password": "strong-password-123",
+    }).json()
+    db_generator = app.dependency_overrides[get_db]()
+    db = next(db_generator)
+    try:
+        db.get(User, admin["user"]["id"]).role = "admin"
         db.commit()
-    admin_headers = _register(client, "revenue-overview-admin-login@example.com")
-    # Registration creates a buyer; elevate only this isolated test account.
-    with SessionLocal() as db:
-        account = db.query(User).filter(User.email == "revenue-overview-admin-login@example.com").one()
-        account.role = "admin"
-        db.commit()
+    finally:
+        db_generator.close()
+
+    admin_headers = {"Authorization": f"Bearer {admin['access_token']}"}
     response = client.get("/api/v1/admin/revenue-overview", headers=admin_headers)
     assert response.status_code == 200
     payload = response.json()
     assert payload["currency"] == "IDR"
-    assert "recorded_revenue_idr" in payload
-    assert "affiliate_costs" in payload
+    assert payload["recorded_revenue_idr"] == 0
+    assert payload["affiliate_costs"]["commission_payable_idr"] == 0
     assert payload["not_included_yet"]
