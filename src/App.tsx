@@ -252,7 +252,18 @@ function App() {
     return () => { active = false }
   }, [request])
 
-  const categories = useMemo(() => ['Semua', ...Array.from(new Set(products.map(p => p.category_name))).sort()], [products])
+  // Keep the discovery menu useful even before the catalog finishes loading.
+  // Product-provided categories are appended without duplicating the curated set.
+  const categories = useMemo(() => {
+    const featured = ['Semua', 'Makanan', 'Fashion', 'Elektronik', 'Rumah', 'Kecantikan', 'Anak', 'Olahraga', 'Buku', 'Otomotif', 'Kesehatan']
+    const known = new Set(featured.map(item => item.toLocaleLowerCase('id-ID')))
+    const additional = Array.from(new Set(products
+      .map(product => product.category_name?.trim())
+      .filter((item): item is string => Boolean(item))
+      .filter(item => !known.has(item.toLocaleLowerCase('id-ID')))))
+      .sort((a, b) => a.localeCompare(b, 'id-ID'))
+    return [...featured, ...additional]
+  }, [products])
 
   async function submitAuth(event: FormEvent) {
     event.preventDefault(); setBusy(true); setNotice('')
