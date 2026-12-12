@@ -11,6 +11,8 @@ class SellerExperienceReview(Base):
     __table_args__ = (
         UniqueConstraint("seller_order_id", "buyer_user_id", name="uq_seller_review_order_buyer"),
         CheckConstraint("rating >= 1 AND rating <= 5", name="ck_seller_review_rating"),
+        CheckConstraint("communication_rating >= 1 AND communication_rating <= 5", name="ck_seller_review_communication"),
+        CheckConstraint("fulfillment_rating >= 1 AND fulfillment_rating <= 5", name="ck_seller_review_fulfillment"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
