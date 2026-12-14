@@ -2,7 +2,7 @@ name: MAI E-Commerce CI
 
 on:
   push:
-    branches: [main, feature/password-reset-flow, feature/ramein-b2b2c-academy-mainline, feature/midtrans-held-settlement, feature/ramein-logistics-review-center]
+    branches: [main, feature/password-reset-flow, feature/ramein-b2b2c-academy-mainline, feature/midtrans-held-settlement, feature/ramein-logistics-review-center, feature/ramein-modular-navigation]
   pull_request:
     branches: [main]
   workflow_dispatch:
