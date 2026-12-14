@@ -193,11 +193,14 @@ def get_public_store_profile(slug: str, db: Session = Depends(get_db)):
     legal = db.scalar(select(SellerLegalProfile).where(SellerLegalProfile.user_id == store.owner_user_id))
     application = db.scalar(select(SellerApplication).where(SellerApplication.user_id == store.owner_user_id))
     owner = db.get(User, store.owner_user_id)
-    joined_at = store.created_at or (owner.created_at if owner else None)
+    store_created_at = store.created_at
+    seller_joined_at = owner.created_at if owner else None
     now = datetime.now(timezone.utc)
-    if joined_at and joined_at.tzinfo is None:
-        joined_at = joined_at.replace(tzinfo=timezone.utc)
-    years_selling = max(0, now.year - joined_at.year - ((now.month, now.day) < (joined_at.month, joined_at.day))) if joined_at else None
+    if store_created_at and store_created_at.tzinfo is None:
+        store_created_at = store_created_at.replace(tzinfo=timezone.utc)
+    if seller_joined_at and seller_joined_at.tzinfo is None:
+        seller_joined_at = seller_joined_at.replace(tzinfo=timezone.utc)
+    years_selling = max(0, now.year - store_created_at.year - ((now.month, now.day) < (store_created_at.month, store_created_at.day))) if store_created_at else None
 
     return {
         "store": {
@@ -206,7 +209,7 @@ def get_public_store_profile(slug: str, db: Session = Depends(get_db)):
             "slug": store.slug,
             "description": store.description or (application.description if application else ""),
             "status": store.status,
-            "joined_at": joined_at.isoformat() if joined_at else None,
+            "joined_at": seller_joined_at.isoformat() if seller_joined_at else None,\n            "store_created_at": store_created_at.isoformat() if store_created_at else None,
             "years_selling": years_selling,
             "nib_masked": (("*" * 9) + legal.nib_number[-4:]) if legal and legal.nib_number else None,
             "legal_status": legal.legal_status if legal else "missing",
