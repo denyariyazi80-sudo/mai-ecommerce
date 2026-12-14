@@ -77,7 +77,6 @@ def get_store_trust_profile(store_id: int, db: Session = Depends(get_db)):
             "joined_at": store.created_at.isoformat() if store.created_at else None,
         },
         "seller": {
-            "display_name": owner.full_name,
             "legal_verified": bool(legal and legal.legal_status == "verified"),
         },
         "statistics": {
@@ -93,7 +92,6 @@ def get_store_trust_profile(store_id: int, db: Session = Depends(get_db)):
             "review_count": int(rating_row[1] or 0),
         },
         "trust": {
-            "seller_identity_status": "account_active",
             "legal_status": legal.legal_status if legal else "missing",
         },
     }
