@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - feature/ramein-stability-guardrails
+      - feature/ramein-store-profile-performance
       - stable/ramein-production-2026-12-12
 
 permissions:
