@@ -1,0 +1,59 @@
+name: RAMEIN quality gates
+# Re-run quality gates after isolated password-reset test configuration fix.
+
+on:
+  pull_request:
+    branches:
+      - stable/ramein-production-2026-12-12
+      - main
+  push:
+    branches:
+      - feature/ramein-stability-guardrails
+      - stable/ramein-production-2026-12-12
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-and-edge:
+    name: Frontend build and Cloudflare Worker tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install frontend dependencies
+        run: npm install --no-package-lock
+      - name: Build frontend
+        run: npm run build
+      - name: Test Cloudflare Worker routing
+        run: npm run test:worker
+
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: .
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install backend dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run backend tests
+        env:
+          APP_ENV: test
+          DATABASE_URL: sqlite:///./ci_test.db
+          JWT_SECRET_KEY: ci-only-test-secret-key-not-used-in-production
+        run: pytest -q

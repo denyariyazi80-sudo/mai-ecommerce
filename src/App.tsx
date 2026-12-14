@@ -162,7 +162,8 @@ function App() {
       setProducts(asArray<Product>(data))
       setCatalogUnavailable(false)
     } catch {
-      setProducts([])
+      // Keep the last successfully loaded catalog during a temporary outage.
+      // An API/network error must not look like an empty marketplace.
       setCatalogUnavailable(true)
       setNotice('')
     }
@@ -214,17 +215,23 @@ function App() {
       request('/rewards/me').catch(() => null),
     ])
 
-    setCart(cartData && typeof cartData === 'object' && Array.isArray((cartData as Cart).items)
-      ? cartData as Cart
-      : { items: [], total_quantity: 0, total_amount_idr: 0 })
-    setOrders(asArray<Order>(orderData))
-    setWishlistIds(asArray<{ product_id: number }>(wishlistData).map(item => item.product_id))
-    setReferralProfile(referralData as { code: string; referral_count: number } | null)
-    setBuyerRewards(rewardData as BuyerRewards | null)
-    const addresses = asArray<BuyerAddress>(addressData)
-    setSavedAddresses(addresses)
-    const defaultAddress = addresses.find(item => item.is_default)
-    setSelectedAddressId(defaultAddress ? String(defaultAddress.id) : '')
+    // Optional endpoint failures return null. Preserve the last known state
+    // instead of replacing real cart/orders/profile data with empty values.
+    if (cartData && typeof cartData === 'object' && Array.isArray((cartData as Cart).items)) {
+      setCart(cartData as Cart)
+    }
+    if (orderData !== null) setOrders(asArray<Order>(orderData))
+    if (wishlistData !== null) {
+      setWishlistIds(asArray<{ product_id: number }>(wishlistData).map(item => item.product_id))
+    }
+    if (referralData !== null) setReferralProfile(referralData as { code: string; referral_count: number })
+    if (rewardData !== null) setBuyerRewards(rewardData as BuyerRewards)
+    if (addressData !== null) {
+      const addresses = asArray<BuyerAddress>(addressData)
+      setSavedAddresses(addresses)
+      const defaultAddress = addresses.find(item => item.is_default)
+      setSelectedAddressId(defaultAddress ? String(defaultAddress.id) : '')
+    }
   }, [request, token])
 
   useEffect(() => { void loadProducts() }, [loadProducts])
@@ -288,15 +295,32 @@ function App() {
       const data = await request(endpoint, { method: 'POST', body: JSON.stringify(payload) }) as AuthResponse
       // Verify the returned token against /auth/me before closing the login
       // dialog. This catches token/session problems at the point of login.
-      const profileResponse = await fetch(`${API}/api/v1/auth/me`, {
-        headers: { Authorization: `Bearer ${data.access_token}` },
-      })
-      const profileBody = await profileResponse.json().catch(() => null)
-      if (!profileResponse.ok) {
-        const detail = profileBody?.detail
-        throw new Error(typeof detail === 'string' ? `Sesi login belum valid: ${detail}` : `Login diterima tetapi verifikasi sesi gagal (HTTP ${profileResponse.status}).`)
+      // The auth endpoint already returns the account profile with the token.
+      // Confirm it with /auth/me when available, but don't reject a valid login
+      // solely because this second request hits a transient network/5xx outage.
+      if (!data?.access_token || !data?.user?.id || !data?.user?.role) {
+        throw new Error('Respons login tidak lengkap. Silakan coba kembali.')
       }
-      const verifiedUser = profileBody as User
+      let verifiedUser = data.user as User
+      try {
+        const profileResponse = await fetch(`${API}/api/v1/auth/me`, {
+          headers: { Authorization: `Bearer ${data.access_token}` },
+        })
+        const profileBody = await profileResponse.json().catch(() => null)
+        if (profileResponse.ok) {
+          verifiedUser = profileBody as User
+        } else if ([401, 403].includes(profileResponse.status)) {
+          const detail = profileBody?.detail
+          throw new Error(typeof detail === 'string' ? `Sesi login belum valid: ${detail}` : 'Sesi login tidak dapat diverifikasi. Silakan masuk kembali.')
+        } else if (profileResponse.status < 500) {
+          throw new Error(`Verifikasi sesi gagal (HTTP ${profileResponse.status}).`)
+        }
+        // For HTTP 5xx, keep the authenticated profile returned by /auth/login.
+      } catch (verificationError) {
+        if (!(verificationError instanceof TypeError)) throw verificationError
+        // Fetch network errors are transient; the token/profile came from the
+        // successful login response and can be validated again on next load.
+      }
       localStorage.setItem('mai_access_token', data.access_token)
       localStorage.setItem('mai_user', JSON.stringify(verifiedUser))
       setToken(data.access_token); setUser(verifiedUser); setAuthOpen(false)

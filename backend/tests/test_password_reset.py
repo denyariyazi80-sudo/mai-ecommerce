@@ -1,4 +1,5 @@
 from app.security import verify_password
+from app.core.config import settings
 
 
 def test_forgot_password_returns_generic_response_for_unknown_email(client):
@@ -7,7 +8,9 @@ def test_forgot_password_returns_generic_response_for_unknown_email(client):
     assert "development_token" not in response.json() or response.json()["development_token"] is None
 
 
-def test_password_reset_token_is_single_use(client):
+def test_password_reset_token_is_single_use(client, monkeypatch):
+    # Development-only token is intentionally exposed only in development mode.
+    monkeypatch.setattr(settings, "app_env", "development")
     registered = client.post("/api/v1/auth/register", json={
         "email": "reset@example.com",
         "full_name": "Reset User",
