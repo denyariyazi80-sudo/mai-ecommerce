@@ -152,6 +152,14 @@ def get_public_store(slug: str, db: Session = Depends(get_db)):
     return store
 
 
+@router.get("/stores/id/{store_id}/profile")
+def get_public_store_profile_by_id(store_id: int, db: Session = Depends(get_db)):
+    store = db.get(Store, store_id)
+    if store is None or store.status != "active":
+        raise HTTPException(status_code=404, detail="Store not found")
+    return get_public_store_profile(store.slug, db)
+
+
 @router.get("/stores/{slug}/profile")
 def get_public_store_profile(slug: str, db: Session = Depends(get_db)):
     """Return a public store profile with metrics calculated from recorded activity.
