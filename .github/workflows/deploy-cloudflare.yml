@@ -3,7 +3,7 @@ name: Deploy RAMEIN to Cloudflare Workers
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, stable/ramein-production-2026-12-12]
     paths:
       - "src/**"
       - "public/**"
