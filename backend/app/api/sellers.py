@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status\nfrom sqlalchemy i
 
 from app.db import get_db
 from app.dependencies import get_current_user
-from app.models import CartItem, OrderItem, Product, ProductReview, SellerApplication, Store, User
+from app.models import CartItem, OrderItem, Product, ProductReview, SellerApplication, SellerOrder, Store, User
 from app.seller_legal_models import SellerLegalProfile
 from app.schemas import (
     SellerApplicationCreate,
@@ -165,9 +165,15 @@ def get_public_store_profile(slug: str, db: Session = Depends(get_db)):
         select(func.count(Product.id)).where(Product.store_id == store.id, Product.status == "active")
     ) or 0
     sold_quantity = db.scalar(
-        select(func.coalesce(func.sum(OrderItem.quantity), 0)).where(OrderItem.store_id == store.id)
+        select(func.coalesce(func.sum(OrderItem.quantity), 0))
+        .join(SellerOrder, SellerOrder.id == OrderItem.seller_order_id)
+        .where(
+            OrderItem.store_id == store.id,
+            SellerOrder.store_id == store.id,
+            SellerOrder.status == "completed",
+        )
     ) or 0
-    cart_additions = db.scalar(
+    current_cart_lines = db.scalar(
         select(func.count(CartItem.id))
         .join(Product, CartItem.product_id == Product.id)
         .where(Product.store_id == store.id)
@@ -207,8 +213,8 @@ def get_public_store_profile(slug: str, db: Session = Depends(get_db)):
             "followers": None,
             "following": None,
             "repeat_buyers": None,
-            "sold_quantity": int(sold_quantity),
-            "cart_additions": int(cart_additions),
+            "sold_quantity_completed": int(sold_quantity),
+            "current_cart_lines": int(current_cart_lines),
             "likes": None,
             "rating_average": round(float(average_rating), 2) if average_rating is not None else None,
             "rating_count": int(review_count),
@@ -221,8 +227,8 @@ def get_public_store_profile(slug: str, db: Session = Depends(get_db)):
             "repeat_buyers": "not_collected",
             "likes": "not_collected",
             "chat_performance_percent": "not_collected",
-            "sold_quantity": "calculated_from_order_items",
-            "cart_additions": "current_cart_rows_not_lifetime_events",
+            "sold_quantity_completed": "completed_seller_orders_only",
+            "current_cart_lines": "current_cart_rows_not_lifetime_events",
             "rating": "calculated_from_product_reviews",
             "active_product_count": "calculated_from_active_products",
         },
