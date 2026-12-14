@@ -1,10 +1,13 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.dependencies import get_current_user
-from app.models import SellerApplication, Store, User
+from app.models import CartItem, OrderItem, Product, ProductReview, SellerApplication, SellerOrder, Store, User
+from app.seller_legal_models import SellerLegalProfile
 from app.schemas import (
     SellerApplicationCreate,
     SellerApplicationResponse,
@@ -147,6 +150,103 @@ def get_public_store(slug: str, db: Session = Depends(get_db)):
     if store is None:
         raise HTTPException(status_code=404, detail="Store not found")
     return store
+
+
+@router.get("/stores/id/{store_id}/profile")
+def get_public_store_profile_by_id(store_id: int, db: Session = Depends(get_db)):
+    store = db.get(Store, store_id)
+    if store is None or store.status != "active":
+        raise HTTPException(status_code=404, detail="Store not found")
+    return get_public_store_profile(store.slug, db)
+
+
+@router.get("/stores/{slug}/profile")
+def get_public_store_profile(slug: str, db: Session = Depends(get_db)):
+    """Return a public store profile with metrics calculated from recorded activity.
+
+    Metrics that RAMEIN does not yet collect (followers, following, chat SLA,
+    likes, repeat-buyer count) are returned as null; never fabricate them.
+    """
+    store = db.scalar(select(Store).where(Store.slug == slug, Store.status == "active"))
+    if store is None:
+        raise HTTPException(status_code=404, detail="Store not found")
+
+    product_count = db.scalar(
+        select(func.count(Product.id)).where(Product.store_id == store.id, Product.status == "active")
+    ) or 0
+    sold_quantity = db.scalar(
+        select(func.coalesce(func.sum(OrderItem.quantity), 0))
+        .join(SellerOrder, SellerOrder.id == OrderItem.seller_order_id)
+        .where(
+            OrderItem.store_id == store.id,
+            SellerOrder.store_id == store.id,
+            SellerOrder.status == "completed",
+        )
+    ) or 0
+    current_cart_lines = db.scalar(
+        select(func.count(CartItem.id))
+        .join(Product, CartItem.product_id == Product.id)
+        .where(Product.store_id == store.id)
+    ) or 0
+    review_count = db.scalar(
+        select(func.count(ProductReview.id))
+        .join(Product, ProductReview.product_id == Product.id)
+        .where(Product.store_id == store.id)
+    ) or 0
+    average_rating = db.scalar(
+        select(func.avg(ProductReview.rating))
+        .join(Product, ProductReview.product_id == Product.id)
+        .where(Product.store_id == store.id)
+    )
+    legal = db.scalar(select(SellerLegalProfile).where(SellerLegalProfile.user_id == store.owner_user_id))
+    application = db.scalar(select(SellerApplication).where(SellerApplication.user_id == store.owner_user_id))
+    owner = db.get(User, store.owner_user_id)
+    store_created_at = store.created_at
+    seller_joined_at = owner.created_at if owner else None
+    now = datetime.now(timezone.utc)
+    if store_created_at and store_created_at.tzinfo is None:
+        store_created_at = store_created_at.replace(tzinfo=timezone.utc)
+    if seller_joined_at and seller_joined_at.tzinfo is None:
+        seller_joined_at = seller_joined_at.replace(tzinfo=timezone.utc)
+    years_selling = max(0, now.year - store_created_at.year - ((now.month, now.day) < (store_created_at.month, store_created_at.day))) if store_created_at else None
+
+    return {
+        "store": {
+            "id": store.id,
+            "name": store.name,
+            "slug": store.slug,
+            "description": store.description or (application.description if application else ""),
+            "status": store.status,
+            "joined_at": seller_joined_at.isoformat() if seller_joined_at else None,
+            "store_created_at": store_created_at.isoformat() if store_created_at else None,
+            "years_selling": years_selling,
+            "nib_masked": (("*" * 9) + legal.nib_number[-4:]) if legal and legal.nib_number else None,
+            "legal_status": legal.legal_status if legal else "missing",
+        },
+        "metrics": {
+            "followers": None,
+            "following": None,
+            "repeat_buyers": None,
+            "sold_quantity_completed": int(sold_quantity),
+            "current_cart_lines": int(current_cart_lines),
+            "likes": None,
+            "rating_average": round(float(average_rating), 2) if average_rating is not None else None,
+            "rating_count": int(review_count),
+            "chat_performance_percent": None,
+            "active_product_count": int(product_count),
+        },
+        "metric_availability": {
+            "followers": "not_collected",
+            "following": "not_collected",
+            "repeat_buyers": "not_collected",
+            "likes": "not_collected",
+            "chat_performance_percent": "not_collected",
+            "sold_quantity_completed": "completed_seller_orders_only",
+            "current_cart_lines": "current_cart_rows_not_lifetime_events",
+            "rating": "calculated_from_product_reviews",
+            "active_product_count": "calculated_from_active_products",
+        },
+    }
 
 
 

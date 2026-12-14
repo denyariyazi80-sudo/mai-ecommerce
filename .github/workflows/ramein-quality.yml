@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - feature/ramein-stability-guardrails
+      - feature/ramein-store-profile-performance
       - stable/ramein-production-2026-12-12
 
 permissions:
@@ -27,8 +28,8 @@ jobs:
           node-version: 22
       - name: Install frontend dependencies
         run: npm install --no-package-lock
-      - name: Build frontend
-        run: npm run build
+      - name: Build frontend and verify Cloudflare assets
+        run: npm run build:cloudflare
       - name: Test Cloudflare Worker routing
         run: npm run test:worker
 
