@@ -3,8 +3,7 @@ from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.experience_models import SellerExperienceReview
-from app.models import Order, OrderItem, Product, SellerOrder, Store, User
+from app.models import Order, OrderItem, Product, ProductReview, SellerOrder, Store, User
 from app.seller_legal_models import SellerLegalProfile
 
 router = APIRouter(tags=["public seller trust profile"])
@@ -63,13 +62,9 @@ def get_store_trust_profile(store_id: int, db: Session = Depends(get_db)):
     ) or 0
 
     rating_row = db.execute(
-        select(
-            func.avg(SellerExperienceReview.rating),
-            func.count(SellerExperienceReview.id),
-        ).where(
-            SellerExperienceReview.store_id == store.id,
-            SellerExperienceReview.moderation_status == "published",
-        )
+        select(func.avg(ProductReview.rating), func.count(ProductReview.id))
+        .join(Product, Product.id == ProductReview.product_id)
+        .where(Product.store_id == store.id)
     ).one()
 
     buyer_count = int(sales_row[2] or 0)
