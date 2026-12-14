@@ -4,7 +4,7 @@ import { BadgeCheck, CalendarDays, Package, ShoppingBag, Star, Users, Repeat2, X
 type Requester = (path: string, options?: RequestInit) => Promise<any>
 type Profile = {
   store: { id: number; name: string; slug: string; description: string; joined_at: string | null }
-  seller: { display_name: string; legal_verified: boolean }
+  seller: { legal_verified: boolean }
   statistics: { active_products: number; completed_units_sold: number; completed_orders: number; unique_buyers: number; repeat_buyers: number; repeat_buyer_rate: number }
   reputation: { average_rating: number | null; review_count: number }
   trust: { seller_identity_status: string; legal_status: string }
@@ -36,7 +36,7 @@ export default function SellerTrustProfile({ storeId, request, onClose }: Props)
         </div>
         {loading ? <p className="py-12 text-center text-sm text-slate-500">Memuat profil toko...</p> : error ? <p role="alert" className="my-6 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{error}</p> : profile ? <>
           <div className="mt-5 rounded-2xl bg-gradient-to-r from-rose-50 to-orange-50 p-4">
-            <div className="flex items-center gap-3"><div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-rose-600"><ShoppingBag size={27}/></div><div className="min-w-0 flex-1"><h3 className="truncate text-lg font-black text-slate-900">{profile.store.name}</h3><p className="text-xs text-slate-500">Pemilik: {profile.seller.display_name}</p><div className="mt-2 flex flex-wrap gap-2">{profile.seller.legal_verified ? <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 text-[11px] font-bold text-emerald-800"><BadgeCheck size={13}/> Legalitas terverifikasi</span> : <span className="rounded-full bg-amber-100 px-2 py-1 text-[11px] font-bold text-amber-800">Legalitas belum terverifikasi</span>}</div></div></div>
+            <div className="flex items-center gap-3"><div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-rose-600"><ShoppingBag size={27}/></div><div className="min-w-0 flex-1"><h3 className="truncate text-lg font-black text-slate-900">{profile.store.name}</h3><div className="mt-2 flex flex-wrap gap-2">{profile.seller.legal_verified ? <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 text-[11px] font-bold text-emerald-800"><BadgeCheck size={13}/> Legalitas terverifikasi</span> : <span className="rounded-full bg-amber-100 px-2 py-1 text-[11px] font-bold text-amber-800">Legalitas belum terverifikasi</span>}</div></div></div>
             {profile.store.description && <p className="mt-3 whitespace-pre-line text-sm leading-5 text-slate-600">{profile.store.description}</p>}
           </div>
           <div className="mt-4 grid grid-cols-2 gap-3">
