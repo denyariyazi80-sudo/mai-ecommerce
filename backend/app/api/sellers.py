@@ -1,6 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from datetime import datetime, timezone\n\nfrom fastapi import APIRouter, Depends, HTTPException, status\nfrom sqlalchemy import func, select\nfrom sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.dependencies import get_current_user
@@ -147,6 +145,85 @@ def get_public_store(slug: str, db: Session = Depends(get_db)):
     if store is None:
         raise HTTPException(status_code=404, detail="Store not found")
     return store
+
+
+@router.get("/stores/{slug}/profile")
+def get_public_store_profile(slug: str, db: Session = Depends(get_db)):
+    """Return a public store profile with metrics calculated from recorded activity.
+
+    Metrics that RAMEIN does not yet collect (followers, following, chat SLA,
+    likes, repeat-buyer count) are returned as null; never fabricate them.
+    """
+    store = db.scalar(select(Store).where(Store.slug == slug, Store.status == "active"))
+    if store is None:
+        raise HTTPException(status_code=404, detail="Store not found")
+
+    product_count = db.scalar(
+        select(func.count(Product.id)).where(Product.store_id == store.id, Product.status == "active")
+    ) or 0
+    sold_quantity = db.scalar(
+        select(func.coalesce(func.sum(OrderItem.quantity), 0)).where(OrderItem.store_id == store.id)
+    ) or 0
+    cart_additions = db.scalar(
+        select(func.count(CartItem.id))
+        .join(Product, CartItem.product_id == Product.id)
+        .where(Product.store_id == store.id)
+    ) or 0
+    review_count = db.scalar(
+        select(func.count(ProductReview.id))
+        .join(Product, ProductReview.product_id == Product.id)
+        .where(Product.store_id == store.id)
+    ) or 0
+    average_rating = db.scalar(
+        select(func.avg(ProductReview.rating))
+        .join(Product, ProductReview.product_id == Product.id)
+        .where(Product.store_id == store.id)
+    )
+    legal = db.scalar(select(SellerLegalProfile).where(SellerLegalProfile.user_id == store.owner_user_id))
+    application = db.scalar(select(SellerApplication).where(SellerApplication.user_id == store.owner_user_id))
+    owner = db.get(User, store.owner_user_id)
+    joined_at = store.created_at or (owner.created_at if owner else None)
+    now = datetime.now(timezone.utc)
+    if joined_at and joined_at.tzinfo is None:
+        joined_at = joined_at.replace(tzinfo=timezone.utc)
+    years_selling = max(0, now.year - joined_at.year - ((now.month, now.day) < (joined_at.month, joined_at.day))) if joined_at else None
+
+    return {
+        "store": {
+            "id": store.id,
+            "name": store.name,
+            "slug": store.slug,
+            "description": store.description or (application.description if application else ""),
+            "status": store.status,
+            "joined_at": joined_at.isoformat() if joined_at else None,
+            "years_selling": years_selling,
+            "nib_masked": (("*" * 9) + legal.nib_number[-4:]) if legal and legal.nib_number else None,
+            "legal_status": legal.legal_status if legal else "missing",
+        },
+        "metrics": {
+            "followers": None,
+            "following": None,
+            "repeat_buyers": None,
+            "sold_quantity": int(sold_quantity),
+            "cart_additions": int(cart_additions),
+            "likes": None,
+            "rating_average": round(float(average_rating), 2) if average_rating is not None else None,
+            "rating_count": int(review_count),
+            "chat_performance_percent": None,
+            "active_product_count": int(product_count),
+        },
+        "metric_availability": {
+            "followers": "not_collected",
+            "following": "not_collected",
+            "repeat_buyers": "not_collected",
+            "likes": "not_collected",
+            "chat_performance_percent": "not_collected",
+            "sold_quantity": "calculated_from_order_items",
+            "cart_additions": "current_cart_rows_not_lifetime_events",
+            "rating": "calculated_from_product_reviews",
+            "active_product_count": "calculated_from_active_products",
+        },
+    }
 
 
 
