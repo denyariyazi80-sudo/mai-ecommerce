@@ -1,8 +1,11 @@
-from datetime import datetime, timezone\n\nfrom fastapi import APIRouter, Depends, HTTPException, status\nfrom sqlalchemy import func, select\nfrom sqlalchemy.orm import Session
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, status\nfrom sqlalchemy import func, select\nfrom sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.dependencies import get_current_user
-from app.models import SellerApplication, Store, User
+from app.models import CartItem, OrderItem, Product, ProductReview, SellerApplication, Store, User
+from app.seller_legal_models import SellerLegalProfile
 from app.schemas import (
     SellerApplicationCreate,
     SellerApplicationResponse,
