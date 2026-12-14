@@ -471,6 +471,7 @@ function App() {
   }
 
   function logout() {
+    setAccountCenterOpen(false)
     localStorage.removeItem('mai_access_token'); localStorage.removeItem('mai_user')
     setToken(''); setUser(null); setOrders([]); setWishlistIds([]); setReferralProfile(null); setBuyerRewards(null); setCart({ items: [], total_quantity: 0, total_amount_idr: 0 })
     setNotice('Kamu sudah keluar dari akun.')
