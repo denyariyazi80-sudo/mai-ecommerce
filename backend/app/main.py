@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.db import engine
+from app.db import get_engine
 from app.api.auth import router as auth_router
 from app.api.sellers import router as sellers_router
 from app.api.catalog import router as catalog_router
@@ -40,7 +40,8 @@ from app.api.experience_reviews import router as experience_reviews_router
 from app.api.logistics import router as logistics_router
 
 MEDIA_DIR = Path(settings.media_dir).expanduser() if settings.media_dir else Path(__file__).resolve().parents[1] / "media"
-MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+if not settings.cloudflare_workers:
+    MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(
     title="MAI E-Commerce API",
@@ -82,7 +83,8 @@ app.include_router(business_hub_router, prefix="/api/v1")
 
 app.include_router(experience_reviews_router, prefix="/api/v1")
 app.include_router(logistics_router, prefix="/api/v1")
-app.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
+if not settings.cloudflare_workers:
+    app.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
 
 app.add_middleware(
     CORSMiddleware,
@@ -101,11 +103,15 @@ def health_check() -> dict[str, str]:
 
 
 @app.get("/ready", tags=["health"])
-def readiness_check() -> dict[str, str]:
+def readiness_check(request: Request) -> dict[str, str]:
     """Database readiness check for deployment health probes."""
     try:
-        with engine.connect() as connection:
-            connection.execute(text("SELECT 1"))
+        engine = get_engine(request)
+        try:
+            with engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
+        finally:
+            engine.dispose()
     except SQLAlchemyError as exc:
         raise HTTPException(status_code=503, detail="Database is not ready") from exc
     return {"status": "ready", "database": "connected"}

@@ -5,6 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     app_env: str = "development"
+    cloudflare_workers: bool = False
     database_url: str = "sqlite:///./mai_ecommerce.db"
     # Optional persistent directory for uploaded product images (e.g. /var/data/ramein-media).
     media_dir: str | None = None
@@ -28,6 +29,8 @@ class Settings(BaseSettings):
     smtp_username: str | None = None
     smtp_password: str | None = None
     smtp_from_email: str | None = None
+    email_api_key: str | None = None
+    email_from: str | None = None
 
     @model_validator(mode="after")
     def validate_media_storage(self):
@@ -38,12 +41,18 @@ class Settings(BaseSettings):
             self.r2_bucket_name,
             self.r2_public_base_url,
         ]
-        if any(r2_values) and not all(r2_values):
-            raise ValueError("R2 storage requires endpoint, access key, secret key, bucket name, and public base URL")
-        if self.r2_endpoint_url and not self.r2_endpoint_url.startswith("https://"):
-            raise ValueError("R2_ENDPOINT_URL must use HTTPS")
-        if self.r2_public_base_url and not self.r2_public_base_url.startswith("https://"):
-            raise ValueError("R2_PUBLIC_BASE_URL must use HTTPS")
+        if self.cloudflare_workers:
+            # Workers use the native R2 binding; S3 endpoint credentials are not
+            # required. A public base URL is needed only when media uploads are enabled.
+            if self.r2_public_base_url and not self.r2_public_base_url.startswith("https://"):
+                raise ValueError("R2_PUBLIC_BASE_URL must use HTTPS")
+        else:
+            if any(r2_values) and not all(r2_values):
+                raise ValueError("R2 storage requires endpoint, access key, secret key, bucket name, and public base URL")
+            if self.r2_endpoint_url and not self.r2_endpoint_url.startswith("https://"):
+                raise ValueError("R2_ENDPOINT_URL must use HTTPS")
+            if self.r2_public_base_url and not self.r2_public_base_url.startswith("https://"):
+                raise ValueError("R2_PUBLIC_BASE_URL must use HTTPS")
         return self
 
     @model_validator(mode="after")
@@ -55,8 +64,8 @@ class Settings(BaseSettings):
                 raise ValueError("Wildcard CORS origins are not allowed in production")
             if self.access_token_expire_minutes > 60 or self.access_token_expire_minutes < 5:
                 raise ValueError("Production access token expiry must be between 5 and 60 minutes")
-            if not self.database_url.startswith(("postgresql://", "postgresql+psycopg://")):
-                raise ValueError("Production requires PostgreSQL via DATABASE_URL")
+            if not self.cloudflare_workers and not self.database_url.startswith(("postgresql://", "postgresql+psycopg://", "postgresql+pg8000://")):
+                raise ValueError("Production requires PostgreSQL via DATABASE_URL or the Cloudflare Hyperdrive binding")
             if not self.cors_origins or any(not origin.startswith("https://") for origin in self.cors_origins):
                 raise ValueError("Production CORS_ORIGINS must contain explicit HTTPS origins only")
             if not self.payment_finish_url.startswith("https://"):
