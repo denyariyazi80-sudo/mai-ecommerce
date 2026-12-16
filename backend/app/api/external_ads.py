@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -63,6 +63,9 @@ def create_external_request(data: dict, db: Session = Depends(get_db)):
     objective = str(data.get("objective", "")).strip()
     if not company or len(company) > 160 or not contact or len(contact) > 120 or not title or len(title) > 160 or not phone or len(phone) > 30 or "@" not in email or len(email) > 254 or len(objective) > 2000:
         raise HTTPException(status_code=422, detail="Periksa kembali identitas perusahaan, kontak, email, dan nama kampanye")
+    recent = db.scalar(select(func.count(ExternalAdRequest.id)).where(ExternalAdRequest.email == email, ExternalAdRequest.created_at >= datetime.now(timezone.utc) - timedelta(days=1))) or 0
+    if recent >= 5:
+        raise HTTPException(status_code=429, detail="Batas pengajuan harian untuk email ini tercapai. Hubungi tim RAMEIN.")
     creative = safe_https_url(data.get("creative_url"))
     target = safe_https_url(data.get("target_url"))
     days = (end - start).days + 1
