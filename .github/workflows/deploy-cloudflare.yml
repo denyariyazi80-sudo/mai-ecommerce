@@ -58,10 +58,15 @@ jobs:
             echo "::notice::Build and tests passed. Cloudflare deploy skipped because repository secrets CLOUDFLARE_API_TOKEN and/or CLOUDFLARE_ACCOUNT_ID are not configured."
           fi
 
-      # The FastAPI backend is already deployed as the existing ramein-api Worker.
-      # Keep it intact; the frontend Worker calls it through the service binding in wrangler.jsonc.
+      # Deploy the API proxy with its existing BACKEND_ORIGIN setting intact.
+      - name: Deploy RAMEIN API Worker
+        if: steps.cloudflare_credentials.outputs.available == 'true'
+        run: npx wrangler deploy --config wrangler.api-proxy.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-      - name: Deploy to Cloudflare
+      - name: Deploy frontend to Cloudflare
         if: steps.cloudflare_credentials.outputs.available == 'true'
         run: npm run deploy:cloudflare
         env:
@@ -133,22 +138,24 @@ jobs:
 
           verify_external_slots "Direct external advertiser slots" "$BACKEND/api/v1/external-ad-slots"
 
-          # Confirm the public frontend Worker proxies the versioned API.
-          check_json "Frontend-proxied API root" "$FRONTEND/api/v1" "200"
-          verify_external_slots "Frontend-proxied external advertiser slots" "$FRONTEND/api/v1/external-ad-slots"
-
           # Empty JSON intentionally triggers FastAPI validation before database access.
           # HTTP 422 proves the login route exists; HTML 404 proves the proxy/routing is wrong.
           check_json "Direct backend login route" "$BACKEND/api/v1/auth/login" "405"
-          check_json "Frontend-proxied login route" "$FRONTEND/api/v1/auth/login" "405"
-
-          for url in "$BACKEND/api/v1/auth/login" "$FRONTEND/api/v1/auth/login"; do
+          for url in "$BACKEND/api/v1/auth/login"; do
             code="$(curl --silent --show-error --request POST --header 'Content-Type: application/json' --data '{}' --retry 3 --retry-all-errors --max-time 30 -o /tmp/ramein-login-check.json -w '%{http_code}' "$url")"
             echo "POST $url: HTTP $code"
             cat /tmp/ramein-login-check.json
             echo
             test "$code" = "422"
           done
+
+          # Verify browser CORS preflight from the deployed frontend origin.
+          cors_headers="$(mktemp)"
+          cors_status="$(curl --silent --show-error --request OPTIONS --header "Origin: https://ramein.denyariyazi80.workers.dev" --header "Access-Control-Request-Method: POST" --header "Access-Control-Request-Headers: authorization,content-type" -D "$cors_headers" -o /dev/null -w '%{http_code}' "$BACKEND/api/v1/auth/login")"
+          echo "API browser CORS preflight: HTTP $cors_status"
+          test "$cors_status" = "204"
+          grep -qi "Access-Control-Allow-Origin: https://ramein.denyariyazi80.workers.dev" "$cors_headers"
+          rm -f "$cors_headers"
 
           # Exercise the real login code path with a deliberately nonexistent
           # account. A 401 proves routing, JSON parsing, and database lookup
