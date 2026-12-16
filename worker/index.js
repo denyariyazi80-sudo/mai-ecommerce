@@ -19,12 +19,21 @@ function unavailable() {
   );
 }
 
-function makeUpstreamRequest(target, request, incoming) {
-  const upstream = new Request(target, request);
-  upstream.headers.set("X-Forwarded-Host", incoming.host);
-  upstream.headers.set("X-Forwarded-Proto", "https");
-  upstream.headers.delete("host");
-  return upstream;
+async function makeUpstreamRequest(target, request, incoming) {
+  const headers = new Headers(request.headers);
+  headers.set("X-Forwarded-Host", incoming.host);
+  headers.set("X-Forwarded-Proto", "https");
+  const init = {
+    method: request.method,
+    headers,
+    redirect: request.redirect
+  };
+  // Buffer non-GET bodies before crossing the service binding. This avoids
+  // streaming-body/duplex errors in Workers-to-Workers POST subrequests.
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    init.body = await request.arrayBuffer();
+  }
+  return new Request(target, init);
 }
 
 function noStore(response) {
@@ -56,7 +65,7 @@ export default {
       let fallbackFailure = "not-attempted";
       if (env.BACKEND && typeof env.BACKEND.fetch === "function") {
         try {
-          const bindingRequest = makeUpstreamRequest(serviceTarget, request.clone(), incoming);
+          const bindingRequest = await makeUpstreamRequest(serviceTarget, request.clone(), incoming);
           const response = await env.BACKEND.fetch(bindingRequest);
           const isHtml404 = response.status === 404 &&
             (response.headers.get("content-type") || "").toLowerCase().includes("text/html");
@@ -70,7 +79,7 @@ export default {
       }
 
       try {
-        const publicRequest = makeUpstreamRequest(publicTarget, request.clone(), incoming);
+        const publicRequest = await makeUpstreamRequest(publicTarget, request.clone(), incoming);
         const response = await fetch(publicRequest);
         if (!(response.status === 404 &&
           (response.headers.get("content-type") || "").toLowerCase().includes("text/html"))) {
