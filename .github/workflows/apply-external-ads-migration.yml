@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "backend/migrations/versions/0036_external_advertiser_requests.py"
+      - "render.yaml"
 
 permissions:
   contents: read
