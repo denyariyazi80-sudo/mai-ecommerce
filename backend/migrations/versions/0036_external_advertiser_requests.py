@@ -1,4 +1,7 @@
-"""Create third-party advertiser booking workflow."""
+"""Create third-party advertiser booking workflow.
+
+Production migration is applied by the guarded external ads workflow.
+"""
 from alembic import op
 import sqlalchemy as sa
 
