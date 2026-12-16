@@ -2,12 +2,11 @@ from fastapi import FastAPI, HTTPException, Request
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from pathlib import Path
-import logging
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.db import get_engine, hyperdrive_db_lock
+from app.db import engine
 from app.api.auth import router as auth_router
 from app.api.sellers import router as sellers_router
 from app.api.catalog import router as catalog_router
@@ -41,8 +40,7 @@ from app.api.experience_reviews import router as experience_reviews_router
 from app.api.logistics import router as logistics_router
 
 MEDIA_DIR = Path(settings.media_dir).expanduser() if settings.media_dir else Path(__file__).resolve().parents[1] / "media"
-if not settings.cloudflare_workers:
-    MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(
     title="MAI E-Commerce API",
@@ -84,8 +82,7 @@ app.include_router(business_hub_router, prefix="/api/v1")
 
 app.include_router(experience_reviews_router, prefix="/api/v1")
 app.include_router(logistics_router, prefix="/api/v1")
-if not settings.cloudflare_workers:
-    app.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
+app.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
 
 app.add_middleware(
     CORSMiddleware,
@@ -104,30 +101,13 @@ def health_check() -> dict[str, str]:
 
 
 @app.get("/ready", tags=["health"])
-async def readiness_check(request: Request) -> dict[str, str]:
-    """Check database connectivity through the active Cloudflare Hyperdrive binding."""
-    engine = None
-    env = request.scope.get("env")
-    hyperdrive = getattr(env, "HYPERDRIVE", None) if env is not None else None
+def readiness_check() -> dict[str, str]:
+    """Database readiness check for deployment health probes."""
     try:
-        if hyperdrive is not None:
-            async with hyperdrive_db_lock:
-                engine = get_engine(request)
-                with engine.connect() as connection:
-                    connection.execute(text("SELECT 1"))
-        else:
-            engine = get_engine(request)
-            with engine.connect() as connection:
-                connection.execute(text("SELECT 1"))
-    except Exception as exc:
-        logging.getLogger(__name__).exception("RAMEIN database readiness check failed")
-        raise HTTPException(status_code=503, detail=f"Database is not ready ({type(exc).__name__})") from exc
-    finally:
-        if engine is not None and hyperdrive is None:
-            try:
-                engine.dispose()
-            except Exception:
-                logging.getLogger(__name__).exception("RAMEIN database engine disposal failed")
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database is not ready") from exc
     return {"status": "ready", "database": "connected"}
 
 
