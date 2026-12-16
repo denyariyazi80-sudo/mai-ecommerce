@@ -83,6 +83,9 @@ jobs:
       - name: Test same-origin API proxy
         run: node --test worker/index.test.js
 
+      - name: Prepare empty assets directory for Worker dry-run
+        run: mkdir -p dist
+
       - name: Validate Wrangler Worker bundle without deploying
         run: npm run deploy:cloudflare -- --dry-run
 

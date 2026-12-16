@@ -151,6 +151,12 @@ def review_external_request(request_id: int, data: dict, current_user: User = De
         )) or 0
         if not slot or not slot.is_active or overlap >= slot.max_active_campaigns:
             raise HTTPException(status_code=409, detail="Kapasitas slot sudah tidak tersedia")
+        if row.quoted_price_idr <= 0:
+            duration = (row.end_date - row.start_date).days + 1
+            calculated_quote = duration * slot.daily_price_idr
+            if calculated_quote <= 0:
+                raise HTTPException(status_code=422, detail="Tetapkan tarif harian slot sebelum menyetujui iklan ini")
+            row.quoted_price_idr = calculated_quote
         row.status = "approved"
     else:
         row.status = "rejected"
