@@ -1,14 +1,12 @@
 /**
- * RAMEIN edge entrypoint.
- * Forward browser API traffic to the configured FastAPI origin. The service
- * binding is retained only as a fallback for network/routing failures.
+ * RAMEIN public edge Worker.
+ * Browser traffic stays on the Cloudflare origin; API requests use the private
+ * service binding to ramein-api, with an optional HTTPS origin as fallback.
  */
 const BACKEND_PATHS = ["/api/", "/health", "/ready", "/media/"];
 
 function isBackendPath(pathname) {
-  return BACKEND_PATHS.some((prefix) =>
-    pathname === prefix.slice(0, -1) || pathname.startsWith(prefix)
-  );
+  return BACKEND_PATHS.some((prefix) => pathname === prefix.slice(0, -1) || pathname.startsWith(prefix));
 }
 
 function unavailable() {
@@ -18,14 +16,27 @@ function unavailable() {
   );
 }
 
-function forwardedRequest(request, target) {
-  const incoming = new URL(request.url);
+function validBackendOrigin(value) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== "https:" || url.pathname !== "/" || url.search || url.hash) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+async function forwardedRequest(request, target, incoming) {
   const headers = new Headers(request.headers);
   headers.delete("host");
   headers.set("X-Forwarded-Host", incoming.host);
   headers.set("X-Forwarded-Proto", "https");
-  const upstream = new Request(new URL(incoming.pathname + incoming.search, target), request.clone());
-  return new Request(upstream, { headers });
+  const init = { method: request.method, headers, redirect: request.redirect };
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    init.body = await request.arrayBuffer();
+  }
+  return new Request(new URL(incoming.pathname + incoming.search, target), init);
 }
 
 function normalizeBackendResponse(response) {
@@ -40,48 +51,37 @@ function normalizeBackendResponse(response) {
   });
 }
 
-function validBackendOrigin(value) {
-  if (typeof value !== "string" || !value.trim()) return null;
-  try {
-    const url = new URL(value.trim());
-    if (url.protocol !== "https:" || url.pathname !== "/" || url.search || url.hash) return null;
-    return url.origin;
-  } catch {
-    return null;
-  }
-}
-
 export default {
   async fetch(request, env) {
     const incoming = new URL(request.url);
     if (isBackendPath(incoming.pathname)) {
-      const backendOrigin = validBackendOrigin(env.BACKEND_ORIGIN);
-      if (backendOrigin) {
-        try {
-          const response = await fetch(forwardedRequest(request, backendOrigin));
-          // Preserve genuine FastAPI responses, especially DB/readiness 503s.
-          if (![404, 502, 503, 504].includes(response.status)) {
-            return normalizeBackendResponse(response);
-          }
-          console.error("RAMEIN configured backend returned retryable status", response.status);
-        } catch (error) {
-          console.error("RAMEIN configured backend request failed", error);
-        }
-      }
-
-      // Private service binding is a fallback only when the configured origin
-      // is absent or cannot route. Do not mask a real upstream 503.
+      // Service binding avoids a public workers.dev subrequest between Workers.
       if (env.API) {
         try {
           const response = await env.API.fetch(
-            forwardedRequest(request, "https://ramein-api.internal")
+            await forwardedRequest(request.clone(), "https://ramein-api.internal", incoming)
           );
-          if (![404, 502, 503, 504].includes(response.status)) {
+          const contentType = response.headers.get("content-type") || "";
+          if (!(response.status === 404 && contentType.includes("text/html"))) {
             return normalizeBackendResponse(response);
           }
-          console.error("RAMEIN service binding returned unavailable status", response.status);
+          console.error("RAMEIN API service binding returned an HTML 404");
         } catch (error) {
-          console.error("RAMEIN service binding failed", error);
+          console.error("RAMEIN API service binding failed", error);
+        }
+      }
+
+      // Optional direct-origin fallback; configure only with the actual HTTPS
+      // backend origin, never the public RAMEIN URL itself.
+      const backendOrigin = validBackendOrigin(env.BACKEND_ORIGIN);
+      if (backendOrigin) {
+        try {
+          const response = await fetch(
+            await forwardedRequest(request.clone(), backendOrigin, incoming)
+          );
+          return normalizeBackendResponse(response);
+        } catch (error) {
+          console.error("RAMEIN direct backend fallback failed", error);
         }
       }
       return unavailable();
