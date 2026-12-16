@@ -189,6 +189,7 @@ jobs:
           rm -f "$cors_headers"
           check_endpoint "$RAMEIN_URL/health" "Frontend edge proxy health" "200"
           check_endpoint "$RAMEIN_URL/api/v1" "Frontend edge proxy API" "200"
+          check_endpoint "$RAMEIN_URL/api/v1/external-ad-slots" "Frontend proxy external advertiser slots" "200"
           check_endpoint "$RAMEIN_URL/api/v1/auth/login" "Frontend edge proxy login route (GET must be rejected by API)" "405"
           login_body="$(mktemp)"
           login_status="$(curl --silent --show-error --retry 2 --retry-all-errors --retry-delay 2 --output "$login_body" --write-out '%{http_code}' --request POST "$RAMEIN_URL/api/v1/auth/login" --header 'Content-Type: application/json' --data '{"username":"ramein-deploy-health-check","password":"not-a-real-password-123"}')"
