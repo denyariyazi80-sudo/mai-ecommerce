@@ -9,6 +9,9 @@ depends_on = None
 
 
 def upgrade() -> None:
+    bind = op.get_bind()
+    if sa.inspect(bind).has_table("external_ad_requests"):
+        return
     op.create_table(
         "external_ad_requests",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -36,6 +39,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index("ix_external_ad_requests_status", table_name="external_ad_requests")
-    op.drop_index("ix_external_ad_requests_slot_id", table_name="external_ad_requests")
-    op.drop_table("external_ad_requests")
+    if sa.inspect(op.get_bind()).has_table("external_ad_requests"):
+        op.drop_table("external_ad_requests")
