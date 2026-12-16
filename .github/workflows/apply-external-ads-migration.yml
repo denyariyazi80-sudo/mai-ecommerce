@@ -54,7 +54,7 @@ jobs:
               "0033_merge_academy_rfq_heads",
               "0034_ramein_experience_logistics",
               "0035_third_party_ad_slots",
-              "0036_external_advertiser_requests",
+              "0036_external_ads",
           }
           with engine.connect() as conn:
               inspector = inspect(conn)
@@ -100,7 +100,7 @@ jobs:
               )).scalars())
               print("Alembic revision:", revision)
               print("External advertising slots:", sorted(codes))
-              if revision != "0036_external_advertiser_requests":
+              if revision != "0036_external_ads":
                   raise SystemExit("Database did not reach the expected migration revision.")
               if len(codes) != 4:
                   raise SystemExit("Expected four seeded third-party advertising slots.")
