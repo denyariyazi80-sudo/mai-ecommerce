@@ -3,6 +3,7 @@ services:
     name: mai-ecommerce-api
     runtime: docker
     plan: free
+    autoDeploy: true
     region: singapore
     branch: main
     dockerfilePath: ./backend/Dockerfile
