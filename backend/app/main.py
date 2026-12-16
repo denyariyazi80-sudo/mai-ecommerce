@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.db import get_engine, hyperdrive_db_lock
+from app.db import get_engine
 from app.api.auth import router as auth_router
 from app.api.sellers import router as sellers_router
 from app.api.catalog import router as catalog_router
@@ -103,34 +103,18 @@ def health_check() -> dict[str, str]:
 
 
 @app.get("/ready", tags=["health"])
-async def readiness_check(request: Request) -> dict[str, str]:
-    """Check Cloudflare Hyperdrive without dispatching sync work to a thread pool."""
-    engine = None
-    env = request.scope.get("env")
-    hyperdrive = getattr(env, "HYPERDRIVE", None) if env is not None else None
+def readiness_check(request: Request) -> dict[str, str]:
+    """Database readiness check for deployment health probes."""
     try:
-        if hyperdrive is not None:
-            async with hyperdrive_db_lock:
-                engine = get_engine(request)
-                with engine.connect() as connection:
-                    connection.execute(text("SELECT 1"))
-        else:
-            engine = get_engine(request)
+        engine = get_engine(request)
+        try:
             with engine.connect() as connection:
                 connection.execute(text("SELECT 1"))
-    except Exception as exc:
-        import logging
-        logging.getLogger(__name__).exception("RAMEIN database readiness check failed")
-        raise HTTPException(status_code=503, detail=f"Database is not ready ({type(exc).__name__})") from exc
-    finally:
-        if engine is not None:
-            try:
-                engine.dispose()
-            except Exception:
-                import logging
-                logging.getLogger(__name__).exception("RAMEIN database engine disposal failed")
+        finally:
+            engine.dispose()
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="Database is not ready") from exc
     return {"status": "ready", "database": "connected"}
-
 
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
