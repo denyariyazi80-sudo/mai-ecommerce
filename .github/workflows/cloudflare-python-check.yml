@@ -4,7 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - feature/cloudflare-python-backend
+      - main
+      - feature/cloudflare-api-worker-mainline
     paths:
       - "backend/**"
       - "pyproject.toml"
