@@ -150,6 +150,33 @@ jobs:
           check_endpoint "$RAMEIN_API_URL/api/v1" "Direct API v1" "200"
           check_endpoint "$RAMEIN_API_URL/ready" "Direct Neon/Hyperdrive readiness" "200"
 
+          external_slots="$(mktemp)"
+          external_status="$(curl --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 --output "$external_slots" --write-out '%{http_code}' "$RAMEIN_API_URL/api/v1/external-ad-slots")"
+          if [ "$external_status" != "200" ] || ! python - "$external_slots" <<'PY'
+          import json
+          import sys
+          with open(sys.argv[1], encoding="utf-8") as handle:
+              rows = json.load(handle)
+          expected = {
+              "external_homepage_banner",
+              "external_homepage_strip",
+              "external_category_banner",
+              "external_campaign_feature",
+          }
+          actual = {row.get("code") for row in rows}
+          if not expected.issubset(actual):
+              raise SystemExit(1)
+          print("Direct API exposes all four external advertising slots.")
+          PY
+          then
+            echo "::error::Direct external advertiser slot catalog is unavailable (HTTP $external_status)"
+            cat "$external_slots"
+            rm -f "$external_slots"
+            exit 1
+          fi
+          cat "$external_slots"
+          rm -f "$external_slots"
+
           cors_headers="$(mktemp)"
           cors_status="$(curl --silent --show-error --output /dev/null --dump-header "$cors_headers" --write-out '%{http_code}' --request OPTIONS "$RAMEIN_API_URL/api/v1/auth/login" --header 'Origin: https://ramein.denyariyazi80.workers.dev' --header 'Access-Control-Request-Method: POST' --header 'Access-Control-Request-Headers: authorization,content-type')"
           if [ "$cors_status" != "200" ] || ! grep -qi '^access-control-allow-origin: https://ramein.denyariyazi80.workers.dev' "$cors_headers"; then
