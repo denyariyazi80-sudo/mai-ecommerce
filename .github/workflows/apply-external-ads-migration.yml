@@ -1,0 +1,108 @@
+name: Apply RAMEIN external advertising database migration
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "backend/migrations/versions/0036_external_advertiser_requests.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ramein-external-ads-production-migration
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Apply and verify external advertising schema
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify production database starting point
+        working-directory: backend
+        env:
+          PYTHONPATH: .
+          DATABASE_URL: ${{ secrets.CLOUDFLARE_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DATABASE_URL:-}" ]; then
+            echo "::error::CLOUDFLARE_DATABASE_URL is missing."
+            exit 1
+          fi
+          python - <<'PY'
+          import os
+          from sqlalchemy import create_engine, inspect, text
+          engine = create_engine(os.environ["DATABASE_URL"], pool_pre_ping=True)
+          allowed = {
+              "0032_b2b_rfq_quotations",
+              "0032_academy_b2b_hub",
+              "0033_merge_academy_rfq_heads",
+              "0034_ramein_experience_logistics",
+              "0035_third_party_ad_slots",
+              "0036_external_advertiser_requests",
+          }
+          with engine.connect() as conn:
+              inspector = inspect(conn)
+              tables = set(inspector.get_table_names())
+              if "alembic_version" not in tables:
+                  raise SystemExit("No alembic_version table; refusing automatic migration.")
+              revisions = set(conn.execute(text("SELECT version_num FROM alembic_version")).scalars())
+              print("Current database revisions:", sorted(revisions))
+              if not revisions or not revisions.issubset(allowed):
+                  raise SystemExit("Unexpected production revision; refusing automatic migration.")
+              required = {"users", "stores", "ad_slots"}
+              if not required.issubset(tables):
+                  raise SystemExit(f"Required marketplace tables missing: {sorted(required - tables)}")
+          engine.dispose()
+          PY
+
+      - name: Apply additive migrations
+        working-directory: backend
+        env:
+          PYTHONPATH: .
+          DATABASE_URL: ${{ secrets.CLOUDFLARE_DATABASE_URL }}
+        run: alembic upgrade head
+
+      - name: Verify external advertiser table and four seeded slots
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ secrets.CLOUDFLARE_DATABASE_URL }}
+        run: |
+          python - <<'PY'
+          import os
+          from sqlalchemy import create_engine, inspect, text
+          engine = create_engine(os.environ["DATABASE_URL"], pool_pre_ping=True)
+          with engine.connect() as conn:
+              inspector = inspect(conn)
+              tables = set(inspector.get_table_names())
+              if "external_ad_requests" not in tables:
+                  raise SystemExit("external_ad_requests table is missing.")
+              revision = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+              codes = set(conn.execute(text(
+                  "SELECT code FROM ad_slots WHERE code IN "
+                  "('external_homepage_banner','external_homepage_strip',"
+                  "'external_category_banner','external_campaign_feature')"
+              )).scalars())
+              print("Alembic revision:", revision)
+              print("External advertising slots:", sorted(codes))
+              if revision != "0036_external_advertiser_requests":
+                  raise SystemExit("Database did not reach the expected migration revision.")
+              if len(codes) != 4:
+                  raise SystemExit("Expected four seeded third-party advertising slots.")
+          engine.dispose()
+          PY
