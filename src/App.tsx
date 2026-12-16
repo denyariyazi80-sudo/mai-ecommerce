@@ -24,7 +24,7 @@ import { RameinBrand, RameinMark } from './RameinBrand'
 import { ArrowRight, BookOpen, Gamepad2, Gift, Heart, Loader2, LogOut, Search, ShoppingBag, Sparkles, Store, TicketPercent, Truck, UserRound, Users, X } from 'lucide-react'
 
 // All browser API calls stay on the RAMEIN origin. Cloudflare Worker forwards /api/* to FastAPI.
-const API = 'https://ramein-api.denyariyazi80.workers.dev'
+const API = '' // Same-origin requests are routed securely by the RAMEIN Cloudflare Worker.
 type User = { id: number; email: string; username: string; full_name: string; role: string; status: string }
 type Product = { id: number; store_id: number; name: string; slug: string; description: string; image_url?: string | null; category_name: string; price_idr: number; stock_quantity: number; status: string }
 type Cart = { items: { product_id: number; product_name: string; unit_price_idr: number; quantity: number; line_total_idr: number }[]; total_quantity: number; total_amount_idr: number }
