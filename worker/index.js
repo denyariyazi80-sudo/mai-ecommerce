@@ -63,9 +63,16 @@ export default {
           );
           const contentType = response.headers.get("content-type") || "";
           if (!(response.status === 404 && contentType.includes("text/html"))) {
-            return normalizeBackendResponse(response);
+            // A service-binding invocation can occasionally surface a transient
+            // upstream 5xx even while the public API Worker is healthy. Retry
+            // those transient failures through the existing public API Worker.
+            if (![502, 503, 504].includes(response.status)) {
+              return normalizeBackendResponse(response);
+            }
+            console.error("RAMEIN API service binding returned a transient 5xx; trying public API Worker fallback");
+          } else {
+            console.error("RAMEIN API service binding returned an HTML 404");
           }
-          console.error("RAMEIN API service binding returned an HTML 404");
         } catch (error) {
           console.error("RAMEIN API service binding failed", error);
         }
