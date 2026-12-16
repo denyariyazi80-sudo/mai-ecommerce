@@ -1,10 +1,10 @@
 import asyncio
+from functools import lru_cache
 
 from fastapi import Request
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine, URL
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
-from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 
@@ -13,36 +13,45 @@ class Base(DeclarativeBase):
     pass
 
 
-# Cloudflare Python Workers can process requests concurrently while synchronous
-# database drivers perform asynchronous socket I/O underneath. Serialize all
-# request-scoped SQLAlchemy work within this isolate.
+# Serialize synchronous ORM work within this Worker isolate.
 hyperdrive_db_lock = asyncio.Lock()
 
 
+@lru_cache(maxsize=2)
+def _cached_hyperdrive_engine(host: str, port: int, user: str, password: str, database: str) -> Engine:
+    """Reuse one bounded SQLAlchemy pool per Hyperdrive binding."""
+    url = URL.create(
+        drivername="postgresql+pg8000",
+        username=user,
+        password=password,
+        host=host,
+        port=port,
+        database=database,
+    )
+    # Reuse the Worker-to-Hyperdrive connection. Hyperdrive pools upstream;
+    # one local connection avoids rebuilding engine/driver state per request.
+    return create_engine(
+        url,
+        connect_args={"ssl_context": False},
+        pool_size=1,
+        max_overflow=0,
+        pool_pre_ping=False,
+        pool_recycle=300,
+        pool_timeout=10,
+    )
+
+
 def _hyperdrive_engine(binding) -> Engine:
-    """Create a request-scoped SQLAlchemy engine backed by Cloudflare Hyperdrive."""
     required = ("host", "port", "user", "password", "database")
     missing = [name for name in required if not getattr(binding, name, None)]
     if missing:
         raise RuntimeError(f"Hyperdrive binding is missing required fields: {', '.join(missing)}")
-
-    url = URL.create(
-        drivername="postgresql+pg8000",
-        username=binding.user,
-        password=binding.password,
-        host=binding.host,
-        port=int(binding.port),
-        database=binding.database,
-    )
-    # Hyperdrive terminates TLS before forwarding traffic to the database.
-    # Disable pg8000's client-side TLS for this Worker-to-Hyperdrive socket.
-    # NullPool delegates connection pooling to Hyperdrive and avoids retaining
-    # sockets across requests in the isolate.
-    return create_engine(
-        url,
-        connect_args={"ssl_context": False},
-        poolclass=NullPool,
-        pool_pre_ping=True,
+    return _cached_hyperdrive_engine(
+        str(binding.host),
+        int(binding.port),
+        str(binding.user),
+        str(binding.password),
+        str(binding.database),
     )
 
 
@@ -72,7 +81,6 @@ async def get_db(request: Request):
                 yield db
             finally:
                 db.close()
-                engine.dispose()
         return
 
     engine = get_engine(request)
