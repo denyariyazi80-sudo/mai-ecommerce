@@ -108,6 +108,18 @@ jobs:
           engine.dispose()
           PY
 
+      - name: Diagnose API Worker and backend route availability
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://ramein-api.denyariyazi80.workers.dev"
+          for path in "/ready" "/api/v1" "/api/v1/openapi.json" "/api/v1/external-ad-slots"; do
+            status="$(curl --silent --show-error --max-time 10 -o /tmp/ramein-api-probe.json -w '%{http_code}' "$API$path" || true)"
+            echo "API probe $path: HTTP $status"
+            head -c 500 /tmp/ramein-api-probe.json || true
+            echo
+          done
+
       - name: Verify public RAMEIN API exposes all four external ad slots
         shell: bash
         run: |
