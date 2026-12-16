@@ -15,6 +15,7 @@ on:
       - "vite.config.*"
       - "tsconfig*.json"
       - "wrangler.jsonc"
+      - "wrangler.api-proxy.jsonc"
       - ".github/workflows/deploy-cloudflare.yml"
 
 permissions:
@@ -55,6 +56,60 @@ jobs:
             echo "available=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Build and tests passed. Cloudflare deploy skipped because repository secrets CLOUDFLARE_API_TOKEN and/or CLOUDFLARE_ACCOUNT_ID are not configured."
           fi
+
+      - name: Resolve the existing Render backend origin from Cloudflare
+        id: backend_origin
+        if: steps.cloudflare_credentials.outputs.available == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          resolve_origin() {
+            local script="$1"
+            local response origin
+            response="$(curl --silent --show-error --fail \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$script/settings")"
+            origin="$(printf '%s' "$response" | jq -r '.result.bindings[]? | select(.name == "BACKEND_ORIGIN" and .type == "plain_text") | .text' | head -n 1)"
+            if [ -n "$origin" ]; then
+              python - "$origin" <<'PY'
+          import sys
+          from urllib.parse import urlparse
+          value = sys.argv[1]
+          parsed = urlparse(value)
+          if parsed.scheme != "https" or not parsed.hostname or parsed.path not in ("", "/") or parsed.hostname.endswith(".workers.dev"):
+              raise SystemExit("BACKEND_ORIGIN must be the actual HTTPS FastAPI service origin, not another workers.dev URL.")
+          print(f"Verified backend host: {parsed.hostname}")
+          PY
+              printf '%s' "$origin"
+              return 0
+            fi
+            return 1
+          }
+          origin=""
+          for script in ramein-api ramein; do
+            if origin="$(resolve_origin "$script" 2>/dev/null)"; then
+              break
+            fi
+          done
+          if [ -z "$origin" ]; then
+            echo "::error::No Render/FastAPI BACKEND_ORIGIN was found on the existing Cloudflare Workers. Set BACKEND_ORIGIN on Worker ramein-api to the exact HTTPS service URL shown in the Render dashboard, then rerun this workflow."
+            exit 1
+          fi
+          echo "::add-mask::$origin"
+          echo "origin=$origin" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy API reverse-proxy Worker
+        if: steps.cloudflare_credentials.outputs.available == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BACKEND_ORIGIN: ${{ steps.backend_origin.outputs.origin }}
+        run: |
+          npx wrangler deploy --config wrangler.api-proxy.jsonc
+          printf '%s' "$BACKEND_ORIGIN" | npx wrangler secret put BACKEND_ORIGIN --config wrangler.api-proxy.jsonc
 
       - name: Deploy to Cloudflare
         if: steps.cloudflare_credentials.outputs.available == 'true'
@@ -99,8 +154,38 @@ jobs:
           grep -q '"database"[[:space:]]*:[[:space:]]*"connected"' "$body"
           rm -f "$body"
 
+          verify_external_slots() {
+            local label="$1"
+            local url="$2"
+            local body status
+            body="$(mktemp)"
+            status="$(curl --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 30 -o "$body" -w '%{http_code}' "$url")"
+            echo "$label: HTTP $status"
+            test "$status" = "200"
+            python - "$body" <<'PY'
+          import json
+          import sys
+          with open(sys.argv[1], encoding="utf-8") as handle:
+              rows = json.load(handle)
+          expected = {
+              "external_homepage_banner",
+              "external_homepage_strip",
+              "external_category_banner",
+              "external_campaign_feature",
+          }
+          actual = {row.get("code") for row in rows}
+          if not expected.issubset(actual):
+              raise SystemExit(f"Missing external ad slots: {sorted(expected - actual)}")
+          print("All four external advertiser slots are available.")
+          PY
+            rm -f "$body"
+          }
+
+          verify_external_slots "Direct external advertiser slots" "$BACKEND/api/v1/external-ad-slots"
+
           # Confirm the public frontend Worker proxies the versioned API.
           check_json "Frontend-proxied API root" "$FRONTEND/api/v1" "200"
+          verify_external_slots "Frontend-proxied external advertiser slots" "$FRONTEND/api/v1/external-ad-slots"
 
           # Empty JSON intentionally triggers FastAPI validation before database access.
           # HTTP 422 proves the login route exists; HTML 404 proves the proxy/routing is wrong.
