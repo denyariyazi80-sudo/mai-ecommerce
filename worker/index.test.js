@@ -83,3 +83,23 @@ test("backend responses are never cached", async () => {
   });
   assert.equal(response.headers.get("cache-control"), "no-store");
 });
+
+test("falls back to the existing public API Worker when service binding returns 503", async () => {
+  const originalFetch = globalThis.fetch;
+  let fallbackUrl;
+  globalThis.fetch = async (request) => {
+    fallbackUrl = request.url;
+    return Response.json({ slots: 4 });
+  };
+  try {
+    const response = await worker.fetch(new Request("https://ramein.example.test/api/v1/external-ad-slots"), {
+      API: { fetch: async () => Response.json({ detail: "temporarily unavailable" }, { status: 503 }) },
+      ASSETS: assets
+    });
+    assert.equal(response.status, 200);
+    assert.equal(fallbackUrl, "https://ramein-api.denyariyazi80.workers.dev/api/v1/external-ad-slots");
+    assert.deepEqual(await response.json(), { slots: 4 });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
