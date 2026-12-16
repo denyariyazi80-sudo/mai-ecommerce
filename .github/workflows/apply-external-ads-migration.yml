@@ -71,6 +71,38 @@ jobs:
           engine.dispose()
           PY
 
+      - name: Verify public RAMEIN API exposes all four external ad slots
+        shell: bash
+        run: |
+          set -euo pipefail
+          FRONTEND="https://ramein.denyariyazi80.workers.dev"
+          for attempt in $(seq 1 20); do
+            status="$(curl --silent --show-error --max-time 20 -o /tmp/ramein-external-slots.json -w '%{http_code}' "$FRONTEND/api/v1/external-ad-slots" || true)"
+            if [ "$status" = "200" ] && python - <<'PY'
+          import json
+          with open("/tmp/ramein-external-slots.json", encoding="utf-8") as file:
+              rows = json.load(file)
+          expected = {
+              "external_homepage_banner",
+              "external_homepage_strip",
+              "external_category_banner",
+              "external_campaign_feature",
+          }
+          actual = {row.get("code") for row in rows}
+          if len(rows) < 4 or not expected.issubset(actual):
+              raise SystemExit(1)
+          print("Public API exposes all four third-party ad slots.")
+          PY
+            then
+              exit 0
+            fi
+            echo "External slot API not ready yet (attempt $attempt, HTTP $status); retrying."
+            sleep 5
+          done
+          cat /tmp/ramein-external-slots.json || true
+          echo "::error::Public API did not expose all four external advertising slots."
+          exit 1
+
       - name: Apply additive migrations
         working-directory: backend
         env:
