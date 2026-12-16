@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test:worker": "node --test worker/index.test.js",
+    "test:worker": "node --test worker/*.test.js",
     "build:cloudflare": "npm run build && node scripts/verify-cloudflare-build.mjs",
     "preview:cloudflare": "wrangler preview",
     "deploy:cloudflare": "wrangler deploy"

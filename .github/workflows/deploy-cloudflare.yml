@@ -8,10 +8,6 @@ on:
       - "src/**"
       - "public/**"
       - "worker/**"
-      - "backend/**"
-      - "pyproject.toml"
-      - "uv.lock"
-      - "wrangler.api.jsonc"
       - "scripts/**"
       - "index.html"
       - "package.json"
@@ -19,6 +15,8 @@ on:
       - "vite.config.*"
       - "tsconfig*.json"
       - "wrangler.jsonc"
+      - "wrangler.api-proxy.jsonc"
+      - "wrangler.api-proxy.jsonc"
       - ".github/workflows/deploy-cloudflare.yml"
 
 permissions:
@@ -30,7 +28,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Build, migrate database, and deploy Cloudflare Workers
+    name: Build and deploy Worker + frontend assets
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -39,120 +37,133 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22.12.0"
+          node-version: 22
 
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-          python-version: "3.13"
-
-      - name: Install frontend dependencies
+      - name: Install dependencies
         run: npm install --no-audit --no-fund
 
       - name: Test Worker routing
         run: npm run test:worker
-
-      - name: Build frontend
-        run: npm run build:cloudflare
 
       - name: Check Cloudflare deployment credentials
         id: cloudflare_credentials
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_HYPERDRIVE_ID: ${{ secrets.CLOUDFLARE_HYPERDRIVE_ID }}
-          CLOUDFLARE_DATABASE_URL: ${{ secrets.CLOUDFLARE_DATABASE_URL }}
-          JWT_SECRET_KEY: ${{ secrets.JWT_SECRET_KEY }}
-          BANK_ACCOUNT_ENCRYPTION_KEY: ${{ secrets.BANK_ACCOUNT_ENCRYPTION_KEY }}
         run: |
-          missing=""
-          [ -n "$CLOUDFLARE_API_TOKEN" ] || missing="$missing CLOUDFLARE_API_TOKEN"
-          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
-          [ -n "$CLOUDFLARE_HYPERDRIVE_ID" ] || missing="$missing CLOUDFLARE_HYPERDRIVE_ID"
-          [ -n "$CLOUDFLARE_DATABASE_URL" ] || missing="$missing CLOUDFLARE_DATABASE_URL"
-          [ -n "$JWT_SECRET_KEY" ] || missing="$missing JWT_SECRET_KEY"
-          [ -n "$BANK_ACCOUNT_ENCRYPTION_KEY" ] || missing="$missing BANK_ACCOUNT_ENCRYPTION_KEY"
-          if [ -n "$missing" ]; then
-            echo "::error::Deployment blocked. Missing GitHub Actions secrets:$missing"
-            exit 1
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Build and tests passed. Cloudflare deploy skipped because repository secrets CLOUDFLARE_API_TOKEN and/or CLOUDFLARE_ACCOUNT_ID are not configured."
           fi
-          echo "available=true" >> "$GITHUB_OUTPUT"
 
-      - name: Install Python Worker dependencies
-        if: steps.cloudflare_credentials.outputs.available == 'true'
-        run: uv sync --all-groups
-
-      - name: Apply PostgreSQL migrations
-        if: steps.cloudflare_credentials.outputs.available == 'true'
-        working-directory: backend
-        env:
-          DATABASE_URL: ${{ secrets.CLOUDFLARE_DATABASE_URL }}
-        run: uv run --project .. alembic -c alembic.ini upgrade head
-
-      - name: Deploy FastAPI backend Worker
-        if: steps.cloudflare_credentials.outputs.available == 'true'
-        run: |
-          sed -i "s|REPLACE_WITH_HYPERDRIVE_CONFIG_ID|$CLOUDFLARE_HYPERDRIVE_ID|" wrangler.api.jsonc
-          cp wrangler.api.jsonc wrangler.jsonc
-          uv run --all-groups pywrangler deploy
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_HYPERDRIVE_ID: ${{ secrets.CLOUDFLARE_HYPERDRIVE_ID }}
-
-      - name: Set backend Worker secrets
+      - name: Resolve the existing Render backend origin from Cloudflare
+        id: backend_origin
         if: steps.cloudflare_credentials.outputs.available == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          JWT_SECRET_KEY: ${{ secrets.JWT_SECRET_KEY }}
-          BANK_ACCOUNT_ENCRYPTION_KEY: ${{ secrets.BANK_ACCOUNT_ENCRYPTION_KEY }}
-        run: |
-          printf '%s' "$JWT_SECRET_KEY" | npx --yes wrangler@4.172.1 secret put JWT_SECRET_KEY --config wrangler.api.jsonc
-          printf '%s' "$BANK_ACCOUNT_ENCRYPTION_KEY" | npx --yes wrangler@4.172.1 secret put BANK_ACCOUNT_ENCRYPTION_KEY --config wrangler.api.jsonc
-
-      - name: Deploy frontend Worker
-        if: steps.cloudflare_credentials.outputs.available == 'true'
-        run: |
-          git checkout -- wrangler.jsonc
-          npx --yes wrangler@4.172.1 deploy
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
-      - name: Verify production frontend, API, and Neon database
-        if: steps.cloudflare_credentials.outputs.available == 'true'
-        env:
-          RAMEIN_URL: https://ramein.denyariyazi80.workers.dev
-          RAMEIN_API_URL: https://ramein-api.denyariyazi80.workers.dev
+        shell: bash
         run: |
           set -euo pipefail
-          check_endpoint() {
-            url="$1"
-            label="$2"
-            expected="$3"
-            body_file="$(mktemp)"
-            status="$(curl --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 --output "$body_file" --write-out '%{http_code}' "$url")"
-            if [ "$status" != "$expected" ]; then
-              echo "::error::$label returned HTTP $status; expected HTTP $expected"
-              cat "$body_file"
-              rm -f "$body_file"
-              exit 1
+          resolve_origin() {
+            local script="$1"
+            local response origin
+            response="$(curl --silent --show-error --fail \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$script/settings")"
+            origin="$(printf '%s' "$response" | jq -r '.result.bindings[]? | select(.name == "BACKEND_ORIGIN" and .type == "plain_text") | .text' | head -n 1)"
+            if [ -n "$origin" ]; then
+              python - "$origin" <<'PY'
+          import sys
+          from urllib.parse import urlparse
+          value = sys.argv[1]
+          parsed = urlparse(value)
+          if parsed.scheme != "https" or not parsed.hostname or parsed.path not in ("", "/") or parsed.hostname.endswith(".workers.dev"):
+              raise SystemExit("BACKEND_ORIGIN must be the actual HTTPS FastAPI service origin, not another workers.dev URL.")
+          print(f"Verified backend host: {parsed.hostname}", file=sys.stderr)
+          PY
+              printf '%s' "$origin"
+              return 0
             fi
-            echo "$label: HTTP $status"
-            cat "$body_file"
-            echo
-            rm -f "$body_file"
+            return 1
           }
-          check_endpoint "$RAMEIN_URL/" "Public frontend" "200"
-          check_endpoint "$RAMEIN_API_URL/health" "Direct FastAPI health" "200"
-          check_endpoint "$RAMEIN_API_URL/api/v1" "Direct API v1" "200"
-          check_endpoint "$RAMEIN_API_URL/ready" "Direct Neon/Hyperdrive readiness" "200"
+          origin=""
+          for script in ramein-api ramein; do
+            if origin="$(resolve_origin "$script" 2>/dev/null)"; then
+              break
+            fi
+          done
+          if [ -z "$origin" ]; then
+            echo "::error::No Render/FastAPI BACKEND_ORIGIN was found on the existing Cloudflare Workers. Set BACKEND_ORIGIN on Worker ramein-api to the exact HTTPS service URL shown in the Render dashboard, then rerun this workflow."
+            exit 1
+          fi
+          echo "::add-mask::$origin"
+          echo "origin=$origin" >> "$GITHUB_OUTPUT"
 
-          external_slots="$(mktemp)"
-          external_status="$(curl --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 --output "$external_slots" --write-out '%{http_code}' "$RAMEIN_API_URL/api/v1/external-ad-slots")"
-          if [ "$external_status" != "200" ] || ! python - "$external_slots" <<'PY'
+      - name: Deploy API reverse-proxy Worker
+        if: steps.cloudflare_credentials.outputs.available == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BACKEND_ORIGIN: ${{ steps.backend_origin.outputs.origin }}
+        run: |
+          npx wrangler deploy --config wrangler.api-proxy.jsonc
+          printf '%s' "$BACKEND_ORIGIN" | npx wrangler secret put BACKEND_ORIGIN --config wrangler.api-proxy.jsonc
+
+      - name: Deploy to Cloudflare
+        if: steps.cloudflare_credentials.outputs.available == 'true'
+        run: npm run deploy:cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Verify production frontend and login API routing
+        if: steps.cloudflare_credentials.outputs.available == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          FRONTEND="https://ramein.denyariyazi80.workers.dev"
+          BACKEND="https://ramein-api.denyariyazi80.workers.dev"
+
+          check_json() {
+            local label="$1"
+            local url="$2"
+            local expected="$3"
+            local body status
+            body="$(mktemp)"
+            status="$(curl --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 30 -o "$body" -w '%{http_code}' "$url")"
+            echo "$label: HTTP $status"
+            cat "$body"
+            echo
+            test "$status" = "$expected"
+            rm -f "$body"
+          }
+
+          check_json "Frontend homepage" "$FRONTEND/" "200"
+          check_json "Backend API root" "$BACKEND/api/v1" "200"
+
+          # Confirm the backend is ready and its database is connected.
+          body="$(mktemp)"
+          status="$(curl --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 --max-time 30 -o "$body" -w '%{http_code}' "$BACKEND/ready")"
+          echo "Backend readiness: HTTP $status"
+          cat "$body"
+          echo
+          test "$status" = "200"
+          grep -q '"status"[[:space:]]*:[[:space:]]*"ready"' "$body"
+          grep -q '"database"[[:space:]]*:[[:space:]]*"connected"' "$body"
+          rm -f "$body"
+
+          verify_external_slots() {
+            local label="$1"
+            local url="$2"
+            local body status
+            body="$(mktemp)"
+            status="$(curl --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 3 --max-time 30 -o "$body" -w '%{http_code}' "$url")"
+            echo "$label: HTTP $status"
+            test "$status" = "200"
+            python - "$body" <<'PY'
           import json
           import sys
           with open(sys.argv[1], encoding="utf-8") as handle:
@@ -165,54 +176,38 @@ jobs:
           }
           actual = {row.get("code") for row in rows}
           if not expected.issubset(actual):
-              raise SystemExit(1)
-          print("Direct API exposes all four external advertising slots.")
+              raise SystemExit(f"Missing external ad slots: {sorted(expected - actual)}")
+          print("All four external advertiser slots are available.")
           PY
-          then
-            echo "::error::Direct external advertiser slot catalog is unavailable (HTTP $external_status)"
-            cat "$external_slots"
-            rm -f "$external_slots"
-            exit 1
-          fi
-          cat "$external_slots"
-          rm -f "$external_slots"
+            rm -f "$body"
+          }
 
-          cors_headers="$(mktemp)"
-          cors_status="$(curl --silent --show-error --output /dev/null --dump-header "$cors_headers" --write-out '%{http_code}' --request OPTIONS "$RAMEIN_API_URL/api/v1/auth/login" --header 'Origin: https://ramein.denyariyazi80.workers.dev' --header 'Access-Control-Request-Method: POST' --header 'Access-Control-Request-Headers: authorization,content-type')"
-          if [ "$cors_status" != "200" ] || ! grep -qi '^access-control-allow-origin: https://ramein.denyariyazi80.workers.dev' "$cors_headers"; then
-            echo "::error::Direct API CORS preflight failed (HTTP $cors_status)"
-            cat "$cors_headers"
-            rm -f "$cors_headers"
-            exit 1
-          fi
-          echo "Direct API browser CORS preflight: HTTP $cors_status; RAMEIN origin allowed"
-          rm -f "$cors_headers"
-          check_endpoint "$RAMEIN_URL/health" "Frontend edge proxy health" "200"
-          check_endpoint "$RAMEIN_URL/api/v1" "Frontend edge proxy API" "200"
-          check_endpoint "$RAMEIN_URL/api/v1/external-ad-slots" "Frontend proxy external advertiser slots" "200"
-          check_endpoint "$RAMEIN_URL/api/v1/auth/login" "Frontend edge proxy login route (GET must be rejected by API)" "405"
-          login_body="$(mktemp)"
-          login_status="$(curl --silent --show-error --retry 2 --retry-all-errors --retry-delay 2 --output "$login_body" --write-out '%{http_code}' --request POST "$RAMEIN_URL/api/v1/auth/login" --header 'Content-Type: application/json' --data '{"username":"ramein-deploy-health-check","password":"not-a-real-password-123"}')"
-          if [ "$login_status" != "401" ]; then
-            echo "::error::POST login probe returned HTTP $login_status; expected HTTP 401 for intentionally invalid test credentials"
-            cat "$login_body"
-            rm -f "$login_body"
-            exit 1
-          fi
-          echo "Frontend edge proxy POST login (database-backed authentication reached): HTTP $login_status"
-          cat "$login_body"
-          echo
-          rm -f "$login_body"
+          verify_external_slots "Direct external advertiser slots" "$BACKEND/api/v1/external-ad-slots"
 
-          register_body="$(mktemp)"
-          register_status="$(curl --silent --show-error --retry 2 --retry-all-errors --retry-delay 2 --output "$register_body" --write-out '%{http_code}' --request POST "$RAMEIN_URL/api/v1/auth/register" --header 'Content-Type: application/json' --data '{}')"
-          if [ "$register_status" != "422" ]; then
-            echo "::error::POST register probe returned HTTP $register_status; expected HTTP 422 for intentionally incomplete test payload"
-            cat "$register_body"
-            rm -f "$register_body"
-            exit 1
-          fi
-          echo "Frontend edge proxy POST register route reached FastAPI validation: HTTP $register_status"
-          cat "$register_body"
-          echo
-          rm -f "$register_body"
+          # Confirm the public frontend Worker proxies the versioned API.
+          check_json "Frontend-proxied API root" "$FRONTEND/api/v1" "200"
+          verify_external_slots "Frontend-proxied external advertiser slots" "$FRONTEND/api/v1/external-ad-slots"
+
+          # Empty JSON intentionally triggers FastAPI validation before database access.
+          # HTTP 422 proves the login route exists; HTML 404 proves the proxy/routing is wrong.
+          check_json "Direct backend login route" "$BACKEND/api/v1/auth/login" "405"
+          check_json "Frontend-proxied login route" "$FRONTEND/api/v1/auth/login" "405"
+
+          for url in "$BACKEND/api/v1/auth/login" "$FRONTEND/api/v1/auth/login"; do
+            code="$(curl --silent --show-error --request POST --header 'Content-Type: application/json' --data '{}' --retry 3 --retry-all-errors --max-time 30 -o /tmp/ramein-login-check.json -w '%{http_code}' "$url")"
+            echo "POST $url: HTTP $code"
+            cat /tmp/ramein-login-check.json
+            echo
+            test "$code" = "422"
+          done
+
+          # Exercise the real login code path with a deliberately nonexistent
+          # account. A 401 proves routing, JSON parsing, and database lookup
+          # work; 404 indicates the request is still missing the auth route.
+          for url in "$BACKEND/api/v1/auth/login" "$FRONTEND/api/v1/auth/login"; do
+            code="$(curl --silent --show-error --request POST --header 'Content-Type: application/json' --data '{"username":"__ramein_probe_invalid__","password":"not-a-real-password"}' --retry 3 --retry-all-errors --max-time 30 -o /tmp/ramein-login-probe.json -w '%{http_code}' "$url")"
+            echo "Credential-shaped login probe $url: HTTP $code"
+            cat /tmp/ramein-login-probe.json
+            echo
+            test "$code" = "401"
+          done

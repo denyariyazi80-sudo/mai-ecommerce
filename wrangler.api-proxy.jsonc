@@ -1,0 +1,10 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "ramein-api",
+  "main": "worker/api-proxy.js",
+  "compatibility_date": "2026-12-08",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true
+  }
+}
