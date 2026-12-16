@@ -5,7 +5,7 @@ Production migration is applied by the guarded external ads workflow.
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0036_external_advertiser_requests"
+revision = "0036_external_ads"
 down_revision = "0035_third_party_ad_slots"
 branch_labels = None
 depends_on = None
