@@ -81,7 +81,7 @@ jobs:
           parsed = urlparse(value)
           if parsed.scheme != "https" or not parsed.hostname or parsed.path not in ("", "/") or parsed.hostname.endswith(".workers.dev"):
               raise SystemExit("BACKEND_ORIGIN must be the actual HTTPS FastAPI service origin, not another workers.dev URL.")
-          print(f"Verified backend host: {parsed.hostname}")
+          print(f"Verified backend host: {parsed.hostname}", file=sys.stderr)
           PY
               printf '%s' "$origin"
               return 0
