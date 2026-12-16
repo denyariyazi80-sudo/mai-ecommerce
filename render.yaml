@@ -4,6 +4,7 @@ services:
     runtime: docker
     plan: free
     autoDeploy: true
+    # Keep API deployment synchronized with the main branch used by Cloudflare.
     region: singapore
     branch: main
     dockerfilePath: ./backend/Dockerfile
