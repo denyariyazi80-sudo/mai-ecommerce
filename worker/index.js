@@ -85,13 +85,28 @@ export default {
       const backendOrigin = validBackendOrigin(env.BACKEND_ORIGIN) ||
         (retryPublicApi ? "https://ramein-api.denyariyazi80.workers.dev" : null);
       if (backendOrigin) {
-        try {
-          const response = await fetch(
-            await forwardedRequest(request.clone(), backendOrigin, incoming)
-          );
-          return normalizeBackendResponse(response);
-        } catch (error) {
-          console.error("RAMEIN direct backend fallback failed", error);
+        // Retry only idempotent reads and login. Never replay registration,
+        // checkout, payment, payout, or other state-changing POST requests.
+        const retrySafe =
+          request.method === "GET" ||
+          request.method === "HEAD" ||
+          request.method === "OPTIONS" ||
+          (request.method === "POST" && incoming.pathname === "/api/v1/auth/login");
+        const attempts = retrySafe ? 3 : 1;
+        for (let attempt = 1; attempt <= attempts; attempt += 1) {
+          try {
+            const response = await fetch(
+              await forwardedRequest(request.clone(), backendOrigin, incoming)
+            );
+            if (![502, 503, 504].includes(response.status) || attempt === attempts) {
+              return normalizeBackendResponse(response);
+            }
+            console.error(`RAMEIN API fallback returned HTTP ${response.status}; retry ${attempt}/${attempts}`);
+          } catch (error) {
+            console.error(`RAMEIN direct backend fallback failed (attempt ${attempt}/${attempts})`, error);
+            if (attempt === attempts) break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, attempt * 700));
         }
       }
       return unavailable();
