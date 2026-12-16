@@ -123,7 +123,7 @@ async def readiness_check(request: Request) -> dict[str, str]:
         logging.getLogger(__name__).exception("RAMEIN database readiness check failed")
         raise HTTPException(status_code=503, detail=f"Database is not ready ({type(exc).__name__})") from exc
     finally:
-        if engine is not None:
+        if engine is not None and hyperdrive is None:
             try:
                 engine.dispose()
             except Exception:
