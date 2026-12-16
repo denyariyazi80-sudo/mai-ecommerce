@@ -1,6 +1,6 @@
 """Create third-party advertiser booking workflow.
 
-Production migration and public API are verified by the guarded external ads workflow.
+Production schema, API route, and public inventory are verified by the guarded external ads workflow.
 """
 from alembic import op
 import sqlalchemy as sa
