@@ -55,6 +55,7 @@ export default {
   async fetch(request, env) {
     const incoming = new URL(request.url);
     if (isBackendPath(incoming.pathname)) {
+      let retryPublicApi = false;
       // Service binding avoids a public workers.dev subrequest between Workers.
       if (env.API) {
         try {
@@ -70,6 +71,7 @@ export default {
               return normalizeBackendResponse(response);
             }
             console.error("RAMEIN API service binding returned a transient 5xx; trying public API Worker fallback");
+            retryPublicApi = true;
           } else {
             console.error("RAMEIN API service binding returned an HTML 404");
           }
@@ -80,7 +82,8 @@ export default {
 
       // Optional direct-origin fallback; configure only with the actual HTTPS
       // backend origin, never the public RAMEIN URL itself.
-      const backendOrigin = validBackendOrigin(env.BACKEND_ORIGIN);
+      const backendOrigin = validBackendOrigin(env.BACKEND_ORIGIN) ||
+        (retryPublicApi ? "https://ramein-api.denyariyazi80.workers.dev" : null);
       if (backendOrigin) {
         try {
           const response = await fetch(
