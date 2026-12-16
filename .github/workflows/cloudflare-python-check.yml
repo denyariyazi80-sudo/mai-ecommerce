@@ -1,0 +1,90 @@
+name: RAMEIN Cloudflare Python Worker checks
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/cloudflare-python-backend
+    paths:
+      - "backend/**"
+      - "pyproject.toml"
+      - ".github/workflows/cloudflare-python-check.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ramein-python-worker-check
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.13"
+
+      - name: Resolve Python Worker dependencies
+        run: uv sync --all-groups
+
+      - name: Compile D1 backend source
+        run: uv run python -m compileall -q backend/app backend/d1_worker.py backend/cloudflare_worker.py
+
+      - name: Run D1 adapter, migration, and route tests
+        working-directory: backend
+        run: uv run --project .. pytest -q tests/test_d1.py tests/test_d1_migration.py tests/test_d1_auth.py tests/test_d1_payments.py
+
+      - name: Verify D1 staging app imports
+        working-directory: backend
+        run: uv run --project .. python -c "from app.d1_main import app; print(app.title)"
+
+      - name: Verify full marketplace API imports
+        working-directory: backend
+        run: uv run --project .. python -c "from app.main import app; print(app.title)"
+
+      - name: Verify PyWrangler CLI
+        run: uv run pywrangler --help
+
+      - name: Bundle D1 Python Worker without deploying
+        run: |
+          mkdir -p .ci-d1-worker
+          cp pyproject.toml .ci-d1-worker/pyproject.toml
+          cp -R backend .ci-d1-worker/backend
+          cat > .ci-d1-worker/wrangler.jsonc <<'EOF'
+          {
+            "name": "ramein-d1-ci-check",
+            "main": "backend/d1_worker.py",
+            "compatibility_date": "2026-12-09",
+            "compatibility_flags": ["python_workers"],
+            "workers_dev": true
+          }
+          EOF
+          cd .ci-d1-worker
+          uv sync --all-groups
+          npm install --no-save wrangler@4.171.1
+          uv run pywrangler deploy --dry-run
+
+      - name: Bundle full marketplace API Worker without deploying
+        run: |
+          mkdir -p .ci-api-worker
+          cp pyproject.toml .ci-api-worker/pyproject.toml
+          cp -R backend .ci-api-worker/backend
+          cat > .ci-api-worker/wrangler.jsonc <<'EOF'
+          {
+            "name": "ramein-api-ci-check",
+            "main": "backend/cloudflare_worker.py",
+            "compatibility_date": "2026-12-09",
+            "compatibility_flags": ["python_workers"],
+            "workers_dev": true
+          }
+          EOF
+          cd .ci-api-worker
+          uv sync --all-groups
+          npm install --no-save wrangler@4.171.1
+          uv run pywrangler deploy --dry-run
