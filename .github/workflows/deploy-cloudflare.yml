@@ -58,59 +58,8 @@ jobs:
             echo "::notice::Build and tests passed. Cloudflare deploy skipped because repository secrets CLOUDFLARE_API_TOKEN and/or CLOUDFLARE_ACCOUNT_ID are not configured."
           fi
 
-      - name: Resolve the existing Render backend origin from Cloudflare
-        id: backend_origin
-        if: steps.cloudflare_credentials.outputs.available == 'true'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          resolve_origin() {
-            local script="$1"
-            local response origin
-            response="$(curl --silent --show-error --fail \
-              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$script/settings")"
-            origin="$(printf '%s' "$response" | jq -r '.result.bindings[]? | select(.name == "BACKEND_ORIGIN" and .type == "plain_text") | .text' | head -n 1)"
-            if [ -n "$origin" ]; then
-              python - "$origin" <<'PY'
-          import sys
-          from urllib.parse import urlparse
-          value = sys.argv[1]
-          parsed = urlparse(value)
-          if parsed.scheme != "https" or not parsed.hostname or parsed.path not in ("", "/") or parsed.hostname.endswith(".workers.dev"):
-              raise SystemExit("BACKEND_ORIGIN must be the actual HTTPS FastAPI service origin, not another workers.dev URL.")
-          print(f"Verified backend host: {parsed.hostname}", file=sys.stderr)
-          PY
-              printf '%s' "$origin"
-              return 0
-            fi
-            return 1
-          }
-          origin=""
-          for script in ramein-api ramein; do
-            if origin="$(resolve_origin "$script" 2>/dev/null)"; then
-              break
-            fi
-          done
-          if [ -z "$origin" ]; then
-            echo "::error::No Render/FastAPI BACKEND_ORIGIN was found on the existing Cloudflare Workers. Set BACKEND_ORIGIN on Worker ramein-api to the exact HTTPS service URL shown in the Render dashboard, then rerun this workflow."
-            exit 1
-          fi
-          echo "::add-mask::$origin"
-          echo "origin=$origin" >> "$GITHUB_OUTPUT"
-
-      - name: Deploy API reverse-proxy Worker
-        if: steps.cloudflare_credentials.outputs.available == 'true'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          BACKEND_ORIGIN: ${{ steps.backend_origin.outputs.origin }}
-        run: |
-          npx wrangler deploy --config wrangler.api-proxy.jsonc
-          printf '%s' "$BACKEND_ORIGIN" | npx wrangler secret put BACKEND_ORIGIN --config wrangler.api-proxy.jsonc
+      # The FastAPI backend is already deployed as the existing ramein-api Worker.
+      # Keep it intact; the frontend Worker calls it through the service binding in wrangler.jsonc.
 
       - name: Deploy to Cloudflare
         if: steps.cloudflare_credentials.outputs.available == 'true'
