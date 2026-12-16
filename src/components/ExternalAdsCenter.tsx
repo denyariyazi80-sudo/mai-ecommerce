@@ -52,3 +52,12 @@ export function ExternalAdsAdminCenter({request,notify}:{request:Requester;notif
  <p className="mt-4 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600">Iklan hanya tampil setelah admin menyetujui permohonan, pembayaran dikonfirmasi, dan tanggal tayang aktif. Pembayaran pada tahap ini diverifikasi manual di luar aplikasi; jangan tandai lunas sebelum dana benar-benar diterima.</p>
  </section>
 }
+
+type LiveAd = { id:number; title:string; company_name:string; creative_url:string; target_url:string; slot_name:string }
+
+export function LiveExternalAds({request,placement='external_homepage'}:{request:Requester;placement?:string}) {
+ const [ads,setAds]=useState<LiveAd[]>([])
+ useEffect(()=>{let live=true;void request('/external-ads?placement='+encodeURIComponent(placement),{headers:{}}).then(rows=>{if(live)setAds(Array.isArray(rows)?rows:[])}).catch(()=>{if(live)setAds([])});return()=>{live=false}},[request,placement])
+ if(!ads.length)return null
+ return <section aria-label="Iklan sponsor" className="mx-auto mt-5 max-w-7xl px-4"><div className="mb-2 flex items-center justify-between"><p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Sponsor · Iklan</p></div><div className="grid gap-3 sm:grid-cols-2">{ads.map(ad=><a key={ad.id} href={ad.target_url} target="_blank" rel="noopener noreferrer" onClick={()=>{void request('/external-ads/'+ad.id+'/click',{method:'POST'}).catch(()=>{})}} className="group relative block overflow-hidden rounded-2xl border bg-white shadow-sm"><img src={ad.creative_url} alt={ad.title} loading="lazy" className="max-h-56 min-h-28 w-full object-cover transition group-hover:scale-[1.01]"/><div className="flex items-center justify-between gap-2 px-3 py-2"><span className="truncate text-sm font-bold text-mai-forest">{ad.title}</span><span className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[9px] font-bold text-slate-500">Iklan · {ad.company_name}</span></div></a>)}</div></section>
+}
