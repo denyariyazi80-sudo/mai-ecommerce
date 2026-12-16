@@ -20,7 +20,7 @@ test("API proxy preserves POST JSON body, path and forwarded headers", async () 
     assert.equal(forwarded.method, "POST");
     assert.deepEqual(await forwarded.json(), { company_name: "UMKM Demo", email: "demo@example.com" });
     assert.equal(forwarded.headers.get("x-forwarded-host"), "ramein-api.workers.dev");
-    assert.equal(response.headers.get("access-control-allow-origin"), null);
+    assert.equal(response.headers.get("access-control-allow-origin"), "https://ramein.denyariyazi80.workers.dev");
     assert.equal(response.headers.get("cache-control"), "no-store");
   } finally {
     globalThis.fetch = originalFetch;
