@@ -13,6 +13,26 @@ from app.external_ad_models import ExternalAdRequest
 router = APIRouter(tags=["external advertising"])
 EXTERNAL_PLACEMENTS = ("external_homepage", "external_category", "external_campaign")
 
+DEFAULT_EXTERNAL_SLOTS = (
+    ("external_homepage_banner", "Banner Utama Beranda", "external_homepage", "Banner utama untuk brand/perusahaan pihak ketiga di halaman depan RAMEIN.", 0, 1),
+    ("external_homepage_strip", "Banner Strip Beranda", "external_homepage", "Slot banner horizontal di area pilihan dan rekomendasi halaman depan.", 0, 2),
+    ("external_category_banner", "Banner Halaman Kategori", "external_category", "Materi iklan brand pada halaman kategori produk.", 0, 2),
+    ("external_campaign_feature", "Area Kampanye Sponsor", "external_campaign", "Penempatan sponsor untuk kampanye tematik dan promosi khusus RAMEIN.", 0, 3),
+)
+
+
+def ensure_external_slots(db: Session) -> None:
+    existing = set(db.scalars(select(AdSlot.code)).all())
+    created = False
+    for code, name, placement, description, price, capacity in DEFAULT_EXTERNAL_SLOTS:
+        if code in existing:
+            continue
+        db.add(AdSlot(code=code, name=name, placement=placement, description=description,
+                      daily_price_idr=price, max_active_campaigns=capacity, is_active=True))
+        created = True
+    if created:
+        db.commit()
+
 
 def safe_https_url(value: object) -> str:
     url = str(value or "").strip()
@@ -37,6 +57,7 @@ def payload(row: ExternalAdRequest, slot: AdSlot) -> dict:
 
 @router.get("/external-ad-slots")
 def public_external_slots(db: Session = Depends(get_db)):
+    ensure_external_slots(db)
     slots = db.scalars(select(AdSlot).where(AdSlot.is_active.is_(True), AdSlot.placement.in_(EXTERNAL_PLACEMENTS)).order_by(AdSlot.id)).all()
     return [{"id": s.id, "code": s.code, "name": s.name, "placement": s.placement, "description": s.description,
              "daily_price_idr": s.daily_price_idr, "max_active_campaigns": s.max_active_campaigns} for s in slots]
