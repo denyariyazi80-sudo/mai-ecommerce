@@ -331,3 +331,15 @@ def test_unpaid_order_cancellation_voids_affiliate_commission(client: TestClient
         assert commission.status == "void"
     finally:
         generator.close()
+
+
+
+def test_admin_cannot_register_as_affiliate(client: TestClient):
+    admin = register(client, "affiliate-admin-registration@example.com")
+    promote_to_admin(admin["user"]["id"])
+    response = client.post(
+        "/api/v1/affiliates/apply",
+        headers=auth(admin["access_token"]),
+        json={"display_name": "Admin", "channel_url": "https://example.com/admin"},
+    )
+    assert response.status_code == 403
