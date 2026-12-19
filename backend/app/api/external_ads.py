@@ -139,6 +139,44 @@ def click_external_ad(request_id: int, db: Session = Depends(get_db)):
     return {"recorded": True}
 
 
+@router.get("/admin/external-ad-slots")
+def admin_external_slots(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Administrator access is required")
+    ensure_external_slots(db)
+    slots = db.scalars(select(AdSlot).where(AdSlot.placement.in_(EXTERNAL_PLACEMENTS)).order_by(AdSlot.id)).all()
+    return [{"id": s.id, "code": s.code, "name": s.name, "placement": s.placement,
+             "description": s.description, "daily_price_idr": s.daily_price_idr,
+             "max_active_campaigns": s.max_active_campaigns, "is_active": s.is_active} for s in slots]
+
+
+@router.patch("/admin/external-ad-slots/{slot_id}")
+def update_external_slot(slot_id: int, data: dict, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Administrator access is required")
+    slot = db.get(AdSlot, slot_id)
+    if slot is None or slot.placement not in EXTERNAL_PLACEMENTS:
+        raise HTTPException(status_code=404, detail="Slot iklan tidak ditemukan")
+    try:
+        price = int(data.get("daily_price_idr", slot.daily_price_idr))
+        capacity = int(data.get("max_active_campaigns", slot.max_active_campaigns))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="Tarif dan kapasitas harus berupa angka bulat")
+    if price < 0 or price > 1000000000 or capacity < 1 or capacity > 100:
+        raise HTTPException(status_code=422, detail="Tarif harus 0–1 miliar dan kapasitas 1–100")
+    if "is_active" in data and not isinstance(data["is_active"], bool):
+        raise HTTPException(status_code=422, detail="Status aktif harus boolean")
+    slot.daily_price_idr = price
+    slot.max_active_campaigns = capacity
+    if "is_active" in data:
+        slot.is_active = data["is_active"]
+    db.commit()
+    db.refresh(slot)
+    return {"id": slot.id, "code": slot.code, "name": slot.name, "placement": slot.placement,
+            "description": slot.description, "daily_price_idr": slot.daily_price_idr,
+            "max_active_campaigns": slot.max_active_campaigns, "is_active": slot.is_active}
+
+
 @router.get("/admin/external-ad-requests")
 def admin_external_requests(status_filter: str = "all", current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if current_user.role != "admin":
