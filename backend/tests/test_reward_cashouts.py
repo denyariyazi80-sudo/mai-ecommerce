@@ -111,3 +111,27 @@ def test_rejected_cashout_returns_reserved_points(client: TestClient, monkeypatc
     assert rejected.status_code == 200
     assert rejected.json()["status"] == "rejected"
     assert client.get("/api/v1/rewards/me", headers=headers).json()["balance_points"] == 120000
+
+
+def test_seller_can_use_buyer_reward_cashout(client: TestClient, monkeypatch):
+    monkeypatch.setattr(settings, "bank_account_encryption_key", Fernet.generate_key().decode())
+    seller = _register(client, "cashout-seller@example.com")
+    headers = {"Authorization": f"Bearer {seller['access_token']}"}
+    generator, db = _db_session()
+    try:
+        account = db.query(User).filter(User.id == seller["user"]["id"]).one()
+        account.role = "seller"
+        db.add(BuyerPointLedgerEntry(
+            user_id=account.id, points=120000, entry_type="earned",
+            source_type="test_seed", source_id="seller-cashout-seed", description="Seller buyer-reward balance",
+        ))
+        db.commit()
+    finally:
+        generator.close()
+
+    created = client.post("/api/v1/rewards/cashouts", headers=headers, json={
+        "bank_name": "BCA", "account_holder_name": "Cashout Test", "account_number": "1234567890",
+    })
+    assert created.status_code == 201
+    assert created.json()["net_amount_idr"] == 10000
+    assert client.get("/api/v1/rewards/me", headers=headers).json()["balance_points"] == 0
