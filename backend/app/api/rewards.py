@@ -299,8 +299,8 @@ def _cashout_dict(row: BuyerRewardCashout, user: User | None = None) -> dict:
 
 @router.post("/cashouts", status_code=201)
 def request_cashout(payload: CashoutCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    if user.role != "buyer":
-        raise HTTPException(status_code=403, detail="Cashout is available to buyer accounts only")
+    if user.role not in {"buyer", "seller"}:
+        raise HTTPException(status_code=403, detail="Cashout is available to buyer and seller accounts")
     # Serialize requests for the same buyer on databases that support row locks.
     # This prevents two concurrent cashout requests from both reserving the same points.
     locked_user = db.scalar(select(User).where(User.id == user.id).with_for_update())
@@ -360,7 +360,7 @@ def admin_reward_overview(_admin_user: User = Depends(_admin), db: Session = Dep
         select(Account.id, Account.username, Account.full_name,
                func.coalesce(func.sum(BuyerPointLedgerEntry.points), 0).label("balance"))
         .outerjoin(BuyerPointLedgerEntry, BuyerPointLedgerEntry.user_id == Account.id)
-        .where(Account.role == "buyer")
+        .where(Account.role.in_(["buyer", "seller"]))
         .group_by(Account.id, Account.username, Account.full_name)
         .order_by(Account.id.desc())
     ).all()
