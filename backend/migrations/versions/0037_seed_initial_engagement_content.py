@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0037_seed_initial_engagement_content"
+revision = "0037_engagement_seed"
 down_revision = "0036_external_ads"
 branch_labels = None
 depends_on = None
