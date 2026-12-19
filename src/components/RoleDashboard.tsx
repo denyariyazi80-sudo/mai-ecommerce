@@ -33,6 +33,42 @@ const asArray = <T,>(value: unknown): T[] => Array.isArray(value) ? value as T[]
 export default function RoleDashboard({ role, request, notify }: Props) {
   const [activeModule, setActiveModule] = useState('overview')
   useEffect(() => { setActiveModule('overview') }, [role])
+
+  // Account-center shortcuts use hash links. Switch the role dashboard module
+  // before the browser tries to scroll to a section that is hidden by the
+  // current module filter; otherwise those visible shortcuts appear inactive.
+  useEffect(() => {
+    const moduleByHash: Record<string, string> = {
+      'admin-overview': 'overview',
+      'admin-orders': 'orders',
+      'admin-cases': 'cases',
+      'admin-payment-core': 'payments',
+      'admin-ledger': 'payments',
+      'admin-bank-transfer': 'payments',
+      'admin-cod': 'payments',
+      'admin-nib': 'sellers',
+      'admin-seller-applications': 'sellers',
+      'admin-payouts': 'payouts',
+      'admin-bank-accounts': 'payouts',
+      'admin-seller-programs': 'promotions',
+      'seller-products': 'products',
+      'seller-product-list': 'products',
+      'seller-orders': 'orders',
+      'seller-cases': 'cases',
+      'seller-wallet': 'wallet',
+      'seller-bank-account': 'wallet',
+      'seller-programs': 'promotions',
+      'account-ads': 'promotions',
+    }
+    const syncModuleFromHash = () => {
+      const target = decodeURIComponent(window.location.hash.slice(1))
+      const module = moduleByHash[target]
+      if (module) setActiveModule(module)
+    }
+    syncModuleFromHash()
+    window.addEventListener('hashchange', syncModuleFromHash)
+    return () => window.removeEventListener('hashchange', syncModuleFromHash)
+  }, [role])
   const [products, setProducts] = useState<Product[]>([])
   const [store, setStore] = useState<StoreInfo | null>(null)
   const [sellerApplication, setSellerApplication] = useState<Application | null>(null)
