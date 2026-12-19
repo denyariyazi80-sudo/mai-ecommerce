@@ -21,6 +21,8 @@ def _profile_data(p: AffiliateProfile) -> dict:
 
 @router.post("/affiliates/apply", status_code=201)
 def apply_affiliate(payload: AffiliateApply, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if user.role == "admin":
+        raise HTTPException(status_code=403, detail="Administrator accounts cannot register as affiliates")
     profile = db.scalar(select(AffiliateProfile).where(AffiliateProfile.user_id == user.id))
     if profile:
         raise HTTPException(status_code=409, detail="Affiliate application already exists")
