@@ -2,6 +2,14 @@ def test_public_external_ad_slots_endpoint(client):
     response = client.get("/api/v1/external-ad-slots")
     assert response.status_code == 200
     assert isinstance(response.json(), list)
+    slots = response.json()
+    assert len(slots) >= 4
+    assert {slot["code"] for slot in slots} >= {
+        "external_homepage_banner",
+        "external_homepage_strip",
+        "external_category_banner",
+        "external_campaign_feature",
+    }
 
 
 def test_external_ad_request_rejects_unknown_slot(client):
