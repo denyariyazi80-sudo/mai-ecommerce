@@ -37,4 +37,7 @@ class AffiliateCommission(Base):
     commission_rate_bps: Mapped[int] = mapped_column(Integer, nullable=False)
     commission_amount_idr: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending_payment")
+    payout_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    paid_by_user_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
